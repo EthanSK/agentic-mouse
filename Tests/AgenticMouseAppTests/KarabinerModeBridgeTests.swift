@@ -24,6 +24,26 @@ final class KarabinerModeBridgeTests: XCTestCase {
         }
     }
 
+    func testLeaseFindsKarabiner17CLIAndPrefersItOverLegacy() {
+        let current = "/Applications/Karabiner-Elements.app/Contents/Helpers/karabiner_cli"
+        XCTAssertEqual(KarabinerCLIModeLease.resolveCommandLinePath { _ in true }, current)
+        XCTAssertEqual(KarabinerCLIModeLease.resolveCommandLinePath { $0 == current }, current)
+    }
+
+    func testLeaseRetainsLegacyLocationWhenModernCLIIsMissing() {
+        let legacy = "/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli"
+        XCTAssertEqual(KarabinerCLIModeLease.resolveCommandLinePath { $0 == legacy }, legacy)
+        XCTAssertEqual(KarabinerCLIModeLease.resolveCommandLinePath { _ in false }, legacy)
+    }
+
+    func testLeaseRechecksLocationAfterAnInPlaceUpgrade() {
+        let current = "/Applications/Karabiner-Elements.app/Contents/Helpers/karabiner_cli"
+        var installed = "/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli"
+        XCTAssertEqual(KarabinerCLIModeLease.resolveCommandLinePath { $0 == installed }, installed)
+        installed = current
+        XCTAssertEqual(KarabinerCLIModeLease.resolveCommandLinePath { $0 == installed }, current)
+    }
+
     func testReceiverDeliversDatagramAndRemovesOnlyItsOwnSocket() throws {
         let socketPath = temporaryDirectory.appendingPathComponent("receiver.sock").path
         let payload = Data("{\"action\":\"enter\"}".utf8)

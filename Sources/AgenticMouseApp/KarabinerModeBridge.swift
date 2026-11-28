@@ -27,7 +27,19 @@ enum KarabinerModeBridgeError: Error, CustomStringConvertible {
 /// heartbeat, never per button press or on the AppKit main thread.
 final class KarabinerCLIModeLease: ColorProofLeaseControlling {
     static let defaultVariableName = "agentic_mouse_color_proof_expires_at"
-    static let commandLinePath = "/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli"
+    static var commandLinePath: String {
+        resolveCommandLinePath(isExecutable: FileManager.default.isExecutableFile(atPath:))
+    }
+
+    /// Prefer Karabiner 17's app-bundled CLI, retaining support for 16 and earlier.
+    /// A fresh lookup on each lease write also survives an in-place Karabiner update.
+    /// Found by GPT-6.1 Sol; independently confirmed by coordinating agent (model unverified).
+    /// Fixed by GPT-6.1 Sol. — GPT-6.1 Sol
+    static func resolveCommandLinePath(isExecutable: (String) -> Bool) -> String {
+        let currentPath = "/Applications/Karabiner-Elements.app/Contents/Helpers/karabiner_cli"
+        let legacyPath = "/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli"
+        return isExecutable(currentPath) ? currentPath : legacyPath
+    }
 
     private let leaseDurationMilliseconds: Int64
     private let variableName: String
@@ -79,7 +91,8 @@ final class KarabinerCLIModeLease: ColorProofLeaseControlling {
         generation: UInt64,
         reportsFailure: Bool
     ) throws {
-        guard FileManager.default.isExecutableFile(atPath: Self.commandLinePath) else {
+        let commandLinePath = Self.commandLinePath
+        guard FileManager.default.isExecutableFile(atPath: commandLinePath) else {
             throw KarabinerModeBridgeError.commandLineUnavailable
         }
 
@@ -96,7 +109,7 @@ final class KarabinerCLIModeLease: ColorProofLeaseControlling {
             do {
                 let process = Process()
                 process.environment = ChildProcessEnvironment.minimal
-                process.executableURL = URL(fileURLWithPath: Self.commandLinePath)
+                process.executableURL = URL(fileURLWithPath: commandLinePath)
                 process.arguments = ["--silent", "--set-variables", json]
                 process.standardOutput = FileHandle.nullDevice
                 process.standardError = FileHandle.nullDevice

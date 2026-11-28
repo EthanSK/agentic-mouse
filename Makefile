@@ -1,3 +1,4 @@
+# Build, test and package Agentic Mouse without installing it; run make help for targets. — GPT-6.1 Sol
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 
@@ -43,11 +44,13 @@ karabiner: ## Generate the Karabiner adapter and action catalog
 test-karabiner: ## Validate semantic action sources and generated Karabiner JSON
 	python3 Scripts/generate-karabiner.py --check
 	python3 -m unittest discover -s Tests/KarabinerGeneratorTests -p 'test_*.py'
-	@if [ -x "/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli" ]; then \
-		"/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli" \
-			--lint-complex-modifications Karabiner/generated/agentic-mouse.json; \
-		"/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli" \
-			--lint-complex-modifications Karabiner/generated/agentic-mouse-runtime.json; \
+	@karabiner_cli="/Applications/Karabiner-Elements.app/Contents/Helpers/karabiner_cli"; \
+	if [ ! -x "$$karabiner_cli" ]; then \
+		karabiner_cli="/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli"; \
+	fi; \
+	if [ -x "$$karabiner_cli" ]; then \
+		"$$karabiner_cli" --lint-complex-modifications Karabiner/generated/agentic-mouse.json && \
+		"$$karabiner_cli" --lint-complex-modifications Karabiner/generated/agentic-mouse-runtime.json; \
 	else \
 		echo "Karabiner CLI not installed; structural generator tests passed"; \
 	fi

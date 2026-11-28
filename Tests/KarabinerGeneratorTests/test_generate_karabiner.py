@@ -9,9 +9,11 @@ ROOT = Path(__file__).resolve().parents[2]
 GENERATOR = ROOT / "Scripts" / "generate-karabiner.py"
 ACTIONS = ROOT / "Karabiner" / "actions"
 BINDINGS = ROOT / "Karabiner" / "bindings" / "bindings.json"
-KARABINER_CLI = Path(
-    "/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli"
+KARABINER_CLI_PATHS = (
+    Path("/Applications/Karabiner-Elements.app/Contents/Helpers/karabiner_cli"),
+    Path("/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli"),
 )
+KARABINER_CLI = next((path for path in KARABINER_CLI_PATHS if path.is_file()), KARABINER_CLI_PATHS[-1])
 
 
 def exact_test_device_condition():
