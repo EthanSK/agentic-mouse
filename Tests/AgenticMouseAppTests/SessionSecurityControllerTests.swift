@@ -176,6 +176,24 @@ final class SessionSecurityControllerTests: XCTestCase {
         XCTAssertEqual(lease.deactivateCount, 2)
     }
 
+    func testTimedOutKarabinerCLIFailsClosedThenRecovers() {
+        let observer = RecordingSessionObserver()
+        let lease = RecordingSessionLease()
+        let scheduler = ManualTickScheduler()
+        let proof = RecordingLaunchSessionUnlockProof()
+        let controller = makeController(observer: observer, lease: lease, scheduler: scheduler, proof: proof)
+        controller.start()
+        controller.confirmActiveSessionAfterLaunch()
+        proof.emit()
+        lease.renewError = KarabinerModeBridgeError.commandLineTimedOut
+        scheduler.fire()
+        XCTAssertEqual(controller.state, .locked)
+        XCTAssertEqual(scheduler.interval, 1)
+        lease.renewError = nil
+        scheduler.fire()
+        XCTAssertEqual(controller.state, .unlocked)
+    }
+
     func testUnavailableKarabinerCLIRecoversWithoutAReopen() {
         let observer = RecordingSessionObserver()
         let lease = RecordingSessionLease()

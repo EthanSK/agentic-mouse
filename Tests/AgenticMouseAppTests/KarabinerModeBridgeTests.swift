@@ -44,6 +44,102 @@ final class KarabinerModeBridgeTests: XCTestCase {
         XCTAssertEqual(KarabinerCLIModeLease.resolveCommandLinePath { $0 == installed }, current)
     }
 
+    func testStalledCLIIsKilledAndReapedAtItsDeadline() throws {
+        let helper = temporaryDirectory.appendingPathComponent("stalled-cli")
+        let pidFile = temporaryDirectory.appendingPathComponent("child.pid")
+        try "#!/bin/sh\ntrap '' TERM\nprintf '%s' \"$$\" > '\(pidFile.path)'\nexec /bin/sleep 30\n"
+            .write(to: helper, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: helper.path)
+        let started = ProcessInfo.processInfo.systemUptime
+        XCTAssertThrowsError(try KarabinerCLIVariableUpdate.run(
+            executablePath: helper.path, variables: ["test": 1], timeout: 0.5
+        )) { error in
+            guard case KarabinerModeBridgeError.commandLineTimedOut = error else {
+                return XCTFail("Expected the stalled-child deadline, got \(error)")
+            }
+        }
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - started, 2)
+        let pid = try XCTUnwrap(Int32(String(contentsOf: pidFile, encoding: .utf8)))
+        XCTAssertEqual(kill(pid, 0), -1, "The test helper must be reaped, not orphaned")
+        XCTAssertEqual(errno, ESRCH)
+    }
+
+    func testHealthyCLIReturnsBeforeDeadlineAndReportsFailures() throws {
+        let started = ProcessInfo.processInfo.systemUptime
+        try KarabinerCLIVariableUpdate.run(executablePath: "/usr/bin/true", variables: ["test": 1])
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - started, 0.8)
+        XCTAssertThrowsError(try KarabinerCLIVariableUpdate.run(
+            executablePath: "/usr/bin/false", variables: ["test": 1]
+        )) { error in
+            guard case KarabinerModeBridgeError.commandLineFailed(1) = error else {
+                return XCTFail("Expected the real exit status, got \(error)")
+            }
+        }
+    }
+
+    func testLeaseDiscardsQueuedRenewalsAndCalculatesFreshExpiry() throws {
+        let firstStarted = expectation(description: "first write started")
+        let latestWritten = expectation(description: "latest write completed")
+        let releaseFirst = DispatchSemaphore(value: 0)
+        let lock = NSLock()
+        var writes: [Int64] = []
+        let lease = KarabinerCLIModeLease(
+            leaseDuration: 3, executablePath: { "/usr/bin/true" },
+            updateVariables: { _, variables in
+                let expiry = try XCTUnwrap(variables[KarabinerCLIModeLease.defaultVariableName])
+                let index = lock.withLock { () -> Int in
+                    writes.append(expiry)
+                    return writes.count
+                }
+                if index == 1 {
+                    firstStarted.fulfill()
+                    _ = releaseFirst.wait(timeout: .now() + 3)
+                } else {
+                    latestWritten.fulfill()
+                }
+            }
+        )
+        try lease.activate()
+        wait(for: [firstStarted], timeout: 1)
+        for _ in 0..<100 { try lease.renew() }
+        let releasedAt = Int64((Date().timeIntervalSince1970 * 1_000).rounded())
+        releaseFirst.signal()
+        wait(for: [latestWritten], timeout: 1)
+        let snapshot = lock.withLock { writes }
+        XCTAssertEqual(snapshot.count, 2, "Only the in-flight and latest write may run")
+        XCTAssertGreaterThanOrEqual(snapshot.last ?? 0, releasedAt + 3_000)
+    }
+
+    func testDeactivateDropsQueuedUnlockWritesAndWritesZero() throws {
+        let firstStarted = expectation(description: "first write started")
+        let cleared = expectation(description: "lease cleared")
+        let releaseFirst = DispatchSemaphore(value: 0)
+        let lock = NSLock()
+        var writes: [Int64] = []
+        let lease = KarabinerCLIModeLease(
+            leaseDuration: 3, executablePath: { "/usr/bin/true" },
+            updateVariables: { _, variables in
+                let expiry = try XCTUnwrap(variables[KarabinerCLIModeLease.defaultVariableName])
+                let index = lock.withLock { () -> Int in writes.append(expiry); return writes.count }
+                if index == 1 {
+                    firstStarted.fulfill()
+                    _ = releaseFirst.wait(timeout: .now() + 3)
+                } else {
+                    XCTAssertEqual(expiry, 0)
+                    cleared.fulfill()
+                }
+            }
+        )
+        try lease.activate()
+        wait(for: [firstStarted], timeout: 1)
+        for _ in 0..<100 { try lease.renew() }
+        lease.deactivate()
+        try lease.renew()
+        releaseFirst.signal()
+        wait(for: [cleared], timeout: 1)
+        XCTAssertEqual(lock.withLock { writes.count }, 2)
+    }
+
     func testReceiverDeliversDatagramAndRemovesOnlyItsOwnSocket() throws {
         let socketPath = temporaryDirectory.appendingPathComponent("receiver.sock").path
         let payload = Data("{\"action\":\"enter\"}".utf8)

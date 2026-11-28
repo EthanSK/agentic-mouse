@@ -5,6 +5,7 @@ import ScimitarKit
 enum KarabinerModeBridgeError: Error, CustomStringConvertible {
     case commandLineUnavailable
     case commandLineFailed(Int32)
+    case commandLineTimedOut
     case socketPathOccupied(String)
     case systemCall(String, Int32)
 
@@ -14,6 +15,8 @@ enum KarabinerModeBridgeError: Error, CustomStringConvertible {
             return "Karabiner command-line tool is unavailable"
         case .commandLineFailed(let status):
             return "Karabiner variable update failed with status \(status)"
+        case .commandLineTimedOut:
+            return "Karabiner variable update exceeded its execution deadline"
         case .socketPathOccupied(let path):
             return "another user-command receiver owns \(path)"
         case .systemCall(let name, let code):
@@ -43,20 +46,29 @@ final class KarabinerCLIModeLease: ColorProofLeaseControlling {
 
     private let leaseDurationMilliseconds: Int64
     private let variableName: String
+    private let executablePath: () -> String
+    private let updateVariables: (String, [String: Int64]) throws -> Void
     private let processQueue = DispatchQueue(label: "com.ethansk.agentic-mouse.karabiner-variable-writer")
     private let stateLock = NSLock()
     private var generation: UInt64 = 0
     private var active = false
+    private var latestRequest: UInt64 = 0
 
     /// Delivered on the main queue only for the currently active generation.
     var onFailure: ((Error) -> Void)?
 
     init(
         leaseDuration: TimeInterval,
-        variableName: String = KarabinerCLIModeLease.defaultVariableName
+        variableName: String = KarabinerCLIModeLease.defaultVariableName,
+        executablePath: @escaping () -> String = { KarabinerCLIModeLease.commandLinePath },
+        updateVariables: @escaping (String, [String: Int64]) throws -> Void = {
+            try KarabinerCLIVariableUpdate.run(executablePath: $0, variables: $1)
+        }
     ) {
         leaseDurationMilliseconds = Int64(max(1, leaseDuration) * 1_000)
         self.variableName = variableName
+        self.executablePath = executablePath
+        self.updateVariables = updateVariables
     }
 
     func activate() throws {
@@ -65,12 +77,12 @@ final class KarabinerCLIModeLease: ColorProofLeaseControlling {
             active = true
             return generation
         }
-        try enqueue(expiryMilliseconds: nextExpiry(), generation: token, reportsFailure: true)
+        try enqueue(generation: token, reportsFailure: true)
     }
 
     func renew() throws {
         let token = stateLock.withLock { generation }
-        try enqueue(expiryMilliseconds: nextExpiry(), generation: token, reportsFailure: true)
+        try enqueue(generation: token, reportsFailure: true)
     }
 
     func deactivate() {
@@ -79,7 +91,7 @@ final class KarabinerCLIModeLease: ColorProofLeaseControlling {
             active = false
             return generation
         }
-        try? enqueue(expiryMilliseconds: 0, generation: token, reportsFailure: false)
+        try? enqueue(generation: token, reportsFailure: false)
     }
 
     private func nextExpiry() -> Int64 {
@@ -87,45 +99,79 @@ final class KarabinerCLIModeLease: ColorProofLeaseControlling {
     }
 
     private func enqueue(
-        expiryMilliseconds: Int64,
         generation: UInt64,
         reportsFailure: Bool
     ) throws {
-        let commandLinePath = Self.commandLinePath
+        let commandLinePath = executablePath()
         guard FileManager.default.isExecutableFile(atPath: commandLinePath) else {
             throw KarabinerModeBridgeError.commandLineUnavailable
         }
 
-        let payload = try JSONSerialization.data(
-            withJSONObject: [variableName: expiryMilliseconds],
-            options: [.sortedKeys]
-        )
-        guard let json = String(data: payload, encoding: .utf8) else {
-            throw KarabinerModeBridgeError.commandLineFailed(-1)
+        let request = stateLock.withLock { () -> UInt64? in
+            guard self.generation == generation, active == reportsFailure else { return nil }
+            latestRequest &+= 1
+            return latestRequest
         }
+        guard let request else { return }
 
         processQueue.async { [weak self] in
             guard let self else { return }
+            // Never replay expired heartbeats or an old unlock after lock/activation changes.
+            // Compute the expiry only when this latest write starts. Found and fixed by GPT-6.1 Sol.
+            let current = self.stateLock.withLock {
+                self.generation == generation && self.latestRequest == request
+            }
+            guard current else { return }
             do {
-                let process = Process()
-                process.environment = ChildProcessEnvironment.minimal
-                process.executableURL = URL(fileURLWithPath: commandLinePath)
-                process.arguments = ["--silent", "--set-variables", json]
-                process.standardOutput = FileHandle.nullDevice
-                process.standardError = FileHandle.nullDevice
-                try process.run()
-                process.waitUntilExit()
-                guard process.terminationStatus == 0 else {
-                    throw KarabinerModeBridgeError.commandLineFailed(process.terminationStatus)
-                }
+                let expiry = reportsFailure ? self.nextExpiry() : 0
+                try self.updateVariables(commandLinePath, [self.variableName: expiry])
             } catch {
                 guard reportsFailure else { return }
                 let isCurrent = self.stateLock.withLock {
                     self.active && self.generation == generation
                 }
                 guard isCurrent else { return }
-                DispatchQueue.main.async { [weak self] in self?.onFailure?(error) }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    guard self.stateLock.withLock({ self.active && self.generation == generation }) else { return }
+                    self.onFailure?(error)
+                }
             }
+        }
+    }
+}
+
+/// Bounds only a stalled CLI; healthy writes finish immediately with no added input delay.
+/// Shared by mode/session and Floating Mouse leases. Found by GPT-6.1 Sol and the
+/// coordinating agent (model unverified). Fixed by GPT-6.1 Sol. — GPT-6.1 Sol
+enum KarabinerCLIVariableUpdate {
+    static func run(
+        executablePath: String,
+        variables: [String: Int64],
+        timeout: TimeInterval = 1
+    ) throws {
+        let payload = try JSONSerialization.data(withJSONObject: variables, options: [.sortedKeys])
+        let process = Process()
+        process.environment = ChildProcessEnvironment.minimal
+        process.executableURL = URL(fileURLWithPath: executablePath)
+        process.arguments = ["--silent", "--set-variables", String(decoding: payload, as: UTF8.self)]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        let exited = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in exited.signal() }
+        try process.run()
+        if exited.wait(timeout: .now() + timeout) == .timedOut, process.isRunning {
+            // This Process owns the exact child: never signal Karabiner's daemon or the app.
+            // SIGKILL also bounds a helper that ignores termination during teardown.
+            // Found and fixed by GPT-6.1 Sol.
+            process.terminate()
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            process.waitUntilExit()
+            throw KarabinerModeBridgeError.commandLineTimedOut
+        }
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            throw KarabinerModeBridgeError.commandLineFailed(process.terminationStatus)
         }
     }
 }

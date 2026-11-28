@@ -167,7 +167,7 @@ final class SessionSecurityController {
         recoverableLeaseError: @escaping (Error) -> Bool = { error in
             guard let error = error as? KarabinerModeBridgeError else { return false }
             switch error {
-            case .commandLineUnavailable, .commandLineFailed:
+            case .commandLineUnavailable, .commandLineFailed, .commandLineTimedOut:
                 return true
             case .socketPathOccupied, .systemCall:
                 return false

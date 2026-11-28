@@ -187,14 +187,10 @@ final class FloatingMouseKarabinerLeaseWriter {
         queue.async { [self] in
             lock.lock(); let current = generation == token; lock.unlock()
             guard current else { return }
-            let process = Process()
-            process.environment = ChildProcessEnvironment.minimal
-            process.executableURL = URL(fileURLWithPath: KarabinerCLIModeLease.commandLinePath)
-            process.arguments = ["--silent", "--set-variables", "{\"\(FloatingMouseClutchController.variableName)\":\(expiry)}"]
-            process.standardOutput = FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
-            try? process.run()
-            if process.isRunning { process.waitUntilExit() }
+            try? KarabinerCLIVariableUpdate.run(
+                executablePath: KarabinerCLIModeLease.commandLinePath,
+                variables: [FloatingMouseClutchController.variableName: expiry]
+            )
         }
     }
 }
