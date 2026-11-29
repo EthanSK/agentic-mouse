@@ -208,6 +208,13 @@
               }
             },
             "repeat": false
+          },
+          {
+            "set_variable": {
+              "name": "$binding_variable",
+              "value": 1,
+              "key_up_value": 0
+            }
           }
         ],
         "to_after_key_up": [
@@ -242,6 +249,13 @@
               }
             },
             "repeat": false
+          },
+          {
+            "set_variable": {
+              "name": "$binding_variable",
+              "value": 1,
+              "key_up_value": 0
+            }
           }
         ],
         "to_after_key_up": [

@@ -215,7 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }()
     private var screenshotInteractionWasActive = false
     private lazy var youtubeClickController: YouTubeClickController = {
-        let controller = YouTubeClickController(interval: min(NSEvent.doubleClickInterval, 0.3),
+        let controller = YouTubeClickController(
             inputAllowed: { [weak self] source in
                 self?.mouseCommandsAllowed == true && self?.isDefaultWheelContext(source) == true
             })
@@ -2252,7 +2252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             guard control == .youtubeScrub else { return }
             let volumeModifierActive = self?.wheelChordMonitor?.isYouTubeVolumeModifierActive(for: source) == true
-            self?.youtubeClickController.press(source: source, time: inputTime, canGroupClicks: !volumeModifierActive)
+            self?.youtubeClickController.press(source: source, time: inputTime)
             self?.youtubeScrubHoldController.press(
                 source: source,
                 volumeModifierActive: volumeModifierActive,
@@ -2347,7 +2347,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         monitor.onYouTubeVolumeModifierChange = { [weak self] source in
             if self?.wheelChordMonitor?.isYouTubeVolumeModifierActive(for: source) == true {
-                self?.youtubeClickController.inhibitClickSequence(source: source)
                 self?.youtubeScrubHoldController.inhibitSpeed(source: source)
             }
             self?.defaultMapHintCoordinators[source]?.refresh()
@@ -2423,7 +2422,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                   self.mouseCommandsAllowed,
                   self.activeWheelControl(for: step.source) == .youtubeScrub
             else { return }
-            self.youtubeClickController.cancel(source: step.source)
             switch self.modeUtilityActionExecutor.performYouTubeSeek(action) {
             case .success:
                 self.log.info(
@@ -3020,6 +3018,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     ) {
                         self.performVSCodeStagePreviewMode(active, source: command.source)
                     }
+                    return
+                }
+                if let command = try? YouTubePlaybackToggleCommand.decode(data) {
+                    guard self.isDefaultWheelContext(command.source),
+                          self.activeWheelControl(for: command.source) == .youtubeScrub else { return }
+                    self.youtubeScrubHoldController.inhibitSpeed(source: command.source)
+                    _ = self.youtubeClickController.wheelClick(source: command.source)
                     return
                 }
                 if let command = try? YouTubeVolumeModifierCommand.decode(data) {

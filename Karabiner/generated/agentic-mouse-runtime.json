@@ -17304,6 +17304,13 @@
                   "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
                 }
               ]
+            },
+            {
+              "set_variable": {
+                "name": "agentic_mouse_corsair_side_06_youtube_scrub_wheel_pending",
+                "value": 1,
+                "key_up_value": 0
+              }
             }
           ],
           "to_after_key_up": [
@@ -17776,6 +17783,101 @@
               "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
             }
           ]
+        },
+        {
+          "type": "basic",
+          "from": {
+            "pointing_button": "button3",
+            "modifiers": {
+              "optional": [
+                "any"
+              ]
+            }
+          },
+          "conditions": [
+            {
+              "type": "device_if",
+              "identifiers": [
+                {
+                  "vendor_id": 6940,
+                  "product_id": 11008,
+                  "is_pointing_device": true
+                }
+              ]
+            },
+            {
+              "type": "variable_if",
+              "name": "agentic_mouse_corsair_side_06_youtube_scrub_wheel_pending",
+              "value": 1
+            },
+            {
+              "type": "expression_if",
+              "expression": "agentic_mouse_corsair_side_11_switch_app_pending == 0"
+            },
+            {
+              "type": "expression_if",
+              "expression": "agentic_mouse_razer_side_11_switch_app_pending == 0"
+            },
+            {
+              "type": "expression_unless",
+              "expression": "(agentic_mouse_mode_picker_corsair_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_corsair_expires_at <= system.now.milliseconds + 15000)"
+            },
+            {
+              "type": "expression_if",
+              "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
+            }
+          ],
+          "to": [
+            {
+              "send_user_command": {
+                "payload": {
+                  "command": "agentic_mouse_youtube_playback_toggle",
+                  "source": "corsair",
+                  "physical_cell": 6
+                }
+              },
+              "repeat": false,
+              "conditions": [
+                {
+                  "type": "expression_if",
+                  "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "basic",
+          "from": {
+            "pointing_button": "button3",
+            "modifiers": {
+              "optional": [
+                "any"
+              ]
+            }
+          },
+          "conditions": [
+            {
+              "type": "device_if",
+              "identifiers": [
+                {
+                  "vendor_id": 6940,
+                  "product_id": 11008,
+                  "is_pointing_device": true
+                }
+              ]
+            },
+            {
+              "type": "variable_if",
+              "name": "agentic_mouse_corsair_side_06_youtube_scrub_wheel_pending",
+              "value": 1
+            },
+            {
+              "type": "expression_if",
+              "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
+            }
+          ],
+          "to": []
         },
         {
           "type": "basic",
@@ -20333,6 +20435,13 @@
                   "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
                 }
               ]
+            },
+            {
+              "set_variable": {
+                "name": "agentic_mouse_razer_side_04_youtube_scrub_wheel_pending",
+                "value": 1,
+                "key_up_value": 0
+              }
             }
           ],
           "to_after_key_up": [
@@ -20947,6 +21056,101 @@
               "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
             }
           ]
+        },
+        {
+          "type": "basic",
+          "from": {
+            "pointing_button": "button3",
+            "modifiers": {
+              "optional": [
+                "any"
+              ]
+            }
+          },
+          "conditions": [
+            {
+              "type": "device_if",
+              "identifiers": [
+                {
+                  "vendor_id": 5426,
+                  "product_id": 141,
+                  "is_pointing_device": true
+                }
+              ]
+            },
+            {
+              "type": "variable_if",
+              "name": "agentic_mouse_razer_side_04_youtube_scrub_wheel_pending",
+              "value": 1
+            },
+            {
+              "type": "expression_if",
+              "expression": "agentic_mouse_corsair_side_11_switch_app_pending == 0"
+            },
+            {
+              "type": "expression_if",
+              "expression": "agentic_mouse_razer_side_11_switch_app_pending == 0"
+            },
+            {
+              "type": "expression_unless",
+              "expression": "(agentic_mouse_mode_picker_razer_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_razer_expires_at <= system.now.milliseconds + 15000)"
+            },
+            {
+              "type": "expression_if",
+              "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
+            }
+          ],
+          "to": [
+            {
+              "send_user_command": {
+                "payload": {
+                  "command": "agentic_mouse_youtube_playback_toggle",
+                  "source": "razer",
+                  "physical_cell": 6
+                }
+              },
+              "repeat": false,
+              "conditions": [
+                {
+                  "type": "expression_if",
+                  "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "basic",
+          "from": {
+            "pointing_button": "button3",
+            "modifiers": {
+              "optional": [
+                "any"
+              ]
+            }
+          },
+          "conditions": [
+            {
+              "type": "device_if",
+              "identifiers": [
+                {
+                  "vendor_id": 5426,
+                  "product_id": 141,
+                  "is_pointing_device": true
+                }
+              ]
+            },
+            {
+              "type": "variable_if",
+              "name": "agentic_mouse_razer_side_04_youtube_scrub_wheel_pending",
+              "value": 1
+            },
+            {
+              "type": "expression_if",
+              "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
+            }
+          ],
+          "to": []
         },
         {
           "type": "basic",

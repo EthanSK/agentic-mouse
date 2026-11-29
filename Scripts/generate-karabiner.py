@@ -735,6 +735,35 @@ def switch_app_wheel_routes(
     ]
 
 
+def youtube_wheel_click_routes(
+    wheel: dict[str, Any], scrub: dict[str, Any], switch_apps: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Ethan's Corsair6/Razer4 + wheel click targets YouTube instead of global media. — GPT-6.1 Sol"""
+    held = _binding_variable(scrub["id"])
+    source = scrub["action"].removeprefix("hold-youtube-scrub-wheel-")
+    return [
+        {
+            "type": "basic", "from": copy.deepcopy(wheel["from"]),
+            "conditions": copy.deepcopy(wheel["conditions"]) + [
+                {"type": "variable_if", "name": held, "value": 1},
+                *[{"type": "expression_if", "expression": f"{_binding_variable(b['id'])} == 0"}
+                  for b in switch_apps],
+            ],
+            "to": [{"send_user_command": {"payload": {
+                "command": "agentic_mouse_youtube_playback_toggle", "source": source,
+                "physical_cell": 6,
+            }}, "repeat": False}],
+        },
+        {
+            "type": "basic", "from": copy.deepcopy(wheel["from"]),
+            "conditions": copy.deepcopy(wheel["conditions"]) + [
+                {"type": "variable_if", "name": held, "value": 1},
+            ],
+            "to": [],
+        },
+    ]
+
+
 def build_documents(
     actions: dict[str, dict[str, Any]],
     bindings: list[dict[str, Any]],
@@ -749,6 +778,10 @@ def build_documents(
         binding["rule"]: binding
         for binding in bindings
         if binding["action"] == "hold-open-app-switcher" and "rule" in binding
+    }
+    youtube_scrub_by_rule = {
+        binding["rule"]: binding for binding in bindings
+        if binding["action"].startswith("hold-youtube-scrub-wheel-") and "rule" in binding
     }
     for metadata in (color_proof, mode_picker):
         if not metadata:
@@ -768,6 +801,16 @@ def build_documents(
             )
 
         switch_app = switch_app_by_rule.get(binding.get("rule"))
+        scrub = youtube_scrub_by_rule.get(binding.get("rule"))
+        if action_id == "play-pause-current-media" and "pointing_button" in binding["from"] and scrub:
+            for index, route in enumerate(youtube_wheel_click_routes(binding, scrub, list(switch_app_by_rule.values()))):
+                sort_id = f"{binding['id']}:!!{index}"
+                grouped[binding["rule"]].append((sort_id, route))
+                runtime_route = copy.deepcopy(route)
+                if index == 0:
+                    for expression in lease_exclusions_by_binding.get(scrub["id"], []):
+                        runtime_route["conditions"].append({"type": "expression_unless", "expression": expression})
+                proof_grouped[binding["rule"]].append((sort_id, runtime_route))
         if action_id == "play-pause-current-media" and "pointing_button" in binding["from"] and switch_app:
             other_switch_apps = [other for other in switch_app_by_rule.values() if other != switch_app]
             for index, route in enumerate(switch_app_wheel_routes(binding, switch_app, other_switch_apps)):

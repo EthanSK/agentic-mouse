@@ -53,6 +53,32 @@ class SwitchAppLifecycleTests(unittest.TestCase):
         self.assertNotIn("to_if_held_down", manipulator)
         self.assertNotIn("to_if_alone", manipulator)
 
+    def test_youtube_modifier_consumes_middle_click_before_global_media_and_releases_cleanly(self):
+        runtime = json.loads((ROOT / "Karabiner/generated/agentic-mouse-runtime.json").read_text())
+        for source, vendor, product in [("corsair", 6940, 11008), ("razer", 5426, 141)]:
+            with self.subTest(source=source):
+                rule = next(r for r in runtime["rules"] if r["description"] == f"Agentic Mouse — {source.title()} base layer")
+                hold = next(m for m in rule["manipulators"] if any(
+                    e.get("send_user_command", {}).get("payload", {}).get("control") == "youtubeScrub"
+                    for e in m.get("to", [])))
+                variable = hold["to"][-1]["set_variable"]
+                self.assertEqual((variable["value"], variable["key_up_value"]), (1, 0))
+                wheel_routes = [m for m in rule["manipulators"] if m["from"].get("pointing_button") == "button3"]
+                toggle, suppress = wheel_routes[:2]
+                for route in [toggle, suppress]:
+                    self.assertIn({"type": "device_if", "identifiers": [{"vendor_id": vendor, "product_id": product, "is_pointing_device": True}]}, route["conditions"])
+                    self.assertIn({"type": "variable_if", "name": variable["name"], "value": 1}, route["conditions"])
+                    self.assertTrue(any("session_unlocked" in c.get("expression", "") for c in route["conditions"]))
+                self.assertEqual(toggle["to"][0]["send_user_command"]["payload"], {
+                    "command": "agentic_mouse_youtube_playback_toggle", "source": source, "physical_cell": 6,
+                })
+                self.assertFalse(toggle["to"][0]["repeat"])
+                self.assertTrue(toggle["to"][0]["conditions"], "command dispatch must recheck session admission")
+                self.assertTrue(any(f"mode_picker_{source}_expires_at" in c.get("expression", "") and c["type"] == "expression_unless" for c in toggle["conditions"]))
+                self.assertTrue(any("switch_app" in c.get("expression", "") for c in toggle["conditions"]))
+                self.assertEqual(suppress["to"], [], "a rejected held chord must never fall through to the macOS media toggle")
+                self.assertEqual(wheel_routes[-1]["to"][0]["consumer_key_code"], "play_or_pause")
+
     def test_wheel_click_cancels_before_showing_windows_and_keeps_plain_play_pause(self):
         runtime = json.loads((ROOT / "Karabiner/generated/agentic-mouse-runtime.json").read_text())
         for name, other, vendor, product, switch_key in (
@@ -65,7 +91,7 @@ class SwitchAppLifecycleTests(unittest.TestCase):
                 variable = hold["to"][0]["set_variable"]
                 self.assertEqual((variable["value"], variable["key_up_value"]), (1, 0))
                 wheel_routes = [m for m in rule["manipulators"] if m["from"].get("pointing_button") == "button3"]
-                expose, suppress, play_pause = wheel_routes
+                expose, suppress, play_pause = wheel_routes[-3:]
                 for route in wheel_routes:
                     self.assertIn({
                         "type": "device_if",
