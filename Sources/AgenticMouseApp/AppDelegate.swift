@@ -214,7 +214,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return controller
     }()
     private var screenshotInteractionWasActive = false
-    private lazy var youtubeClickController = YouTubeClickController(interval: NSEvent.doubleClickInterval)
+    private lazy var youtubeClickController: YouTubeClickController = {
+        let controller = YouTubeClickController(interval: min(NSEvent.doubleClickInterval, 0.3),
+            inputAllowed: { [weak self] source in
+                self?.mouseCommandsAllowed == true && self?.isDefaultWheelContext(source) == true
+            })
+        controller.onAction = { [weak self] source, action, sent in
+            self?.log.info("YouTube gesture \(sent ? "requested" : "rejected"): \(action.rawValue) from \(source.displayName)")
+        }
+        return controller
+    }()
     private lazy var youtubeScrubHoldController = YouTubeScrubHoldController(
         inputAllowed: { [weak self] in self?.mouseCommandsAllowed == true },
         beginSpeed: { [weak self] source in
@@ -2243,7 +2252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             guard control == .youtubeScrub else { return }
             let volumeModifierActive = self?.wheelChordMonitor?.isYouTubeVolumeModifierActive(for: source) == true
-            self?.youtubeClickController.press(source: source, time: inputTime, canArmLongPress: !volumeModifierActive)
+            self?.youtubeClickController.press(source: source, time: inputTime, canGroupClicks: !volumeModifierActive)
             self?.youtubeScrubHoldController.press(
                 source: source,
                 volumeModifierActive: volumeModifierActive,
@@ -2305,9 +2314,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.youtubeClickController.cancel(source: release.source)
                     return
                 }
-                guard let action = self.youtubeClickController.release(source: release.source, time: inputTime,
-                    isShortClick: isShortClick, didObserveWheelInput: release.didObserveWheelInput) else { return }
-                self.log.info("YouTube gesture requested: \(action.rawValue) from \(release.source.displayName)")
+                self.youtubeClickController.release(source: release.source, time: inputTime,
+                    isShortClick: isShortClick, didObserveWheelInput: release.didObserveWheelInput)
             case .screenshotPaste:
                 guard let self, !release.didObserveWheelInput, self.mouseCommandsAllowed,
                       self.isDefaultWheelContext(release.source) else { return }
@@ -2339,7 +2347,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         monitor.onYouTubeVolumeModifierChange = { [weak self] source in
             if self?.wheelChordMonitor?.isYouTubeVolumeModifierActive(for: source) == true {
-                self?.youtubeClickController.inhibitLongPress(source: source)
+                self?.youtubeClickController.inhibitClickSequence(source: source)
                 self?.youtubeScrubHoldController.inhibitSpeed(source: source)
             }
             self?.defaultMapHintCoordinators[source]?.refresh()

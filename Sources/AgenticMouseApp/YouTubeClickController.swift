@@ -1,7 +1,7 @@
 import Foundation
 import ScimitarKit
 
-/// Ethan's “long press followed by a short press” toggles playback; ordinary clicks rewind immediately. — GPT-6.1 Sol
+/// Ethan's quick double-click toggles YouTube; three or more clicks keep every five-second rewind. — GPT-6.1 Sol
 @MainActor
 final class YouTubeClickController {
     enum Action: String { case rewind, togglePlayback }
@@ -9,61 +9,114 @@ final class YouTubeClickController {
     typealias Notifier = @MainActor (Action) -> Bool
     private struct Press {
         let started: TimeInterval
-        var followsLongPress: Bool
-        var canArmLongPress: Bool
+        var canGroupClicks: Bool
+    }
+    private struct Burst {
+        var count: Int
+        var lastRelease: TimeInterval
+        var settlesAt: TimeInterval
     }
     private var presses: [MouseSource: Press] = [:]
-    private var longReleases: [MouseSource: TimeInterval] = [:]
+    private var bursts: [MouseSource: Burst] = [:]
     private let interval: TimeInterval
     private let longPressThreshold: TimeInterval
+    private let clock: MonotonicClock
+    private let scheduler: TickScheduler
+    private let inputAllowed: (MouseSource) -> Bool
     private let notify: Notifier
+    var onAction: ((MouseSource, Action, Bool) -> Void)?
 
     init(interval: TimeInterval, longPressThreshold: TimeInterval = YouTubeScrubHoldController.holdThreshold,
+         clock: MonotonicClock = SystemMonotonicClock(), scheduler: TickScheduler = DispatchTickScheduler(),
+         inputAllowed: @escaping (MouseSource) -> Bool = { _ in true },
          notify: @escaping Notifier = YouTubeClickController.post) {
         self.interval = interval
         self.longPressThreshold = longPressThreshold
+        self.clock = clock
+        self.scheduler = scheduler
+        self.inputAllowed = inputAllowed
         self.notify = notify
     }
 
-    func press(source: MouseSource, time: TimeInterval, canArmLongPress: Bool = true) {
-        guard presses[source] == nil else { return }
-        let previous = longReleases.removeValue(forKey: source)
-        let followsLongPress = canArmLongPress && (previous.map { time >= $0 && time - $0 <= interval } ?? false)
-        presses[source] = Press(started: time, followsLongPress: followsLongPress, canArmLongPress: canArmLongPress)
+    func press(source: MouseSource, time: TimeInterval, canGroupClicks: Bool = true) {
+        guard inputAllowed(source), time.isFinite, presses[source] == nil else { return }
+        if let burst = bursts[source] {
+            if !canGroupClicks || time < burst.lastRelease { bursts[source] = nil }
+            else if time - burst.lastRelease > interval { settle(source: source) }
+        }
+        presses[source] = Press(started: time, canGroupClicks: canGroupClicks)
+        stopIfSettled()
     }
 
-    @discardableResult
     func release(source: MouseSource, time: TimeInterval, isShortClick: Bool,
-                 didObserveWheelInput: Bool) -> Action? {
-        guard let press = presses.removeValue(forKey: source) else { return nil }
-        guard !didObserveWheelInput, time >= press.started else {
+                 didObserveWheelInput: Bool) {
+        guard let press = presses.removeValue(forKey: source) else { return }
+        guard inputAllowed(source), !didObserveWheelInput, time.isFinite, time >= press.started,
+              time - press.started < longPressThreshold, isShortClick else {
             cancel(source: source)
-            return nil
+            return
         }
-        if time - press.started >= longPressThreshold {
-            if press.canArmLongPress { longReleases[source] = time }
-            return nil
+        guard press.canGroupClicks else {
+            emit(.rewind, source: source)
+            return
         }
-        guard isShortClick else { return nil }
-        let action: Action = press.followsLongPress ? .togglePlayback : .rewind
-        return notify(action) ? action : nil
+        let previousCount = bursts[source]?.count ?? 0
+        bursts[source] = Burst(count: min(previousCount + 1, 3), lastRelease: time,
+                               settlesAt: clock.now + interval)
+        // Wait before the double toggle: a third click must still be able to turn the whole
+        // run into ordinary jumps. At three, flush all three; every later click jumps once. — GPT-6.1 Sol
+        if previousCount == 2 {
+            for _ in 0..<3 { emit(.rewind, source: source) }
+        } else if previousCount == 3 {
+            emit(.rewind, source: source)
+        }
+        if !scheduler.isRunning {
+            scheduler.start(interval: 0.01) { [weak self] in self?.tick() }
+        }
     }
 
     func cancel(source: MouseSource) {
         presses[source] = nil
-        longReleases[source] = nil
+        bursts[source] = nil
+        stopIfSettled()
     }
-    func inhibitLongPress(source: MouseSource) {
-        // An unused volume modifier must retain ordinary rewind. Found and fixed by GPT-6.1 Sol.
-        longReleases[source] = nil
+    func inhibitClickSequence(source: MouseSource) {
+        bursts[source] = nil
+        stopIfSettled()
         guard var press = presses[source] else { return }
-        press.followsLongPress = false
-        press.canArmLongPress = false
+        press.canGroupClicks = false
         presses[source] = press
+        stopIfSettled()
     }
     func cancelAll() {
         presses.removeAll()
-        longReleases.removeAll()
+        bursts.removeAll()
+        scheduler.stop()
+    }
+
+    private func tick() {
+        for source in Array(bursts.keys) {
+            guard inputAllowed(source) else { cancel(source: source); continue }
+            guard presses[source] == nil, let burst = bursts[source], clock.now >= burst.settlesAt else { continue }
+            settle(source: source)
+        }
+        stopIfSettled()
+    }
+
+    private func settle(source: MouseSource) {
+        guard let burst = bursts.removeValue(forKey: source) else { return }
+        if burst.count == 1 { emit(.rewind, source: source) }
+        else if burst.count == 2 { emit(.togglePlayback, source: source) }
+    }
+
+    private func emit(_ action: Action, source: MouseSource) {
+        guard inputAllowed(source) else { return }
+        let sent = notify(action)
+        onAction?(source, action, sent)
+    }
+
+    private func stopIfSettled() {
+        if bursts.isEmpty { scheduler.stop() }
     }
 
     private static func post(_ action: Action) -> Bool {

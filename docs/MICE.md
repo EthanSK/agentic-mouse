@@ -21,7 +21,7 @@ temporary lighting, but it does not write iCUE settings.
 | Button 5 | Forward; VS Code overrides it to Previous Change through F17 and arms button 4's Stage + Previous gesture |
 | Button 7 | Enter |
 | Button 8 | Back; VS Code overrides it to Next Change through F13 |
-| Button 6 | Click for YouTube −5 sec; hold 350 ms for temporary 2× speed; hold + wheel for up +5 sec, down −5 sec |
+| Button 6 | Single click for YouTube −5 sec; quick double-click for Play/Pause; three or more quick clicks for −5 sec per click; hold 350 ms for temporary 2× speed; hold + wheel for up +5 sec, down −5 sec |
 | Button 9 | Open Keys mode |
 | Button 10 | Tap to toggle this mouse's Default legend; hold as Command with another control; universal Exit inside modes |
 | Button 11 | Switch App · Hold + wheel click for App Exposé |
@@ -33,7 +33,7 @@ behavior on 9 August 2026 after **Modify events** was enabled for its exact
 physical pointing interface. The equivalent Razer wheel remains separately
 unaccepted until that mouse is reconnected and tested.
 
-Button 6 rewinds the selected YouTube target by five seconds on a short click without focusing Chrome. Holding for 350 ms requests 2× speed; wheel scrubbing keeps that speed until release restores the exact prior speed without seeking again. Holding button 5 inhibits speed so the volume wheel retains priority. Long holds never add a rewind on release. Button 2 opens the current
+Button 6 groups quick short clicks without focusing Chrome. One click rewinds the selected YouTube target by five seconds; exactly two toggle Play/Pause without seeking. It waits up to 300 ms after the final release (or the shorter macOS double-click interval) so a third click can cancel the toggle: three clicks rewind 15 seconds, four rewind 20, clamped at the start of the video. From the third click onward, each rewind is immediate. The former long-then-short playback gesture is retired; the wand keeps its separate ordinary rewind. Holding for 350 ms requests 2× speed; wheel scrubbing keeps that speed until release restores the exact prior speed without seeking again. Holding button 5 inhibits speed so the volume wheel retains priority. Long holds never add a rewind on release. Button 2 opens the current
 frontmost app's mode, and button 9 opens shared Keys mode.
 Inside Keys, cell 3 sends Undo, cell 6 enters Keypad, and holding cell 9 maps the first wheel ratchet to Next/Previous Track; release and hold it again for another track change.
 Normal behavior
