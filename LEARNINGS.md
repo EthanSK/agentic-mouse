@@ -12,6 +12,27 @@ The patch passed 141 focused Swift checks, 37 generator tests, 1,776 native rout
 
 # Learnings
 
+## Wheel monitor destruction and owner callbacks (2026-11-30)
+
+`AppDelegate.teardown()` explicitly stops the wheel monitor and later assigns
+`wheelChordMonitor = nil`. Its old destructor called `stop()` again, and
+`clearAll()` invoked owner callbacks even after the first stop cleared every
+control. The callback read `AppDelegate.wheelChordMonitor` through
+`activeWheelControl(for:)` while that property was being modified, causing
+Swift's exclusivity runtime to abort. Both observed failures followed explicit
+Quit during updates. The unchanged monitor source is still present in build405.
+
+Keep owner-facing state cancellation in explicit `stop()` while ownership is
+stable. Final destruction should only invalidate the native event tap and
+remove its run-loop source, with no callback into the owner. This is the
+proposed correction, not an installed fix. An isolated checked-exclusivity
+Swift fixture reproduced the abort and passed after separating final resource
+cleanup; production integration and shutdown verification remain outstanding.
+
+For replaced app bundles, identify a crashed binary with its loaded Mach-O UUID
+and exact rollback executable. Crash-report bundle version fields can describe
+the replacement already at the same path, rather than the process that crashed.
+
 ## Utility wheel-free release (2026-11-22)
 
 A Utility cell can be a held wheel control on the physical mice and a direct
