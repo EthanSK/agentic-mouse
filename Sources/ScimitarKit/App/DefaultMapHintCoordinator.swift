@@ -249,6 +249,9 @@ public enum DefaultMapLegend {
             } else if cell == .screenshotToggle {
                 title = ModeHUDCopy.screenshotActionTitle(state: screenshotActionState)
                 gesture = ModeHUDCopy.screenshotGesture(state: screenshotActionState)
+            } else if cell == .keysModeEntry {
+                // Ethan calls the Home item "Keyboard"; the destination is still Keys mode.
+                title = "Keyboard"
             } else if cell == .frontmostAppModeSelector {
                 title = frontmostAppContext?.definition.title ?? "App mode"
             } else if frontmostAppContext?.target == .vsCode,
@@ -301,11 +304,13 @@ public enum DefaultMapLegend {
                     amount: 0.58
                 )
                 destinationModeAccent = frontmostAppContext.definition.accent
+            } else if cell == .keysModeEntry {
+                // Keep the Keyboard Home colour tied to its Keys destination rather than its label. Found and fixed by GPT-6.1 Sol.
+                itemAccent = ModePickerCoordinator.keysAccent
+                destinationModeAccent = ModePickerCoordinator.keysAccent
             } else {
                 itemAccent = accent(for: title)
                 switch cell {
-                case .keysModeEntry:
-                    destinationModeAccent = ModePickerCoordinator.keysAccent
                 case .frontmostAppModeSelector:
                     destinationModeAccent = AppSpecificMode.selectorAccent
                 case .modePickerEntry:

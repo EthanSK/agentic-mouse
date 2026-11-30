@@ -74,7 +74,7 @@ final class DefaultMapHintCommandTests: XCTestCase {
         XCTAssertEqual(DefaultMapLegend.legend[1].destinationModeAccent, AppSpecificMode.selectorAccent)
         XCTAssertEqual(DefaultMapLegend.legend[5].actionTitle, "YouTube −5 sec · Hold 2× / Scrub")
         XCTAssertEqual(DefaultMapLegend.legend[4].actionTitle, "Forward · Hold + 6 for Volume")
-        XCTAssertEqual(DefaultMapLegend.legend[8].actionTitle, "Keys mode")
+        XCTAssertEqual(DefaultMapLegend.legend[8].actionTitle, "Keyboard")
         XCTAssertEqual(DefaultMapLegend.legend[8].accent, ModePickerCoordinator.keysAccent)
         XCTAssertEqual(DefaultMapLegend.legend[8].destinationModeAccent, ModePickerCoordinator.keysAccent)
         XCTAssertEqual(DefaultMapLegend.legend[10].actionTitle, "Switch App · Hold")
