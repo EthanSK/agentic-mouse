@@ -62,7 +62,11 @@ final class ScrollWheelChordMonitor {
         self.runLoop = runLoop
     }
 
-    deinit { stop() }
+    // The owner's monitor = nil can release this object while that property
+    // has an exclusive write. Final destruction must not call onClear back
+    // into the owner; explicit stop() still performs normal control cleanup.
+    // Found and fixed by GPT-6.1 Sol.
+    deinit { invalidateEventTap() }
 
     func start() throws {
         if tap != nil || runLoopSource != nil {
@@ -100,6 +104,12 @@ final class ScrollWheelChordMonitor {
 
     func stop() {
         clearAll()
+        invalidateEventTap()
+    }
+
+    /// Extraction of existing stop() resource cleanup, now also used by
+    /// callback-free final destruction. — GPT-6.1 Sol
+    private func invalidateEventTap() {
         if let tap {
             CGEvent.tapEnable(tap: tap, enable: false)
             CFMachPortInvalidate(tap)

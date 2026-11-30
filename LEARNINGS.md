@@ -20,14 +20,17 @@ The patch passed 141 focused Swift checks, 37 generator tests, 1,776 native rout
 control. The callback read `AppDelegate.wheelChordMonitor` through
 `activeWheelControl(for:)` while that property was being modified, causing
 Swift's exclusivity runtime to abort. Both observed failures followed explicit
-Quit during updates. The unchanged monitor source is still present in build405.
+Quit during updates. The failing monitor source was shared by builds 403–405.
 
 Keep owner-facing state cancellation in explicit `stop()` while ownership is
-stable. Final destruction should only invalidate the native event tap and
-remove its run-loop source, with no callback into the owner. This is the
-proposed correction, not an installed fix. An isolated checked-exclusivity
-Swift fixture reproduced the abort and passed after separating final resource
-cleanup; production integration and shutdown verification remain outstanding.
+stable. Final destruction now only invalidates the native event tap and removes
+its run-loop source, with no callback into the owner. The native resource cleanup
+is shared with explicit stop, which retains its previous before-clear ordering.
+Three actual-monitor lifecycle tests cover the owner's stop-and-release access,
+callback-free destruction, and preserved all-source/volume reset. They create no
+event tap or real input. The focused lifecycle, wheel and YouTube suites passed
+36 tests. Production installation and real Quit verification are recorded
+separately from these source checks.
 
 For replaced app bundles, identify a crashed binary with its loaded Mach-O UUID
 and exact rollback executable. Crash-report bundle version fields can describe
