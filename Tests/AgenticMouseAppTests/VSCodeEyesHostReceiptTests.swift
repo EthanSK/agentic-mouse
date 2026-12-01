@@ -116,6 +116,31 @@ final class VSCodeEyesHostReceiptTests: XCTestCase {
 
 @MainActor
 final class VSCodeEyesReceiptObserverTests: XCTestCase {
+    func testContinuousReadinessPausesDuringRefreshWithoutEndingTheHeldContext() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("eyes-play-refresh-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let admitted = expectation(description: "current hosts are qualified")
+        admitted.assertForOverFulfill = false
+        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), allowed: { true },
+            validate: { _, _ in true }, watch: { _, _, _ in {} })
+        let proof = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"),
+            hosts: [.init(pid: 222, startTime: "host", path: "host")],
+            capabilities: ["atomic-default-eyes-begin-v2", "continuous-eyes-review-v1"])
+        let observer = VSCodeEyesReceiptObserver(gate: gate, directory: directory, allowed: { true },
+            onStatus: { if $0 { admitted.fulfill() } },
+            targetProvider: { .init(pid: 111, appURL: URL(fileURLWithPath: "/test/Code.app")) },
+            readProof: { _, _ in proof }, observeCode: { _, _, _ in {} })
+        defer { observer.stop() }
+        observer.start()
+        await fulfillment(of: [admitted], timeout: 3)
+        XCTAssertTrue(observer.supportsContinuousStagePreview)
+        observer.refresh()
+        XCTAssertTrue(gate.isEnabled)
+        XCTAssertFalse(observer.supportsContinuousStagePreview,
+            "A soft proof refresh temporarily blocks dispatch without owning or ending the physical hold")
+    }
+
     func testStatusHelperLaunchAndTerminationDoNotInvalidateTheirOwnQuery() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("eyes-helper-\(UUID())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

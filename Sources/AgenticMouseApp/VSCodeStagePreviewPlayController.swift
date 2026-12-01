@@ -21,6 +21,7 @@ final class VSCodeStagePreviewPlayController {
     typealias Sender = (Packet, @escaping (Bool) -> Void) -> Void
     private let scheduler: TickScheduler
     private let allowed: (MouseSource) -> Bool
+    private let canSend: () -> Bool
     private let send: Sender
     private let uptime: () -> TimeInterval
     private let wallMilliseconds: () -> Int64
@@ -31,15 +32,18 @@ final class VSCodeStagePreviewPlayController {
 
     init(scheduler: TickScheduler = DispatchTickScheduler(),
          allowed: @escaping (MouseSource) -> Bool,
+         canSend: @escaping () -> Bool = { true },
          send: @escaping Sender,
          uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
          wallMilliseconds: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
          makeID: @escaping () -> String = { UUID().uuidString.lowercased() }) {
-        self.scheduler = scheduler; self.allowed = allowed; self.send = send
+        self.scheduler = scheduler; self.allowed = allowed; self.canSend = canSend; self.send = send
         self.uptime = uptime; self.wallMilliseconds = wallMilliseconds; self.makeID = makeID
     }
 
     func recordPreviewWheel(source: MouseSource, direction: VSCodeStagePreviewDirection, inputTime: TimeInterval) {
+        // The physical hold owns this direction, including during host-proof refresh.
+        // Found by GPT-6.2 Sol; fixed by GPT-6.1 Sol.
         guard source != .wand, allowed(source) else { cancel(source: source); return }
         lastWheel[source] = (direction, inputTime)
     }
@@ -48,7 +52,8 @@ final class VSCodeStagePreviewPlayController {
     /// A fresh hold must have its own preview wheel input. — GPT-6.1 Sol
     @discardableResult
     func pressWheel(source: MouseSource, inputTime: TimeInterval) -> Bool {
-        guard source != .wand, allowed(source),
+        guard source != .wand, allowed(source) else { cancel(source: source); return false }
+        guard canSend(),
               let (direction, wheelTime) = lastWheel[source], wheelTime <= inputTime else { return false }
         if let session { return session.source == source }
         let age = uptime() - inputTime
@@ -70,8 +75,10 @@ final class VSCodeStagePreviewPlayController {
         return true
     }
 
-    func cancel(source: MouseSource) {
-        lastWheel[source] = nil
+    /// Proof loss stops the Play lease without ending a still-live physical hold.
+    /// Found by GPT-6.2 Sol; fixed by GPT-6.1 Sol. — GPT-6.1 Sol
+    func cancel(source: MouseSource, preservingHeldDirection: Bool = false) {
+        if !preservingHeldDirection || !allowed(source) { lastWheel[source] = nil }
         guard let current = session, current.source == source else { return }
         session = nil; lastRenewalUptime = nil; scheduler.stop()
         send(Packet(action: .stop, source: source, id: current.id, atMs: wallMilliseconds())) { _ in }
@@ -85,7 +92,9 @@ final class VSCodeStagePreviewPlayController {
     private func renew() {
         guard let current = session else { return }
         let now = uptime()
-        guard allowed(current.source), let previous = lastRenewalUptime,
+        guard allowed(current.source) else { cancel(source: current.source); return }
+        guard canSend() else { cancel(source: current.source, preservingHeldDirection: true); return }
+        guard let previous = lastRenewalUptime,
               now >= previous, now - previous < Self.leaseDuration else {
             // A stalled sender cannot revive an expired Play session when it resumes. — GPT-6.1 Sol
             cancel(source: current.source); return

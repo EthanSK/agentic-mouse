@@ -115,7 +115,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var vsCodeStagePreviewPlay = VSCodeStagePreviewPlayController(
         allowed: { [weak self] source in
             guard let self, self.mouseCommandsAllowed,
-                  self.vsCodeEyesReceiptObserver.supportsContinuousStagePreview,
                   NSWorkspace.shared.frontmostApplication?.bundleIdentifier == VSCodeCommandBridge.targetBundleIdentifier,
                   self.activeWheelControl(for: source) == .vsCodeStageRange,
                   self.isVSCodeStagePreviewNavigationActive(for: source) else { return false }
@@ -123,13 +122,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 $0 == source || self.activeWheelControl(for: $0) == nil
             }
         },
+        canSend: { [weak self] in self?.vsCodeEyesReceiptObserver.supportsContinuousStagePreview == true },
         send: { [weak self] packet, complete in
             guard let self else { complete(false); return }
             self.vsCodeCommandBridge.performStagePreviewPlay(packet) { [weak self] result in
                 switch result {
                 case .success:
                     if packet.action != .renew {
-                        self?.log.info("Better Git review Play \(packet.action.rawValue) requested from \(packet.source.displayName); destination unconfirmed")
+                        self?.log.notice("Better Git review Play \(packet.action.rawValue) requested from \(packet.source.displayName); destination unconfirmed")
                     }
                     complete(true)
                 case .failure(let error):
@@ -3057,8 +3057,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     return
                 }
                 if let command = try? VSCodeStagePreviewPlayCommand.decode(data) {
+                    let hostReady = self.vsCodeEyesReceiptObserver.supportsContinuousStagePreview
+                    let holdActive = self.activeWheelControl(for: command.source) == .vsCodeStageRange
+                    let ageMs = Int((ProcessInfo.processInfo.systemUptime - inputTime) * 1000)
                     let started = self.vsCodeStagePreviewPlay.pressWheel(source: command.source, inputTime: inputTime)
-                    self.log.info("Better Git review Play wheel click from \(command.source.displayName) \(started ? "requested" : "ignored without a qualified held preview direction")")
+                    self.log.notice("Better Git review Play wheel click from \(command.source.displayName) \(started ? "requested" : "ignored"); hostReady=\(hostReady), holdActive=\(holdActive), inputAgeMs=\(ageMs)")
                     return
                 }
                 if let command = try? YouTubePlaybackToggleCommand.decode(data) {

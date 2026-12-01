@@ -8,6 +8,75 @@ import XCTest
 final class VSCodeStagePreviewPlayTests: XCTestCase {
     private let id = "00000000-0000-4000-8000-000000000001"
 
+    func testFreshClickAfterEightSecondsStillUsesTheSameHeldDirection() {
+        for source in [MouseSource.corsair, .razer] {
+            for direction in [VSCodeStagePreviewDirection.next, .previous] {
+                var time: TimeInterval = 10
+                var packets: [VSCodeStagePreviewPlayController.Packet] = []
+                let controller = VSCodeStagePreviewPlayController(scheduler: ManualTickScheduler(), allowed: { _ in true },
+                    send: { packets.append($0); $1(true) }, uptime: { time },
+                    wallMilliseconds: { Int64(time * 1000) }, makeID: { self.id })
+                controller.recordPreviewWheel(source: source, direction: direction, inputTime: time)
+                time += 8
+                XCTAssertTrue(controller.pressWheel(source: source, inputTime: time))
+                XCTAssertEqual(packets.first?.action, direction == .next ? .next : .previous)
+                XCTAssertEqual(packets.first?.atMs, 18_000, "Only the fresh click timestamps the Play packet")
+            }
+        }
+    }
+
+    func testProofRefreshDoesNotDiscardTheHeldWheelDirection() {
+        for source in [MouseSource.corsair, .razer] {
+            for firstWheelDuringRefresh in [true, false] {
+                var ready = true
+                var time: TimeInterval = 10
+                var packets: [VSCodeStagePreviewPlayController.Packet] = []
+                let controller = VSCodeStagePreviewPlayController(scheduler: ManualTickScheduler(), allowed: { _ in true }, canSend: { ready },
+                    send: { packets.append($0); $1(true) }, uptime: { time },
+                    wallMilliseconds: { Int64(time * 1000) }, makeID: { self.id })
+                if !firstWheelDuringRefresh { controller.recordPreviewWheel(source: source, direction: .next, inputTime: time) }
+                ready = false; time += 1
+                controller.recordPreviewWheel(source: source, direction: .previous, inputTime: time)
+                ready = true; time += 8
+                XCTAssertTrue(controller.pressWheel(source: source, inputTime: time))
+                XCTAssertEqual(packets.first?.action, .previous)
+            }
+        }
+    }
+
+    func testBlockedClickPreservesDirectionButOwnershipLossClearsIt() {
+        let scheduler = ManualTickScheduler()
+        var held = true, ready = true
+        var time: TimeInterval = 10
+        var packets: [VSCodeStagePreviewPlayController.Packet] = []
+        let controller = VSCodeStagePreviewPlayController(scheduler: scheduler, allowed: { _ in held }, canSend: { ready },
+            send: { packets.append($0); $1(true) }, uptime: { time },
+            wallMilliseconds: { Int64(time * 1000) }, makeID: { self.id })
+        controller.recordPreviewWheel(source: .razer, direction: .next, inputTime: time)
+        ready = false; time += 8
+        XCTAssertFalse(controller.pressWheel(source: .razer, inputTime: time))
+        XCTAssertTrue(packets.isEmpty)
+        XCTAssertFalse(scheduler.isRunning)
+        ready = true; time += 8
+        XCTAssertTrue(controller.pressWheel(source: .razer, inputTime: time))
+        ready = false; time += 0.25; scheduler.fire()
+        XCTAssertEqual(packets.map(\.action), [.next, .stop], "Renewal still needs current host proof")
+        XCTAssertFalse(scheduler.isRunning)
+        ready = true; time += 8; scheduler.fire()
+        XCTAssertEqual(packets.map(\.action), [.next, .stop], "Recovering proof cannot resume Play by itself")
+        XCTAssertTrue(controller.pressWheel(source: .razer, inputTime: time), "A fresh click retains the direction of the same physical hold")
+        XCTAssertEqual(packets.map(\.action), [.next, .stop, .next])
+        controller.recordPreviewWheel(source: .razer, direction: .previous, inputTime: time)
+        held = false; time += 8
+        XCTAssertFalse(controller.pressWheel(source: .razer, inputTime: time))
+        held = true
+        XCTAssertFalse(controller.pressWheel(source: .razer, inputTime: time), "A lost owner cannot regain its old direction")
+        controller.recordPreviewWheel(source: .razer, direction: .previous, inputTime: time)
+        controller.cancel(source: .razer)
+        time += 8
+        XCTAssertFalse(controller.pressWheel(source: .razer, inputTime: time), "Release also clears the direction")
+    }
+
     func testWheelDirectionThenClickStartsOnceAndReleaseStopsTheSameLease() {
         for source in [MouseSource.corsair, .razer] {
             for direction in [VSCodeStagePreviewDirection.next, .previous] {
