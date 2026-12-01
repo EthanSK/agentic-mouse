@@ -21,11 +21,7 @@ final class VSCodeEyesHostReceiptTests: XCTestCase {
             filename: filename ?? "\(value["hostPid"]!)-\(activation).json")
     }
 
-    func testStatusAndUTCStartParsingPreservePathsContainingSpaces() {
-        XCTAssertEqual(VSCodeEyesHostReceipts.hostPIDs(status: "0 1 444 window [1] (File)\n0 1 555 window [2] (File)\n  3 495395959011 222 extension-host [1]\n 1 100 333 extension-host [2]"), [222, 333])
-        XCTAssertNil(VSCodeEyesHostReceipts.hostPIDs(status: "0 1 444 window [1]\n0 1 555 window [2]\n0 1 222 extension-host [1]"), "A starting window without its host cannot inherit another window's proof")
-        XCTAssertNil(VSCodeEyesHostReceipts.hostPIDs(status: "0 1 222 renderer [1]"))
-        XCTAssertNil(VSCodeEyesHostReceipts.hostPIDs(status: "0 1 222 extension-host [1]\n0 1 222 extension-host [2]"))
+    func testUTCStartParsingPreservesPathsContainingSpaces() {
         let processes = VSCodeEyesHostReceipts.processes(" 111  Fri Oct 30 16:22:21 2026     \(app.path)/Contents/MacOS/Code\n222 Tue Nov  3 00:04:30 2026     \(app.path)/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)")
         XCTAssertEqual(processes[111]?.path, app.path + "/Contents/MacOS/Code", "macOS ps pads the executable column; padding is not part of the path")
         XCTAssertEqual(processes[222]?.path, app.path + "/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)")
@@ -93,6 +89,40 @@ final class VSCodeEyesHostReceiptTests: XCTestCase {
             "A read-only CLI must not inherit credentials or another app's bootstrap environment")
     }
 
+    func testPIDWrapRecoversOmittedHostsButNeverAnOmittedRenderer() throws {
+        let target = VSCodeEyesHostReceipts.Target(pid: 900, appURL: app)
+        let graph = try XCTUnwrap(VSCodeEyesHostReceipts.parents("100 900\n200 900\n900 1\n950 900\n960 900"))
+        func identity(_ pid: Int32, _ role: String) -> VSCodeEyesHostProof.ProcessIdentity {
+            .init(pid: pid, startTime: hostStart,
+                  path: app.path + "/Contents/Frameworks/Code Helper (\(role)).app/Contents/MacOS/Code Helper (\(role))")
+        }
+        var identities: [Int32: VSCodeEyesHostProof.ProcessIdentity] = [
+            900: .init(pid: 900, startTime: codeStart, path: app.path + "/Contents/MacOS/Code"),
+            100: identity(100, "Plugin"), 200: identity(200, "Plugin"),
+            950: identity(950, "Renderer"), 960: identity(960, "Renderer")]
+        let status = "0 1 950 window [1]\n0 1 960 window [2]"
+        XCTAssertEqual(VSCodeEyesHostReceipts.nativeHostPIDs(target: target, status: status, parents: graph, processes: identities), [100, 200])
+        XCTAssertEqual(VSCodeEyesHostReceipts.nativeHostPIDs(target: target, status: status + "\n0 1 100 extension-host [1]", parents: graph, processes: identities), [100, 200])
+        XCTAssertEqual(VSCodeEyesHostReceipts.nativeHostPIDs(target: target, status: status + "\n0 1 100 extension-host [1]\n0 1 200 extension-host [2]", parents: graph, processes: identities), [100, 200])
+        for bad in ["0 1 950 window [1]\n0 1 100 extension-host [1]", // Hidden second window and host.
+                    status + "\n0 1 777 extension-host [1]", // Unknown host.
+                    status + "\n0 1 100 extension-host [3]", // Unknown window.
+                    status + "\n0 1 950 window [1]", // Duplicate window.
+                    status + "\n0 1 100 extension-host [1]\n0 1 200 extension-host [1]"] {
+            XCTAssertNil(VSCodeEyesHostReceipts.nativeHostPIDs(target: target, status: bad, parents: graph, processes: identities))
+        }
+        // The omitted renderer may sort before Code too. CLI's remaining pair
+        // looks complete, but independent native coverage must still refuse it.
+        identities[200] = identity(200, "Renderer")
+        identities[960] = identity(960, "Plugin")
+        let partial = "0 1 950 window [1]\n0 1 960 extension-host [1]"
+        XCTAssertNil(VSCodeEyesHostReceipts.nativeHostPIDs(target: target, status: partial, parents: graph, processes: identities))
+        identities.removeValue(forKey: 200)
+        XCTAssertNil(VSCodeEyesHostReceipts.nativeHostPIDs(target: target, status: status, parents: graph, processes: identities))
+        XCTAssertNil(VSCodeEyesHostReceipts.parents("900 1\n900 2"))
+        XCTAssertNil(VSCodeEyesHostReceipts.parents("900 1\ntruncated"))
+    }
+
     func testReaderChecksPermissionsAndIgnoresStaleMalformedOrSymlinkFiles() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("eyes-receipts-\(UUID())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -101,11 +131,31 @@ final class VSCodeEyesHostReceiptTests: XCTestCase {
         try JSONSerialization.data(withJSONObject: payload()).write(to: file)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
         let target = VSCodeEyesHostReceipts.Target(pid: 111, appURL: app)
-        let run: (URL, [String]) throws -> String = { executable, _ in
-            if executable.lastPathComponent == "code" { return "0 10 444 window [1]\n0 10 222 extension-host [1]" }
-            return "111 Fri Oct 30 16:22:21 2026 \(self.app.path)/Contents/MacOS/Code\n222 Tue Nov 3 00:04:30 2026 \(self.app.path)/Contents/Frameworks/Code Helper (Plugin)"
+        var reportedStatus = "0 10 444 window [1]\n0 10 222 extension-host [1]"
+        var reparentOnRecheck = false
+        var newChildOnRecheck = false
+        var parentReads = 0
+        let run: (URL, [String]) throws -> String = { executable, arguments in
+            if executable.lastPathComponent == "code" { return reportedStatus }
+            if arguments.last == "pid=,ppid=" {
+                parentReads += 1
+                if parentReads.isMultiple(of: 2) {
+                    if reparentOnRecheck { return "111 1\n222 999\n444 111" }
+                    if newChildOnRecheck { return "111 1\n222 111\n444 111\n100 111" }
+                }
+                return "111 1\n222 111\n444 111"
+            }
+            return "111 Fri Oct 30 16:22:21 2026 \(self.app.path)/Contents/MacOS/Code\n222 Tue Nov 3 00:04:30 2026 \(self.app.path)/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)\n444 Tue Nov 3 00:04:30 2026 \(self.app.path)/Contents/Frameworks/Code Helper (Renderer).app/Contents/MacOS/Code Helper (Renderer)"
         }
         XCTAssertNotNil(try? VSCodeEyesHostReceipts.read(target: target, directory: directory, run: run).get())
+        reportedStatus = "0 10 444 window [1]"
+        XCTAssertNotNil(try? VSCodeEyesHostReceipts.read(target: target, directory: directory, run: run).get(), "Missing Code host label can recover only through independent native identity and the real receipt")
+        reparentOnRecheck = true
+        XCTAssertEqual(VSCodeEyesHostReceipts.read(target: target, directory: directory, run: run), .failure(.unqualified))
+        reparentOnRecheck = false
+        newChildOnRecheck = true
+        XCTAssertEqual(VSCodeEyesHostReceipts.read(target: target, directory: directory, run: run), .failure(.unqualified), "A new Code child during the read cannot inherit a snapshot taken before it existed")
+        newChildOnRecheck = false
         XCTAssertEqual(VSCodeEyesHostReceipts.read(target: target, directory: directory,
             run: { _, _ in throw CocoaError(.fileReadUnknown) }), .failure(.processUnavailable))
         try Data("invalid".utf8).write(to: directory.appendingPathComponent("invalid.json"))

@@ -57,25 +57,6 @@ enum VSCodeEyesHostReceipts {
         text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
 
-    static func hostPIDs(status: String) -> [Int32]? {
-        let regex = try! NSRegularExpression(pattern: #"(?m)^.*?\s(\d+)\s+extension-host \[(\d+)\]"#)
-        let windowRegex = try! NSRegularExpression(pattern: #"(?m)^.*?\s\d+\s+window \[(\d+)\]"#)
-        let range = NSRange(status.startIndex..., in: status)
-        let matches = regex.matches(in: status, range: range)
-        let pids = matches.compactMap { match -> Int32? in
-            guard let range = Range(match.range(at: 1), in: status) else { return nil }
-            return Int32(status[range])
-        }
-        let hostWindows = matches.compactMap { Range($0.range(at: 2), in: status).map { String(status[$0]) } }
-        let windows = windowRegex.matches(in: status, range: range).compactMap { Range($0.range(at: 1), in: status).map { String(status[$0]) } }
-        // A window whose host is still starting cannot be silently omitted.
-        // The Code process is watched throughout this asynchronous snapshot.
-        guard !windows.isEmpty, Set(windows).count == windows.count,
-              Set(hostWindows).count == hostWindows.count, Set(windows) == Set(hostWindows) else { return nil }
-        guard !pids.isEmpty, pids.count <= 64, Set(pids).count == pids.count, pids.allSatisfy({ $0 > 1 }) else { return nil }
-        return pids.sorted()
-    }
-
     static func processes(_ text: String) -> [Int32: VSCodeEyesHostProof.ProcessIdentity] {
         var result: [Int32: VSCodeEyesHostProof.ProcessIdentity] = [:]
         for line in text.split(separator: "\n") {
@@ -87,6 +68,52 @@ enum VSCodeEyesHostReceipts {
             result[pid] = .init(pid: pid, startTime: fields[1...5].joined(separator: " "), path: path)
         }
         return result
+    }
+
+    static func parents(_ text: String) -> [Int32: Int32]? {
+        var result: [Int32: Int32] = [:]
+        for line in text.split(separator: "\n") {
+            let fields = line.split(whereSeparator: { $0.isWhitespace })
+            guard fields.count == 2, let pid = Int32(fields[0]), pid >= 0,
+                  let parent = Int32(fields[1]), parent >= 0,
+                  result.updateValue(parent, forKey: pid) == nil else { return nil }
+        }
+        return result.isEmpty ? nil : result
+    }
+
+    /// Code's Unix diagnostic tree drops children that sort before their parent
+    /// after PID wrap. Recover only missing hosts: every native renderer must
+    /// still have its exact reported window, and every host still needs a receipt.
+    /// Found independently by GPT-6.1 Sol and GPT-6.2 Sol; fixed by GPT-6.1 Sol.
+    static func nativeHostPIDs(target: Target, status: String, parents: [Int32: Int32],
+                               processes: [Int32: VSCodeEyesHostProof.ProcessIdentity]) -> [Int32]? {
+        func rows(_ role: String) -> [(Int32, String)] {
+            let regex = try! NSRegularExpression(pattern: "(?m)^.*?\\s(\\d+)\\s+\(role) \\[(\\d+)\\]")
+            return regex.matches(in: status, range: NSRange(status.startIndex..., in: status)).compactMap {
+                guard let pidRange = Range($0.range(at: 1), in: status),
+                      let pid = Int32(status[pidRange]), pid > 1,
+                      let windowRange = Range($0.range(at: 2), in: status) else { return nil }
+                return (pid, String(status[windowRange]))
+            }
+        }
+        let children = Set(parents.compactMap { $0.value == target.pid ? $0.key : nil })
+        guard parents[target.pid] != nil, !children.isEmpty, children.count <= 256,
+              Set(processes.keys) == children.union([target.pid]) else { return nil }
+        func native(_ role: String) -> Set<Int32> {
+            let path = target.appURL.path + "/Contents/Frameworks/Code Helper (\(role)).app/Contents/MacOS/Code Helper (\(role))"
+            return children.filter { processes[$0]?.path == path }
+        }
+        let renderers = native("Renderer"), hosts = native("Plugin")
+        let windows = rows("window"), reportedHosts = rows("extension-host")
+        let windowIDs = Set(windows.map(\.1))
+        guard !renderers.isEmpty, renderers.count <= 64, hosts.count == renderers.count,
+              Set(windows.map(\.0)) == renderers, windows.count == renderers.count,
+              windowIDs.count == windows.count,
+              Set(reportedHosts.map(\.0)).count == reportedHosts.count,
+              Set(reportedHosts.map(\.1)).count == reportedHosts.count,
+              Set(reportedHosts.map(\.0)).isSubset(of: hosts),
+              Set(reportedHosts.map(\.1)).isSubset(of: windowIDs) else { return nil }
+        return hosts.sorted()
     }
 
     static func qualify(target: Target, hosts: [Int32], processes: [Int32: VSCodeEyesHostProof.ProcessIdentity], receipts: [Receipt]) -> VSCodeEyesHostProof? {
@@ -130,10 +157,25 @@ enum VSCodeEyesHostReceipts {
             let status: String
             do { status = try run(target.appURL.appendingPathComponent("Contents/Resources/app/bin/code"), ["--status"]) }
             catch { diagnostic("finite Code status read failed"); return .failure(.processUnavailable) }
-            guard let hosts = hostPIDs(status: status) else { diagnostic("incomplete Code status host set"); return .failure(.unqualified) }
             let identities: [Int32: VSCodeEyesHostProof.ProcessIdentity]
-            do { identities = processes(try run(URL(fileURLWithPath: "/bin/ps"), ["-p", ([target.pid] + hosts).map(String.init).joined(separator: ","), "-o", "pid=,lstart=,comm="])) }
-            catch { diagnostic("finite process identity read failed"); return .failure(.processUnavailable) }
+            let hosts: [Int32]
+            let ps = URL(fileURLWithPath: "/bin/ps")
+            do {
+                // Check every renderer even when Code's partial tree appears
+                // internally complete: a lower-PID window AND host may be absent.
+                guard let graph = parents(try run(ps, ["-axo", "pid=,ppid="])) else { return .failure(.unqualified) }
+                let children = graph.compactMap { $0.value == target.pid ? $0.key : nil }
+                guard !children.isEmpty, children.count <= 256 else { return .failure(.unqualified) }
+                let pids = ([target.pid] + children.sorted()).map(String.init).joined(separator: ",")
+                identities = processes(try run(ps, ["-p", pids, "-o", "pid=,lstart=,comm="]))
+                guard let native = nativeHostPIDs(target: target, status: status, parents: graph, processes: identities),
+                      let rechecked = parents(try run(ps, ["-axo", "pid=,ppid="])),
+                      rechecked.filter({ $0.key == target.pid || $0.value == target.pid })
+                        == graph.filter({ $0.key == target.pid || $0.value == target.pid }) else {
+                    diagnostic("incomplete native Code window/host set"); return .failure(.unqualified)
+                }
+                hosts = native
+            } catch { diagnostic("finite process identity read failed"); return .failure(.processUnavailable) }
             var receipts: [Receipt] = []
             for file in files where file.pathExtension == "json" {
                 // Inspect/read the same descriptor: an atomic replacement or
