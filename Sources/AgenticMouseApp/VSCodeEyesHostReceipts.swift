@@ -17,6 +17,8 @@ struct VSCodeEyesHostProof: Equatable {
 }
 
 enum VSCodeEyesHostReceipts {
+    enum ReadFailure: Error, Equatable { case unqualified, processUnavailable }
+
     struct Target {
         let pid: Int32
         let appURL: URL
@@ -115,18 +117,23 @@ enum VSCodeEyesHostReceipts {
 
     /// Called only on the consumer's serial worker. Reject incomplete host sets
     /// and stale PID reuse rather than guessing which window currently matters.
-    static func read(target: Target, directory: URL, run: (URL, [String]) throws -> String) -> VSCodeEyesHostProof? {
+    static func read(target: Target, directory: URL, run: (URL, [String]) throws -> String,
+                     diagnostic: (String) -> Void = { _ in }) -> Result<VSCodeEyesHostProof, ReadFailure> {
         do {
             let manager = FileManager.default
             let attributes = try manager.attributesOfItem(atPath: directory.path)
             guard attributes[.type] as? FileAttributeType == .typeDirectory,
                   attributes[.ownerAccountID] as? Int == Int(getuid()),
-                  (attributes[.posixPermissions] as? Int ?? 0) & 0o777 == 0o700 else { return nil }
+                  (attributes[.posixPermissions] as? Int ?? 0) & 0o777 == 0o700 else { diagnostic("unsafe receipt directory"); return .failure(.unqualified) }
             let files = try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-            guard files.count <= 512 else { return nil }
-            let status = try run(target.appURL.appendingPathComponent("Contents/Resources/app/bin/code"), ["--status"])
-            guard let hosts = hostPIDs(status: status) else { return nil }
-            let identities = processes(try run(URL(fileURLWithPath: "/bin/ps"), ["-p", ([target.pid] + hosts).map(String.init).joined(separator: ","), "-o", "pid=,lstart=,comm="]))
+            guard files.count <= 512 else { diagnostic("receipt directory exceeds bound"); return .failure(.unqualified) }
+            let status: String
+            do { status = try run(target.appURL.appendingPathComponent("Contents/Resources/app/bin/code"), ["--status"]) }
+            catch { diagnostic("finite Code status read failed"); return .failure(.processUnavailable) }
+            guard let hosts = hostPIDs(status: status) else { diagnostic("incomplete Code status host set"); return .failure(.unqualified) }
+            let identities: [Int32: VSCodeEyesHostProof.ProcessIdentity]
+            do { identities = processes(try run(URL(fileURLWithPath: "/bin/ps"), ["-p", ([target.pid] + hosts).map(String.init).joined(separator: ","), "-o", "pid=,lstart=,comm="])) }
+            catch { diagnostic("finite process identity read failed"); return .failure(.processUnavailable) }
             var receipts: [Receipt] = []
             for file in files where file.pathExtension == "json" {
                 // Inspect/read the same descriptor: an atomic replacement or
@@ -142,8 +149,12 @@ enum VSCodeEyesHostReceipts {
                 guard let receipt = Receipt.decode(data, filename: file.lastPathComponent) else { continue }
                 receipts.append(receipt)
             }
-            return qualify(target: target, hosts: hosts, processes: identities, receipts: receipts)
-        } catch { return nil }
+            guard let proof = qualify(target: target, hosts: hosts, processes: identities, receipts: receipts) else {
+                diagnostic("running host identity or capability receipt mismatch")
+                return .failure(.unqualified)
+            }
+            return .success(proof)
+        } catch { diagnostic("receipt metadata read failed"); return .failure(.unqualified) }
     }
 }
 

@@ -8,6 +8,84 @@ import XCTest
 final class VSCodeStagePreviewPlayTests: XCTestCase {
     private let id = "00000000-0000-4000-8000-000000000001"
 
+    func testUnobservedFutureWheelCannotSupplyADirectionLater() {
+        var time: TimeInterval = 10
+        let controller = VSCodeStagePreviewPlayController(scheduler: ManualTickScheduler(), allowed: { _ in true },
+            send: { _, done in done(true) }, uptime: { time },
+            wallMilliseconds: { Int64(time * 1000) }, makeID: { self.id })
+        controller.recordPreviewWheel(source: .razer, direction: .next, inputTime: 11)
+        time = 12
+        XCTAssertFalse(controller.pressWheel(source: .razer, inputTime: time))
+        XCTAssertNil(controller.lastDirection(for: .razer))
+    }
+
+    func testScrollArrivingBetweenPhysicalClickAndAdmissionUsesLatestHeldDirection() {
+        for source in [MouseSource.corsair, .razer] {
+            var time: TimeInterval = 10
+            var packets: [VSCodeStagePreviewPlayController.Packet] = []
+            let controller = VSCodeStagePreviewPlayController(scheduler: ManualTickScheduler(), allowed: { _ in true },
+                send: { packets.append($0); $1(true) }, uptime: { time },
+                wallMilliseconds: { Int64(time * 1000) }, makeID: { self.id })
+            controller.recordPreviewWheel(source: source, direction: .next, inputTime: time)
+            let clickTime = time
+            time += 0.05
+            controller.recordPreviewWheel(source: source, direction: .previous, inputTime: time)
+            XCTAssertTrue(controller.pressWheel(source: source, inputTime: clickTime))
+            XCTAssertEqual(packets.first?.action, .previous)
+            XCTAssertEqual(packets.first?.atMs, 10_000, "The click retains its own delivery deadline")
+        }
+    }
+
+    func testEveryV2ClickCanRestartAnExpiredReceiverOrUpdateDirectionWithoutToggling() {
+        for source in [MouseSource.corsair, .razer] {
+            let scheduler = ManualTickScheduler()
+            var time: TimeInterval = 10
+            var packets: [VSCodeStagePreviewPlayController.Packet] = []
+            var completions: [(Bool) -> Void] = []
+            var nextID = 0
+            let controller = VSCodeStagePreviewPlayController(scheduler: scheduler, allowed: { _ in true },
+                supportsFreshClicks: { true }, send: { packets.append($0); completions.append($1) },
+                uptime: { time }, wallMilliseconds: { Int64(time * 1000) },
+                makeID: { nextID += 1; return String(format: "00000000-0000-4000-8000-%012d", nextID) })
+            controller.recordPreviewWheel(source: source, direction: .next, inputTime: time)
+            XCTAssertTrue(controller.pressWheel(source: source, inputTime: time))
+            time += 0.25; scheduler.fire()
+            time += 8 // The destination may have expired while the sender still has a session.
+            controller.recordPreviewWheel(source: source, direction: .previous, inputTime: time)
+            XCTAssertTrue(controller.pressWheel(source: source, inputTime: time))
+            XCTAssertEqual(packets.map(\.action), [.next, .renew, .previous])
+            XCTAssertNotEqual(packets.first?.id, packets.last?.id)
+            let currentID = packets.last?.id
+            completions[0](false)
+            completions[1](false)
+            XCTAssertTrue(scheduler.isRunning, "Old delivery failures cannot cancel the newer real click")
+            time += 0.25; scheduler.fire()
+            XCTAssertEqual(packets.last?.action, .renew)
+            XCTAssertEqual(packets.last?.id, currentID)
+            controller.cancel(source: source)
+            XCTAssertEqual(packets.last?.action, .stop)
+            XCTAssertEqual(packets.last?.id, currentID)
+            XCTAssertNil(controller.lastDirection(for: source))
+        }
+    }
+
+    func testFreshV2ClickUsesLatestDirectionWhileTheEarlierStartIsInFlight() {
+        var time: TimeInterval = 10
+        var nextID = 0
+        var packets: [VSCodeStagePreviewPlayController.Packet] = []
+        let controller = VSCodeStagePreviewPlayController(scheduler: ManualTickScheduler(), allowed: { _ in true },
+            supportsFreshClicks: { true }, send: { packet, _ in packets.append(packet) }, uptime: { time },
+            wallMilliseconds: { Int64(time * 1000) },
+            makeID: { nextID += 1; return String(format: "00000000-0000-4000-8000-%012d", nextID) })
+        controller.recordPreviewWheel(source: .razer, direction: .next, inputTime: time)
+        XCTAssertTrue(controller.pressWheel(source: .razer, inputTime: time))
+        time += 0.1
+        controller.recordPreviewWheel(source: .razer, direction: .previous, inputTime: time)
+        XCTAssertTrue(controller.pressWheel(source: .razer, inputTime: time))
+        XCTAssertEqual(packets.map(\.action), [.next, .previous])
+        XCTAssertEqual(packets.last?.atMs, 10_100)
+    }
+
     func testFreshClickAfterEightSecondsStillUsesTheSameHeldDirection() {
         for source in [MouseSource.corsair, .razer] {
             for direction in [VSCodeStagePreviewDirection.next, .previous] {
@@ -105,7 +183,7 @@ final class VSCodeStagePreviewPlayTests: XCTestCase {
         }
     }
 
-    func testFailedBeginAndRenewStopWithoutAStaleDirection() {
+    func testFailedBeginAndRenewStopButTheSameHoldCanRetryItsDirection() {
         for rejectBegin in [true, false] {
             let scheduler = ManualTickScheduler()
             var time: TimeInterval = 10
@@ -118,7 +196,9 @@ final class VSCodeStagePreviewPlayTests: XCTestCase {
             if !rejectBegin { time += 0.25; scheduler.fire() }
             XCTAssertEqual(actions, rejectBegin ? [.previous,.stop] : [.previous,.renew,.stop])
             XCTAssertFalse(scheduler.isRunning)
-            XCTAssertFalse(controller.pressWheel(source: .razer, inputTime: time))
+            XCTAssertEqual(controller.lastDirection(for: .razer), .previous)
+            time += 1
+            XCTAssertEqual(controller.pressWheel(source: .razer, inputTime: time), !rejectBegin)
         }
     }
 

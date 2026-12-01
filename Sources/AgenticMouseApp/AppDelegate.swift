@@ -110,7 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         allowed: { [weak self] in self?.mouseCommandsAllowed == true },
         onStatus: { [weak self] active in
             self?.log.notice("VS Code Eyes running-host receipts \(active ? "qualified" : "not qualified")")
-        }
+        }, diagnostic: { [log = self.log] message in log.notice("VS Code Eyes proof: \(message)") }
     )
     private lazy var vsCodeStagePreviewPlay = VSCodeStagePreviewPlayController(
         allowed: { [weak self] source in
@@ -123,13 +123,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         },
         canSend: { [weak self] in self?.vsCodeEyesReceiptObserver.supportsContinuousStagePreview == true },
+        supportsFreshClicks: { [weak self] in self?.vsCodeEyesReceiptObserver.supportsContinuousStagePreviewClicks == true },
         send: { [weak self] packet, complete in
             guard let self else { complete(false); return }
             self.vsCodeCommandBridge.performStagePreviewPlay(packet) { [weak self] result in
                 switch result {
                 case .success:
                     if packet.action != .renew {
-                        self?.log.notice("Better Git review Play \(packet.action.rawValue) requested from \(packet.source.displayName); destination unconfirmed")
+                        self?.log.notice("Better Git review Play \(packet.action.rawValue) requested from \(packet.source.displayName); id=\(packet.id); destination unconfirmed")
                     }
                     complete(true)
                 case .failure(let error):
@@ -2624,6 +2625,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         selection: VSCodeStageSelectionDirection, preview: VSCodeStagePreviewDirection?
     ) {
         let source = step.source
+        // Remember the newest input even when its navigation delivery is coalesced.
+        // Found by GPT-6.2 Sol; fixed by GPT-6.1 Sol.
+        if let preview {
+            let now = ProcessInfo.processInfo.systemUptime
+            let inputTime = eventTime.map { min(now, Double($0) / 1_000_000_000) } ?? now
+            vsCodeStagePreviewPlay.recordPreviewWheel(source: source, direction: preview, inputTime: inputTime)
+        }
         guard stageWheelInFlight[source] == nil else { return }
         let delivery = eventTime.map { _ in UUID() }
         stageWheelInFlight[source] = delivery
@@ -2641,11 +2649,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.stageWheelInFlight[source] = nil
                 return
             }
-            if let preview {
-                let now = ProcessInfo.processInfo.systemUptime
-                let inputTime = eventTime.map { min(now, Double($0) / 1_000_000_000) } ?? now
-                self.vsCodeStagePreviewPlay.recordPreviewWheel(source: source, direction: preview, inputTime: inputTime)
-            }
             let completed: VSCodeCommandBridge.Completion = { [weak self] result in
                 guard let self, self.stageWheelInFlight[source] == delivery else { return }
                 self.stageWheelInFlight[source] = nil
@@ -2655,7 +2658,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.log.info("VS Code stage \(action) ratchet \(step.detentCount) requested through Better Git from \(source.displayName)")
                     if preview == nil { self.flashWheelActionFeedback(step) }
                 case .failure(let error):
-                    self.vsCodeStagePreviewPlay.cancel(source: source)
+                    // This older wheel delivery does not own a newer Play click.
+                    // Play completions and real context loss own cancellation.
+                    // Found by GPT-6.2 Sol; fixed by GPT-6.1 Sol.
                     self.modeHUDPresenters[source]?.flashProblem(error.description)
                     if preview == nil { self.flashWheelActionFeedback(step, outcome: .couldNotBeSent) }
                 }
@@ -3060,8 +3065,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     let hostReady = self.vsCodeEyesReceiptObserver.supportsContinuousStagePreview
                     let holdActive = self.activeWheelControl(for: command.source) == .vsCodeStageRange
                     let ageMs = Int((ProcessInfo.processInfo.systemUptime - inputTime) * 1000)
+                    let direction = self.vsCodeStagePreviewPlay.lastDirection(for: command.source)?.rawValue ?? "none"
                     let started = self.vsCodeStagePreviewPlay.pressWheel(source: command.source, inputTime: inputTime)
-                    self.log.notice("Better Git review Play wheel click from \(command.source.displayName) \(started ? "requested" : "ignored"); hostReady=\(hostReady), holdActive=\(holdActive), inputAgeMs=\(ageMs)")
+                    self.log.notice("Better Git review Play wheel click from \(command.source.displayName) \(started ? "requested" : "ignored"); hostReady=\(hostReady), holdActive=\(holdActive), inputAgeMs=\(ageMs), direction=\(direction)")
                     return
                 }
                 if let command = try? YouTubePlaybackToggleCommand.decode(data) {

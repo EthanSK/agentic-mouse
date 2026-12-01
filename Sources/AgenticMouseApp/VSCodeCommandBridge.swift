@@ -233,7 +233,11 @@ final class VSCodeCommandBridge {
         let applications = NSRunningApplication.runningApplications(
             withBundleIdentifier: targetBundleIdentifier
         )
-        guard let application = applications.first(where: { !$0.isTerminated }),
+        // The read-only status helper shares Code's bundle ID. Prefer the
+        // actual active main instead of letting that background helper reject
+        // a fresh click. Found and fixed by GPT-6.1 Sol.
+        let running = applications.filter { !$0.isTerminated }
+        guard let application = running.first(where: \.isActive) ?? running.first,
               let applicationURL = application.bundleURL
         else { return nil }
         return Target(

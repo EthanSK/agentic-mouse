@@ -7,7 +7,7 @@ import Foundation
 @MainActor
 final class VSCodeEyesReceiptObserver {
     typealias TargetProvider = @MainActor () -> VSCodeEyesHostReceipts.Target?
-    typealias ReadProof = (VSCodeEyesHostReceipts.Target, URL) -> VSCodeEyesHostProof?
+    typealias ReadProof = (VSCodeEyesHostReceipts.Target, URL) -> Result<VSCodeEyesHostProof, VSCodeEyesHostReceipts.ReadFailure>
     private let gate: VSCodeEyesBeginGate
     private let directory: URL
     private let allowed: () -> Bool
@@ -17,6 +17,7 @@ final class VSCodeEyesReceiptObserver {
     private let targetProvider: TargetProvider
     private let readProof: ReadProof
     private let observeCode: VSCodeEyesBeginGate.WatchProcess
+    private let diagnostic: @Sendable (String) -> Void
     private var filesystem: DispatchSourceFileSystemObject?
     private var watchedDirectory: URL?
     private var observers: [NSObjectProtocol] = []
@@ -33,26 +34,35 @@ final class VSCodeEyesReceiptObserver {
          allowed: @escaping () -> Bool, onStatus: @escaping (Bool) -> Void,
          targetProvider: @escaping TargetProvider = VSCodeEyesReceiptObserver.currentTarget,
          readProof: ReadProof? = nil,
-         observeCode: @escaping VSCodeEyesBeginGate.WatchProcess = VSCodeEyesReceiptObserver.watchCode) {
+         observeCode: @escaping VSCodeEyesBeginGate.WatchProcess = VSCodeEyesReceiptObserver.watchCode,
+         diagnostic: @escaping @Sendable (String) -> Void = { _ in }) {
         self.gate = gate; self.directory = directory; self.allowed = allowed; self.onStatus = onStatus
         self.targetProvider = targetProvider
         self.observeCode = observeCode
+        self.diagnostic = diagnostic
         let reader = VSCodeEyesProcessReader()
         self.reader = reader
         self.readProof = readProof ?? { target, directory in
-            VSCodeEyesHostReceipts.read(target: target, directory: directory, run: reader.run)
+            VSCodeEyesHostReceipts.read(target: target, directory: directory, run: reader.run, diagnostic: diagnostic)
         }
     }
 
     var supportsContinuousStagePreview: Bool {
-        started && !busy && !pending && gate.isEnabled
+        started && gate.isEnabled && targetProvider()?.pid == admitted?.code.pid
             && admitted?.capabilities.contains("continuous-eyes-review-v1") == true
+    }
+
+    var supportsContinuousStagePreviewClicks: Bool {
+        supportsContinuousStagePreview && admitted?.capabilities.contains("continuous-eyes-review-click-v2") == true
     }
 
     func start() {
         guard !started else { return }
         started = true
-        gate.onProcessInvalidation = { [weak self] in self?.refresh() }
+        gate.onProcessInvalidation = { [weak self] in
+            self?.diagnostic("admitted process changed; proof revoked")
+            self?.refresh()
+        }
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
                      NSWorkspace.didActivateApplicationNotification] {
@@ -78,11 +88,13 @@ final class VSCodeEyesReceiptObserver {
     }
 
     func invalidate() {
+        let wasEnabled = gate.isEnabled
         generation &+= 1
         pending = false
         admitted = nil
         reader.cancel()
         gate.reset()
+        if wasEnabled { onStatus(false) }
     }
 
     func applicationChanged(pid: Int32, activated: Bool) {
@@ -102,13 +114,22 @@ final class VSCodeEyesReceiptObserver {
         guard allowed() else { invalidate(); return }
         guard !busy else { pending = true; return }
         guard let target = targetProvider() else {
+            // The status helper can make a soft target snapshot ambiguous. Live
+            // kernel/receipt watches still own revocation of the existing proof.
+            // Found and fixed by GPT-6.1 Sol.
+            if admitted != nil && gate.isEnabled {
+                diagnostic("soft refresh has no unambiguous target; retained watched proof")
+                return
+            }
             cancelCodeWatch?(); cancelCodeWatch = nil; codePID = nil
+            diagnostic("no unambiguous Code main process")
             admitted = nil; gate.reset(); onStatus(false); return
         }
         if codePID != target.pid {
             cancelCodeWatch?(); cancelCodeWatch = nil; codePID = target.pid
             cancelCodeWatch = observeCode(target.pid, [.fork, .exec, .exit], { [weak self] in
                 guard let self, self.started, self.codePID == target.pid else { return }
+                self.diagnostic("Code main process changed; proof revoked")
                 self.invalidate(); self.refresh()
             })
         }
@@ -116,13 +137,13 @@ final class VSCodeEyesReceiptObserver {
         let token = generation, directory = directory, readProof = readProof
         busy = true; pending = false
         queue.async { [weak self] in
-            let proof = readProof(target, directory)
+            let result = readProof(target, directory)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.busy = false
                 guard self.started else { return }
                 if token == self.generation, self.allowed() {
-                    if let proof, self.targetProvider()?.pid == target.pid {
+                    if case .success(let proof) = result, self.targetProvider()?.pid == target.pid {
                         // An unrelated worker fork may leave the qualified host set
                         // unchanged. Restore automatically; do not require a human.
                         if self.admitted != proof || !self.gate.isEnabled {
@@ -134,8 +155,18 @@ final class VSCodeEyesReceiptObserver {
                         }
                     } else {
                         let wasEnabled = self.gate.isEnabled
-                        self.admitted = nil; self.gate.reset()
-                        if wasEnabled { self.onStatus(false) }
+                        // Routine activation checks must not revoke still-watched
+                        // proof because a read-only CLI snapshot failed. Actual
+                        // process/receipt/session events invalidate before reading.
+                        // Found and fixed by GPT-6.1 Sol.
+                        if case .failure(.processUnavailable) = result,
+                           wasEnabled && self.admitted?.code.pid == target.pid {
+                            self.diagnostic("soft refresh incomplete; retained watched proof")
+                        } else {
+                            self.diagnostic("no complete running-host proof")
+                            self.admitted = nil; self.gate.reset()
+                            if wasEnabled { self.onStatus(false) }
+                        }
                     }
                 }
                 if self.pending || token != self.generation { self.refresh() }
@@ -146,7 +177,12 @@ final class VSCodeEyesReceiptObserver {
     private static func currentTarget() -> VSCodeEyesHostReceipts.Target? {
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.microsoft.VSCode")
             .filter { !$0.isTerminated && kill($0.processIdentifier, 0) == 0 }
-        guard apps.count == 1, let app = apps.first, kill(app.processIdentifier, 0) == 0,
+        // Code's own windowless status helper has the same bundle identifier.
+        // The actually active main is unambiguous; background ambiguity remains
+        // unqualified rather than guessing. Found and fixed by GPT-6.1 Sol.
+        let active = apps.filter(\.isActive)
+        guard let app = active.count == 1 ? active.first : (apps.count == 1 ? apps.first : nil),
+              kill(app.processIdentifier, 0) == 0,
               let url = app.bundleURL else { return nil }
         return .init(pid: app.processIdentifier, appURL: url)
     }
@@ -180,6 +216,8 @@ final class VSCodeEyesReceiptObserver {
                 guard let self, self.started, self.watcherID == token else { return }
                 // A replaced directory needs a new descriptor even at the same path.
                 if let flags = self.filesystem?.data, !flags.intersection([.rename, .delete]).isEmpty { self.watchedDirectory = nil }
+                self.diagnostic("receipt directory changed; proof revoked")
+                self.invalidate()
                 self.refresh()
             }
         }

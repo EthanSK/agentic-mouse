@@ -66,16 +66,18 @@ final class VSCodeEyesHostReceiptTests: XCTestCase {
         let code = VSCodeEyesHostProof.ProcessIdentity(pid: 111, startTime: codeStart, path: app.path + "/Contents/MacOS/Code")
         let first = VSCodeEyesHostProof.ProcessIdentity(pid: 222, startTime: hostStart, path: app.path + "/Contents/Frameworks/Code Helper (Plugin)")
         let second = VSCodeEyesHostProof.ProcessIdentity(pid: 333, startTime: hostStart, path: first.path)
-        var modern = payload(); modern["capabilities"] = ["atomic-default-eyes-begin-v2", "continuous-eyes-review-v1"]
+        var modern = payload(); modern["capabilities"] = ["atomic-default-eyes-begin-v2", "continuous-eyes-review-v1", "continuous-eyes-review-click-v2"]
         let target = VSCodeEyesHostReceipts.Target(pid: 111, appURL: app)
         let mixed = try XCTUnwrap(VSCodeEyesHostReceipts.qualify(target: target, hosts: [222,333],
             processes: [111:code,222:first,333:second], receipts: [try XCTUnwrap(decode(modern)), try XCTUnwrap(decode(payload(host:333)))]))
         XCTAssertTrue(mixed.capabilities.contains("atomic-default-eyes-begin-v2"))
         XCTAssertFalse(mixed.capabilities.contains("continuous-eyes-review-v1"))
+        XCTAssertFalse(mixed.capabilities.contains("continuous-eyes-review-click-v2"))
         var other = modern; other["hostPid"] = 333
         let ready = try XCTUnwrap(VSCodeEyesHostReceipts.qualify(target: target, hosts: [222,333],
             processes: [111:code,222:first,333:second], receipts: [try XCTUnwrap(decode(modern)), try XCTUnwrap(decode(other))]))
         XCTAssertTrue(ready.capabilities.contains("continuous-eyes-review-v1"))
+        XCTAssertTrue(ready.capabilities.contains("continuous-eyes-review-click-v2"))
     }
 
     func testFiniteProcessReaderUsesTheContractsLocaleAndTimezone() throws {
@@ -103,20 +105,44 @@ final class VSCodeEyesHostReceiptTests: XCTestCase {
             if executable.lastPathComponent == "code" { return "0 10 444 window [1]\n0 10 222 extension-host [1]" }
             return "111 Fri Oct 30 16:22:21 2026 \(self.app.path)/Contents/MacOS/Code\n222 Tue Nov 3 00:04:30 2026 \(self.app.path)/Contents/Frameworks/Code Helper (Plugin)"
         }
-        XCTAssertNotNil(VSCodeEyesHostReceipts.read(target: target, directory: directory, run: run))
+        XCTAssertNotNil(try? VSCodeEyesHostReceipts.read(target: target, directory: directory, run: run).get())
+        XCTAssertEqual(VSCodeEyesHostReceipts.read(target: target, directory: directory,
+            run: { _, _ in throw CocoaError(.fileReadUnknown) }), .failure(.processUnavailable))
         try Data("invalid".utf8).write(to: directory.appendingPathComponent("invalid.json"))
-        XCTAssertNotNil(VSCodeEyesHostReceipts.read(target: target, directory: directory, run: run))
+        XCTAssertNotNil(try? VSCodeEyesHostReceipts.read(target: target, directory: directory, run: run).get())
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
-        XCTAssertNil(VSCodeEyesHostReceipts.read(target: target, directory: directory, run: run))
+        XCTAssertEqual(VSCodeEyesHostReceipts.read(target: target, directory: directory, run: run), .failure(.unqualified))
         try FileManager.default.removeItem(at: file)
         try FileManager.default.createSymbolicLink(at: file, withDestinationURL: directory.appendingPathComponent("invalid.json"))
-        XCTAssertNil(VSCodeEyesHostReceipts.read(target: target, directory: directory, run: run))
+        XCTAssertNil(try? VSCodeEyesHostReceipts.read(target: target, directory: directory, run: run).get())
     }
 }
 
 @MainActor
 final class VSCodeEyesReceiptObserverTests: XCTestCase {
-    func testContinuousReadinessPausesDuringRefreshWithoutEndingTheHeldContext() async throws {
+    func testRejectedReceiptRevokesEvenWhenTheKnownProcessesAreStillAlive() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("eyes-rejected-proof-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let admitted = expectation(description: "initial proof"), revoked = expectation(description: "rejected receipt revokes")
+        let reads = ReceiptReadCounter()
+        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), allowed: { true },
+            validate: { _, _ in true }, watch: { _, _, _ in {} })
+        let proof = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"),
+            hosts: [.init(pid: 222, startTime: "host", path: "host")], capabilities: ["continuous-eyes-review-v1"])
+        let observer = VSCodeEyesReceiptObserver(gate: gate, directory: directory, allowed: { true },
+            onStatus: { if $0 { admitted.fulfill() } else { revoked.fulfill() } },
+            targetProvider: { .init(pid: 111, appURL: URL(fileURLWithPath: "/test/Code.app")) },
+            readProof: { _, _ in reads.increment(); return reads.value == 1 ? .success(proof) : .failure(.unqualified) },
+            observeCode: { _, _, _ in {} })
+        defer { observer.stop() }
+        observer.start(); await fulfillment(of: [admitted], timeout: 3)
+        observer.refresh(); await fulfillment(of: [revoked], timeout: 3)
+        XCTAssertFalse(gate.isEnabled)
+        XCTAssertFalse(observer.supportsContinuousStagePreview)
+    }
+
+    func testContinuousReadinessKeepsWatchedProofDuringSoftRefresh() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("eyes-play-refresh-\(UUID())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -130,15 +156,47 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         let observer = VSCodeEyesReceiptObserver(gate: gate, directory: directory, allowed: { true },
             onStatus: { if $0 { admitted.fulfill() } },
             targetProvider: { .init(pid: 111, appURL: URL(fileURLWithPath: "/test/Code.app")) },
-            readProof: { _, _ in proof }, observeCode: { _, _, _ in {} })
+            readProof: { _, _ in .success(proof) }, observeCode: { _, _, _ in {} })
         defer { observer.stop() }
         observer.start()
         await fulfillment(of: [admitted], timeout: 3)
         XCTAssertTrue(observer.supportsContinuousStagePreview)
         observer.refresh()
         XCTAssertTrue(gate.isEnabled)
-        XCTAssertFalse(observer.supportsContinuousStagePreview,
-            "A soft proof refresh temporarily blocks dispatch without owning or ending the physical hold")
+        XCTAssertTrue(observer.supportsContinuousStagePreview,
+            "A routine refresh cannot swallow a click while the exact admitted processes remain watched")
+    }
+
+    func testFailedSoftSnapshotKeepsProofButExplicitInvalidationCannotReuseIt() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("eyes-soft-proof-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let admitted = expectation(description: "initial proof"), retained = expectation(description: "failed soft snapshot retains proof")
+        let revoked = expectation(description: "hard invalidation refuses failed snapshot")
+        let reads = ReceiptReadCounter()
+        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), allowed: { true },
+            validate: { _, _ in true }, watch: { _, _, _ in {} })
+        let proof = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"),
+            hosts: [.init(pid: 222, startTime: "host", path: "host")],
+            capabilities: ["atomic-default-eyes-begin-v2", "continuous-eyes-review-v1", "continuous-eyes-review-click-v2"])
+        let observer = VSCodeEyesReceiptObserver(gate: gate, directory: directory, allowed: { true },
+            onStatus: { if $0 { admitted.fulfill() } },
+            targetProvider: { .init(pid: 111, appURL: URL(fileURLWithPath: "/test/Code.app")) },
+            readProof: { _, _ in reads.increment(); return reads.value == 1 ? .success(proof) : .failure(.processUnavailable) },
+            observeCode: { _, _, _ in {} }, diagnostic: {
+                if $0 == "soft refresh incomplete; retained watched proof" { retained.fulfill() }
+                if $0 == "no complete running-host proof" { revoked.fulfill() }
+            })
+        defer { observer.stop() }
+        observer.start(); await fulfillment(of: [admitted], timeout: 3)
+        XCTAssertTrue(observer.supportsContinuousStagePreviewClicks)
+        observer.refresh(); await fulfillment(of: [retained], timeout: 3)
+        XCTAssertTrue(observer.supportsContinuousStagePreviewClicks)
+        observer.invalidate()
+        XCTAssertFalse(observer.supportsContinuousStagePreviewClicks)
+        observer.refresh(); await fulfillment(of: [revoked], timeout: 3)
+        XCTAssertFalse(gate.isEnabled)
+        XCTAssertFalse(observer.supportsContinuousStagePreview)
     }
 
     func testStatusHelperLaunchAndTerminationDoNotInvalidateTheirOwnQuery() async throws {
@@ -156,7 +214,7 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         let observer = VSCodeEyesReceiptObserver(gate: gate, directory: directory,
             allowed: { true }, onStatus: { _ in }, targetProvider: {
                 targetAvailable ? .init(pid: 111, appURL: URL(fileURLWithPath: "/test/Code.app")) : nil
-            }, readProof: { _, _ in counter.increment(); return proof }, observeCode: { _, _, _ in {} })
+            }, readProof: { _, _ in counter.increment(); return .success(proof) }, observeCode: { _, _, _ in {} })
         defer { lease.onActivate = nil; observer.stop() }
         observer.start()
         observer.applicationChanged(pid: 999, activated: false)
@@ -187,8 +245,8 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         let observer = VSCodeEyesReceiptObserver(gate: gate, directory: directory, allowed: { allowed }, onStatus: { status?($0) },
             targetProvider: { .init(pid: 111, appURL: URL(fileURLWithPath: "/test/Code.app")) },
             readProof: { _, _ in
-                guard FileManager.default.fileExists(atPath: marker.path) else { firstRead.fulfill(); return nil }
-                return proof
+                guard FileManager.default.fileExists(atPath: marker.path) else { firstRead.fulfill(); return .failure(.unqualified) }
+                return .success(proof)
             }, observeCode: { _, _, _ in {} })
         defer { observer.stop() }
         observer.start()
