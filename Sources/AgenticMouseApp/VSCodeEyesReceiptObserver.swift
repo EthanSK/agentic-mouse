@@ -44,6 +44,11 @@ final class VSCodeEyesReceiptObserver {
         }
     }
 
+    var supportsContinuousStagePreview: Bool {
+        started && !busy && !pending && gate.isEnabled
+            && admitted?.capabilities.contains("continuous-eyes-review-v1") == true
+    }
+
     func start() {
         guard !started else { return }
         started = true

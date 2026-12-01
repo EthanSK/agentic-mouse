@@ -62,6 +62,22 @@ final class VSCodeEyesHostReceiptTests: XCTestCase {
         XCTAssertNil(VSCodeEyesHostReceipts.qualify(target: target, hosts: [222], processes: [111: replacedCode, 222: host], receipts: receipts))
     }
 
+    func testContinuousPlayCapabilityNeedsEveryCurrentHostWithoutBlockingOrdinaryEyes() throws {
+        let code = VSCodeEyesHostProof.ProcessIdentity(pid: 111, startTime: codeStart, path: app.path + "/Contents/MacOS/Code")
+        let first = VSCodeEyesHostProof.ProcessIdentity(pid: 222, startTime: hostStart, path: app.path + "/Contents/Frameworks/Code Helper (Plugin)")
+        let second = VSCodeEyesHostProof.ProcessIdentity(pid: 333, startTime: hostStart, path: first.path)
+        var modern = payload(); modern["capabilities"] = ["atomic-default-eyes-begin-v2", "continuous-eyes-review-v1"]
+        let target = VSCodeEyesHostReceipts.Target(pid: 111, appURL: app)
+        let mixed = try XCTUnwrap(VSCodeEyesHostReceipts.qualify(target: target, hosts: [222,333],
+            processes: [111:code,222:first,333:second], receipts: [try XCTUnwrap(decode(modern)), try XCTUnwrap(decode(payload(host:333)))]))
+        XCTAssertTrue(mixed.capabilities.contains("atomic-default-eyes-begin-v2"))
+        XCTAssertFalse(mixed.capabilities.contains("continuous-eyes-review-v1"))
+        var other = modern; other["hostPid"] = 333
+        let ready = try XCTUnwrap(VSCodeEyesHostReceipts.qualify(target: target, hosts: [222,333],
+            processes: [111:code,222:first,333:second], receipts: [try XCTUnwrap(decode(modern)), try XCTUnwrap(decode(other))]))
+        XCTAssertTrue(ready.capabilities.contains("continuous-eyes-review-v1"))
+    }
+
     func testFiniteProcessReaderUsesTheContractsLocaleAndTimezone() throws {
         let reader = VSCodeEyesProcessReader()
         let executable = URL(fileURLWithPath: "/usr/bin/printenv")

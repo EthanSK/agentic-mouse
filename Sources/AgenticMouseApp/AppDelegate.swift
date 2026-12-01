@@ -112,6 +112,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.log.notice("VS Code Eyes running-host receipts \(active ? "qualified" : "not qualified")")
         }
     )
+    private lazy var vsCodeStagePreviewPlay = VSCodeStagePreviewPlayController(
+        allowed: { [weak self] source in
+            guard let self, self.mouseCommandsAllowed,
+                  self.vsCodeEyesReceiptObserver.supportsContinuousStagePreview,
+                  NSWorkspace.shared.frontmostApplication?.bundleIdentifier == VSCodeCommandBridge.targetBundleIdentifier,
+                  self.activeWheelControl(for: source) == .vsCodeStageRange,
+                  self.isVSCodeStagePreviewNavigationActive(for: source) else { return false }
+            return MouseSource.allCases.allSatisfy {
+                $0 == source || self.activeWheelControl(for: $0) == nil
+            }
+        },
+        send: { [weak self] packet, complete in
+            guard let self else { complete(false); return }
+            self.vsCodeCommandBridge.performStagePreviewPlay(packet) { [weak self] result in
+                switch result {
+                case .success:
+                    if packet.action != .renew {
+                        self?.log.info("Better Git review Play \(packet.action.rawValue) requested from \(packet.source.displayName); destination unconfirmed")
+                    }
+                    complete(true)
+                case .failure(let error):
+                    self?.log.notice("Better Git review Play \(packet.action.rawValue) failed: \(error.description)")
+                    complete(false)
+                }
+            }
+        }
+    )
     private var defaultMapHintCoordinators: [MouseSource: DefaultMapHintCoordinator] = [:]
     private var sessionSecurityController: SessionSecurityController?
     private var userCommandReceiver: KarabinerUserCommandReceiver?
@@ -2222,6 +2249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return true
         }
         monitor.onControlChange = { [weak self] source, control, inputTime in
+            self?.vsCodeStagePreviewPlay.cancelAll()
             if control == .vsCodeStageRange {
                 // A ready stage hold starts in Eyes mode. The mode-on request
                 // follows the same source-owned range admission, with no preview
@@ -2613,6 +2641,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.stageWheelInFlight[source] = nil
                 return
             }
+            if let preview {
+                let now = ProcessInfo.processInfo.systemUptime
+                let inputTime = eventTime.map { min(now, Double($0) / 1_000_000_000) } ?? now
+                self.vsCodeStagePreviewPlay.recordPreviewWheel(source: source, direction: preview, inputTime: inputTime)
+            }
             let completed: VSCodeCommandBridge.Completion = { [weak self] result in
                 guard let self, self.stageWheelInFlight[source] == delivery else { return }
                 self.stageWheelInFlight[source] = nil
@@ -2622,6 +2655,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.log.info("VS Code stage \(action) ratchet \(step.detentCount) requested through Better Git from \(source.displayName)")
                     if preview == nil { self.flashWheelActionFeedback(step) }
                 case .failure(let error):
+                    self.vsCodeStagePreviewPlay.cancel(source: source)
                     self.modeHUDPresenters[source]?.flashProblem(error.description)
                     if preview == nil { self.flashWheelActionFeedback(step, outcome: .couldNotBeSent) }
                 }
@@ -2653,6 +2687,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func performVSCodeStagePreviewMode(_ active: Bool, source: MouseSource, initial: Bool = false) {
+        if !active { vsCodeStagePreviewPlay.cancel(source: source) }
         guard mouseCommandsAllowed,
               !active || wheelChordMonitor?.activeControl(for: source) == .vsCodeStageRange
         else { return }
@@ -2670,6 +2705,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         source: MouseSource,
         reason: VSCodeStagePreviewModifierState.CleanupReason = .cancellation
     ) {
+        vsCodeStagePreviewPlay.cancel(source: source)
         stageWheelInFlight[source] = nil
         vsCodeInitialPreviewSources.remove(source)
         if vsCodeStagePreviewModifier.clear(source: source, reason: reason) {
@@ -3018,6 +3054,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     ) {
                         self.performVSCodeStagePreviewMode(active, source: command.source)
                     }
+                    return
+                }
+                if let command = try? VSCodeStagePreviewPlayCommand.decode(data) {
+                    let started = self.vsCodeStagePreviewPlay.pressWheel(source: command.source, inputTime: inputTime)
+                    self.log.info("Better Git review Play wheel click from \(command.source.displayName) \(started ? "requested" : "ignored without a qualified held preview direction")")
                     return
                 }
                 if let command = try? YouTubePlaybackToggleCommand.decode(data) {

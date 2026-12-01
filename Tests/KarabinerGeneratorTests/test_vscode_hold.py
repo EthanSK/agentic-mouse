@@ -62,6 +62,39 @@ class VSCodeHoldTests(unittest.TestCase):
                                 locked = {**mode, security["unlockedLeaseVariable"]: 0}
                                 self.assertFalse(admitted(begin["conditions"], locked, device, "com.microsoft.VSCode"))
 
+    def test_wheel_play_requires_exact_ready_owner_and_preserves_plain_media(self):
+        from test_native_mode_routes import admitted, NOW
+        actions = generator.load_actions(generator.DEFAULT_ACTIONS)
+        bindings, proof, picker, security = generator.load_bindings(generator.DEFAULT_BINDINGS)
+        _, _, runtime = generator.build_documents(actions, bindings, proof, picker, security)
+        for source, other in [("corsair", "razer"), ("razer", "corsair")]:
+            rule = next(r for r in runtime["rules"] if r["description"] == f"Agentic Mouse — {source.title()} base layer")
+            routes = [m for m in rule["manipulators"] if m["from"].get("pointing_button") == "button3"]
+            device = next(c["identifiers"][0] for c in routes[-1]["conditions"] if c["type"] == "device_if")
+            unlocked = {security["unlockedLeaseVariable"]: NOW + 3000}
+            def route(state, app="com.microsoft.VSCode", target=device):
+                return next(m for m in routes if admitted(m["conditions"], state, target, app))
+            self.assertEqual(route(unlocked)["to"][0]["consumer_key_code"], "play_or_pause")
+            for cell in [5, 8]:
+                state = {**unlocked, f"agentic_mouse_{source}_vscode_hold_{cell}_wheel_armed": 1}
+                for entered in [False, True]:
+                    if entered:
+                        state.update({picker["leaseVariablesBySource"][source]: NOW + 3000,
+                                      picker["pageVariablesBySource"][source]: generator.MODE_PAGE_APP_SPECIFIC,
+                                      picker["appSelectionVariablesBySource"][source]: generator.APP_SELECTION_VSCODE})
+                    selected = route(state)
+                    self.assertEqual(selected["to"][0]["send_user_command"]["payload"],
+                        {"command": "agentic_mouse_vscode_stage_preview_play", "source": source})
+                    self.assertFalse(selected["to"][0]["repeat"])
+                    self.assertTrue(selected["to"][0]["conditions"], "Session must be rechecked at command dispatch")
+                ambiguous = {**state, f"agentic_mouse_{other}_vscode_hold_5_wheel_armed": 1}
+                self.assertEqual(route(ambiguous)["to"], [], "Two mouse holds fail closed")
+                both = {**state, f"agentic_mouse_{source}_vscode_hold_{13-cell}_wheel_armed": 1}
+                self.assertEqual(route(both)["to"], [], "Two side owners on one mouse fail closed")
+                self.assertEqual(route(state, app="com.apple.TextEdit")["to"][0]["consumer_key_code"], "play_or_pause")
+                self.assertFalse(admitted(selected["conditions"], {**state, security["unlockedLeaseVariable"]: 0}, device, "com.microsoft.VSCode"))
+                self.assertFalse(admitted(selected["conditions"], state, {**device, "product_id": -1}, "com.microsoft.VSCode"))
+
     def test_atomic_begin_is_gated_and_keeps_the_selected_release_lifecycle(self):
         for source in ("corsair", "razer"):
             for cell, action in ((5, "previous"), (8, "next")):

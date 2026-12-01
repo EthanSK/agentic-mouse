@@ -18000,6 +18000,180 @@
               ]
             }
           },
+          "conditions": [
+            {
+              "type": "device_if",
+              "identifiers": [
+                {
+                  "vendor_id": 6940,
+                  "product_id": 11008,
+                  "is_pointing_device": true
+                }
+              ]
+            },
+            {
+              "type": "frontmost_application_if",
+              "bundle_identifiers": [
+                "^com\\.microsoft\\.VSCode$"
+              ]
+            },
+            {
+              "type": "variable_if",
+              "name": "agentic_mouse_corsair_vscode_hold_5_wheel_armed",
+              "value": 1
+            },
+            {
+              "type": "variable_if",
+              "name": "agentic_mouse_corsair_vscode_hold_8_wheel_armed",
+              "value": 0
+            },
+            {
+              "type": "expression_if",
+              "expression": "agentic_mouse_razer_vscode_hold_5_wheel_armed == 0"
+            },
+            {
+              "type": "expression_if",
+              "expression": "agentic_mouse_razer_vscode_hold_8_wheel_armed == 0"
+            },
+            {
+              "type": "expression_if",
+              "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
+            }
+          ],
+          "to": [
+            {
+              "send_user_command": {
+                "payload": {
+                  "command": "agentic_mouse_vscode_stage_preview_play",
+                  "source": "corsair"
+                }
+              },
+              "repeat": false,
+              "conditions": [
+                {
+                  "type": "expression_if",
+                  "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "basic",
+          "from": {
+            "pointing_button": "button3",
+            "modifiers": {
+              "optional": [
+                "any"
+              ]
+            }
+          },
+          "conditions": [
+            {
+              "type": "device_if",
+              "identifiers": [
+                {
+                  "vendor_id": 6940,
+                  "product_id": 11008,
+                  "is_pointing_device": true
+                }
+              ]
+            },
+            {
+              "type": "frontmost_application_if",
+              "bundle_identifiers": [
+                "^com\\.microsoft\\.VSCode$"
+              ]
+            },
+            {
+              "type": "variable_if",
+              "name": "agentic_mouse_corsair_vscode_hold_8_wheel_armed",
+              "value": 1
+            },
+            {
+              "type": "variable_if",
+              "name": "agentic_mouse_corsair_vscode_hold_5_wheel_armed",
+              "value": 0
+            },
+            {
+              "type": "expression_if",
+              "expression": "agentic_mouse_razer_vscode_hold_5_wheel_armed == 0"
+            },
+            {
+              "type": "expression_if",
+              "expression": "agentic_mouse_razer_vscode_hold_8_wheel_armed == 0"
+            },
+            {
+              "type": "expression_if",
+              "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
+            }
+          ],
+          "to": [
+            {
+              "send_user_command": {
+                "payload": {
+                  "command": "agentic_mouse_vscode_stage_preview_play",
+                  "source": "corsair"
+                }
+              },
+              "repeat": false,
+              "conditions": [
+                {
+                  "type": "expression_if",
+                  "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "basic",
+          "from": {
+            "pointing_button": "button3",
+            "modifiers": {
+              "optional": [
+                "any"
+              ]
+            }
+          },
+          "conditions": [
+            {
+              "type": "device_if",
+              "identifiers": [
+                {
+                  "vendor_id": 6940,
+                  "product_id": 11008,
+                  "is_pointing_device": true
+                }
+              ]
+            },
+            {
+              "type": "frontmost_application_if",
+              "bundle_identifiers": [
+                "^com\\.microsoft\\.VSCode$"
+              ]
+            },
+            {
+              "type": "expression_if",
+              "expression": "agentic_mouse_corsair_vscode_hold_5_wheel_armed != 0 or agentic_mouse_corsair_vscode_hold_8_wheel_armed != 0"
+            },
+            {
+              "type": "expression_if",
+              "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
+            }
+          ],
+          "to": []
+        },
+        {
+          "type": "basic",
+          "from": {
+            "pointing_button": "button3",
+            "modifiers": {
+              "optional": [
+                "any"
+              ]
+            }
+          },
           "to": [
             {
               "consumer_key_code": "play_or_pause",
@@ -21253,6 +21427,180 @@
             {
               "type": "expression_if",
               "expression": "agentic_mouse_razer_side_11_switch_app_pending != 0"
+            },
+            {
+              "type": "expression_if",
+              "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
+            }
+          ],
+          "to": []
+        },
+        {
+          "type": "basic",
+          "from": {
+            "pointing_button": "button3",
+            "modifiers": {
+              "optional": [
+                "any"
+              ]
+            }
+          },
+          "conditions": [
+            {
+              "type": "device_if",
+              "identifiers": [
+                {
+                  "vendor_id": 5426,
+                  "product_id": 141,
+                  "is_pointing_device": true
+                }
+              ]
+            },
+            {
+              "type": "frontmost_application_if",
+              "bundle_identifiers": [
+                "^com\\.microsoft\\.VSCode$"
+              ]
+            },
+            {
+              "type": "variable_if",
+              "name": "agentic_mouse_razer_vscode_hold_5_wheel_armed",
+              "value": 1
+            },
+            {
+              "type": "variable_if",
+              "name": "agentic_mouse_razer_vscode_hold_8_wheel_armed",
+              "value": 0
+            },
+            {
+              "type": "expression_if",
+              "expression": "agentic_mouse_corsair_vscode_hold_5_wheel_armed == 0"
+            },
+            {
+              "type": "expression_if",
+              "expression": "agentic_mouse_corsair_vscode_hold_8_wheel_armed == 0"
+            },
+            {
+              "type": "expression_if",
+              "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
+            }
+          ],
+          "to": [
+            {
+              "send_user_command": {
+                "payload": {
+                  "command": "agentic_mouse_vscode_stage_preview_play",
+                  "source": "razer"
+                }
+              },
+              "repeat": false,
+              "conditions": [
+                {
+                  "type": "expression_if",
+                  "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "basic",
+          "from": {
+            "pointing_button": "button3",
+            "modifiers": {
+              "optional": [
+                "any"
+              ]
+            }
+          },
+          "conditions": [
+            {
+              "type": "device_if",
+              "identifiers": [
+                {
+                  "vendor_id": 5426,
+                  "product_id": 141,
+                  "is_pointing_device": true
+                }
+              ]
+            },
+            {
+              "type": "frontmost_application_if",
+              "bundle_identifiers": [
+                "^com\\.microsoft\\.VSCode$"
+              ]
+            },
+            {
+              "type": "variable_if",
+              "name": "agentic_mouse_razer_vscode_hold_8_wheel_armed",
+              "value": 1
+            },
+            {
+              "type": "variable_if",
+              "name": "agentic_mouse_razer_vscode_hold_5_wheel_armed",
+              "value": 0
+            },
+            {
+              "type": "expression_if",
+              "expression": "agentic_mouse_corsair_vscode_hold_5_wheel_armed == 0"
+            },
+            {
+              "type": "expression_if",
+              "expression": "agentic_mouse_corsair_vscode_hold_8_wheel_armed == 0"
+            },
+            {
+              "type": "expression_if",
+              "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
+            }
+          ],
+          "to": [
+            {
+              "send_user_command": {
+                "payload": {
+                  "command": "agentic_mouse_vscode_stage_preview_play",
+                  "source": "razer"
+                }
+              },
+              "repeat": false,
+              "conditions": [
+                {
+                  "type": "expression_if",
+                  "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "basic",
+          "from": {
+            "pointing_button": "button3",
+            "modifiers": {
+              "optional": [
+                "any"
+              ]
+            }
+          },
+          "conditions": [
+            {
+              "type": "device_if",
+              "identifiers": [
+                {
+                  "vendor_id": 5426,
+                  "product_id": 141,
+                  "is_pointing_device": true
+                }
+              ]
+            },
+            {
+              "type": "frontmost_application_if",
+              "bundle_identifiers": [
+                "^com\\.microsoft\\.VSCode$"
+              ]
+            },
+            {
+              "type": "expression_if",
+              "expression": "agentic_mouse_razer_vscode_hold_5_wheel_armed != 0 or agentic_mouse_razer_vscode_hold_8_wheel_armed != 0"
             },
             {
               "type": "expression_if",

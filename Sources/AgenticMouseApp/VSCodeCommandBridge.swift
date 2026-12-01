@@ -104,6 +104,17 @@ final class VSCodeCommandBridge {
         perform(url: url, displayName: "Stage Preview Navigation", completion: completion)
     }
 
+    func performStagePreviewPlay(
+        _ packet: VSCodeStagePreviewPlayController.Packet,
+        completion: @escaping Completion
+    ) {
+        guard let url = Self.stagePreviewPlayURL(packet) else {
+            completion(.failure(BridgeError(description: "Could not create the Better Git preview navigation request")))
+            return
+        }
+        perform(url: url, displayName: "Stage Preview Navigation", completion: completion)
+    }
+
     func performStagePreviewMode(
         _ active: Bool,
         source: MouseSource,
@@ -182,6 +193,20 @@ final class VSCodeCommandBridge {
         components.host = betterGitExtensionIdentifier
         components.path = "/mouse-stage-preview/\(direction.rawValue)"
         components.queryItems = stageReviewQuery(source: source, wheelAtMs: wheelAtMs)
+        return components.url
+    }
+
+    static func stagePreviewPlayURL(_ packet: VSCodeStagePreviewPlayController.Packet) -> URL? {
+        guard packet.source != .wand, packet.atMs > 0,
+              let uuid = UUID(uuidString: packet.id), uuid.uuidString.lowercased() == packet.id,
+              packet.id.split(separator: "-")[2].first == "4" else { return nil }
+        var components = URLComponents()
+        components.scheme = "vscode"
+        components.host = betterGitExtensionIdentifier
+        components.path = "/mouse-stage-preview-play/\(packet.action.rawValue)"
+        components.queryItems = [URLQueryItem(name: "source", value: packet.source.rawValue),
+                                 URLQueryItem(name: "id", value: packet.id),
+                                 URLQueryItem(name: "atMs", value: String(packet.atMs))]
         return components.url
     }
 

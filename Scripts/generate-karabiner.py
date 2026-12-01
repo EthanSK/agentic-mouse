@@ -769,6 +769,34 @@ def youtube_wheel_click_routes(
     ]
 
 
+def vscode_stage_play_wheel_routes(wheel: dict[str, Any]) -> list[dict[str, Any]]:
+    """Wheel-click Play borrows only an already-ready same-source review hold. — GPT-6.1 Sol"""
+    source = wheel["id"].split("-", 1)[0]
+    if source not in ("corsair", "razer"):
+        return []
+    armed = [f"agentic_mouse_{source}_vscode_hold_{cell}_wheel_armed" for cell in (5, 8)]
+    other = "razer" if source == "corsair" else "corsair"
+    sole_owner = [{"type": "expression_if", "expression": f"{name} == 0"}
+                  for name in [f"agentic_mouse_{other}_vscode_hold_{cell}_wheel_armed" for cell in (5, 8)]]
+    frontmost = {"type": "frontmost_application_if", "bundle_identifiers": [r"^com\.microsoft\.VSCode$"]}
+    result = []
+    for index, variable in enumerate(armed):
+        result.append({
+            "type": "basic", "from": copy.deepcopy(wheel["from"]),
+            "conditions": copy.deepcopy(wheel["conditions"]) + [frontmost,
+                {"type": "variable_if", "name": variable, "value": 1},
+                {"type": "variable_if", "name": armed[1-index], "value": 0}, *sole_owner],
+            "to": [{"send_user_command": {"payload": {
+                "command": "agentic_mouse_vscode_stage_preview_play", "source": source,
+            }}, "repeat": False}],
+        })
+    # A held review click without a usable direction must not toggle global media. — GPT-6.1 Sol
+    result.append({"type": "basic", "from": copy.deepcopy(wheel["from"]),
+                   "conditions": copy.deepcopy(wheel["conditions"]) + [frontmost,
+                       {"type": "expression_if", "expression": f"{armed[0]} != 0 or {armed[1]} != 0"}], "to": []})
+    return result
+
+
 def build_documents(
     actions: dict[str, dict[str, Any]],
     bindings: list[dict[str, Any]],
@@ -827,6 +855,13 @@ def build_documents(
                     for expression in lease_exclusions_by_binding.get(switch_app["id"], []):
                         runtime_route["conditions"].append({"type": "expression_unless", "expression": expression})
                 proof_grouped[binding["rule"]].append((sort_id, runtime_route))
+
+        if action_id == "play-pause-current-media" and "pointing_button" in binding["from"]:
+            for index, route in enumerate(vscode_stage_play_wheel_routes(binding)):
+                # Keep the existing YouTube and Switch App priorities above review Play. — GPT-6.1 Sol
+                sort_id = f"{binding['id']}:!z{index}"
+                grouped[binding["rule"]].append((sort_id, route))
+                proof_grouped[binding["rule"]].append((sort_id, copy.deepcopy(route)))
 
         templates = binding_templates(binding, actions)
         for index, source_template in enumerate(templates):

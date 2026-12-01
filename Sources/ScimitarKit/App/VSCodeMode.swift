@@ -484,6 +484,20 @@ public struct VSCodeStagePreviewCommand: Codable, Equatable, Sendable {
     }
 }
 
+/// Exact-device wheel press during an existing physical-mouse review hold. — GPT-6.1 Sol
+public struct VSCodeStagePreviewPlayCommand: Codable, Equatable, Sendable {
+    public let command: String
+    public let source: MouseSource
+
+    public static func decode(_ data: Data) throws -> Self {
+        let value = try JSONDecoder().decode(Self.self, from: data)
+        guard value.command == "agentic_mouse_vscode_stage_preview_play", value.source != .wand else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "unexpected review Play command"))
+        }
+        return value
+    }
+}
+
 public enum VSCodeMode {
     public static func undoHint(source: MouseSource) -> String {
         let previousPartner = PhysicalCell(rawValue: 4)!.printedSide(on: source)!

@@ -32,7 +32,7 @@ def expression(value, variables):
             return all(items) if isinstance(node.op, ast.And) else any(items)
         if isinstance(node, ast.Compare) and len(node.ops) == 1:
             a, b = read(node.left), read(node.comparators[0])
-            return {ast.Eq: lambda: a == b, ast.Gt: lambda: a > b,
+            return {ast.Eq: lambda: a == b, ast.NotEq: lambda: a != b, ast.Gt: lambda: a > b,
                     ast.LtE: lambda: a <= b}[type(node.ops[0])]()
         raise AssertionError(f"Unsupported generated expression: {ast.dump(node)}")
     return bool(read(tree))

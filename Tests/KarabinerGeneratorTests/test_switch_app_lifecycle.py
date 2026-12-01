@@ -91,7 +91,10 @@ class SwitchAppLifecycleTests(unittest.TestCase):
                 variable = hold["to"][0]["set_variable"]
                 self.assertEqual((variable["value"], variable["key_up_value"]), (1, 0))
                 wheel_routes = [m for m in rule["manipulators"] if m["from"].get("pointing_button") == "button3"]
-                expose, suppress, play_pause = wheel_routes[-3:]
+                expose = next(m for m in wheel_routes if m["from"]["modifiers"].get("mandatory") == ["left_command"])
+                suppress = wheel_routes[wheel_routes.index(expose)+1]
+                play_pause = wheel_routes[-1]
+                self.assertLess(wheel_routes.index(suppress), next(i for i,m in enumerate(wheel_routes) if any(e.get("send_user_command", {}).get("payload", {}).get("command") == "agentic_mouse_vscode_stage_preview_play" for e in m.get("to", []))))
                 for route in wheel_routes:
                     self.assertIn({
                         "type": "device_if",

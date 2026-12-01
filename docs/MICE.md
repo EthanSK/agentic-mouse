@@ -161,3 +161,10 @@ downstream rule separately. Verify the physical button and state plainly which
 layer owns the behavior.
 
 In Keys mode, physical cell 2 (Corsair 2 / Razer 2) sends one non-repeating Command-W to close the focused app's current tab, document, or window. Keys remains active.
+
+
+### Continuous Eyes review while holding a side button
+
+In VS Code, hold Previous (printed 5 on either mouse) or Next (printed 8), turn the wheel once in the existing Eyes preview direction, then click that same mouse's wheel to start moving through changes automatically. Releasing the held side button stops Play and keeps the existing release staging and Undo behavior. A new hold needs its own scroll; clicking the wheel again during Play does not toggle or restart it. Outside a ready review hold, the wheel keeps its existing macOS Play/Pause, Switch App and YouTube chord meanings.
+
+Better Git owns the same Eyes navigation step and pacing used by Option plus the navigation key. Agentic Mouse sends only the source-owned start/renew/stop lease; it does not run another navigation loop. Play requires every running Better Git host to advertise `continuous-eyes-review-v1`, alongside its ordinary atomic Eyes capability. An older supported host retains ordinary navigation while the new Play action remains inactive. Focus/hold/mode/session loss stops ownership, and the extension's 750 ms lease bounds disconnect cleanup. Physical-input acceptance remains separate from source, fixture and installation checks.

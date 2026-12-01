@@ -13,6 +13,7 @@ struct VSCodeEyesHostProof: Equatable {
     }
     let code: ProcessIdentity
     let hosts: [ProcessIdentity]
+    var capabilities: Set<String> = []
 }
 
 enum VSCodeEyesHostReceipts {
@@ -90,6 +91,7 @@ enum VSCodeEyesHostReceipts {
         guard !hosts.isEmpty, hosts.count <= 64, Set(hosts).count == hosts.count,
               let code = processes[target.pid], code.path == target.appURL.appendingPathComponent("Contents/MacOS/Code").path else { return nil }
         var qualified: [VSCodeEyesHostProof.ProcessIdentity] = []
+        var capabilities: Set<String>?
         for pid in hosts.sorted() {
             guard let host = processes[pid], pid != code.pid,
                   host.path.hasPrefix(target.appURL.path + "/Contents/Frameworks/"),
@@ -98,9 +100,17 @@ enum VSCodeEyesHostReceipts {
                           && normalize($0.hostStartTime) == host.startTime
                           && normalize($0.codeStartTime) == code.startTime
                   }) else { return nil }
+            let matching = receipts.filter {
+                $0.hostPid == pid && $0.codePid == code.pid
+                    && normalize($0.hostStartTime) == host.startTime
+                    && normalize($0.codeStartTime) == code.startTime
+            }
+            // A new Play action needs support in every proven window, independently of ordinary Eyes. — GPT-6.1 Sol
+            let hostCapabilities = matching.map { Set($0.capabilities) }.reduce(Set(matching[0].capabilities)) { $0.intersection($1) }
+            capabilities = capabilities.map { $0.intersection(hostCapabilities) } ?? hostCapabilities
             qualified.append(host)
         }
-        return .init(code: code, hosts: qualified)
+        return .init(code: code, hosts: qualified, capabilities: capabilities ?? [])
     }
 
     /// Called only on the consumer's serial worker. Reject incomplete host sets

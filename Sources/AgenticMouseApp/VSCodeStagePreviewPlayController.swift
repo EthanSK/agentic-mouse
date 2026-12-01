@@ -1,0 +1,105 @@
+// Owns only the mouse-held Play lease; Better Git owns every repeated navigation step. — GPT-6.1 Sol
+import Foundation
+import ScimitarKit
+
+/// Ethan's wheel-click “Play” after choosing an Eyes direction. There is no
+/// navigation timer here: renew the extension's bounded lease, and let its
+/// existing keyboard-review engine perform each step. — GPT-6.1 Sol
+@MainActor
+final class VSCodeStagePreviewPlayController {
+    enum Action: String, Equatable {
+        case next, previous, renew, stop
+    }
+
+    struct Packet: Equatable {
+        let action: Action
+        let source: MouseSource
+        let id: String
+        let atMs: Int64
+    }
+
+    typealias Sender = (Packet, @escaping (Bool) -> Void) -> Void
+    private let scheduler: TickScheduler
+    private let allowed: (MouseSource) -> Bool
+    private let send: Sender
+    private let uptime: () -> TimeInterval
+    private let wallMilliseconds: () -> Int64
+    private let makeID: () -> String
+    private var lastWheel: [MouseSource: (VSCodeStagePreviewDirection, TimeInterval)] = [:]
+    private var session: Packet?
+    private var lastRenewalUptime: TimeInterval?
+
+    init(scheduler: TickScheduler = DispatchTickScheduler(),
+         allowed: @escaping (MouseSource) -> Bool,
+         send: @escaping Sender,
+         uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+         wallMilliseconds: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
+         makeID: @escaping () -> String = { UUID().uuidString.lowercased() }) {
+        self.scheduler = scheduler; self.allowed = allowed; self.send = send
+        self.uptime = uptime; self.wallMilliseconds = wallMilliseconds; self.makeID = makeID
+    }
+
+    func recordPreviewWheel(source: MouseSource, direction: VSCodeStagePreviewDirection, inputTime: TimeInterval) {
+        guard source != .wand, allowed(source) else { cancel(source: source); return }
+        lastWheel[source] = (direction, inputTime)
+    }
+
+    /// Repeated wheel clicks during this hold do not restart or toggle Play.
+    /// A fresh hold must have its own preview wheel input. — GPT-6.1 Sol
+    @discardableResult
+    func pressWheel(source: MouseSource, inputTime: TimeInterval) -> Bool {
+        guard source != .wand, allowed(source),
+              let (direction, wheelTime) = lastWheel[source], wheelTime <= inputTime else { return false }
+        if let session { return session.source == source }
+        let age = uptime() - inputTime
+        guard age >= 0, age < Self.leaseDuration else { return false }
+        let id = makeID()
+        guard UUID(uuidString: id)?.uuidString.lowercased() == id,
+              id.split(separator: "-")[2].first == "4" else { return false }
+        let packet = Packet(action: direction == .next ? .next : .previous, source: source,
+                            id: id, atMs: wallMilliseconds() - Int64(age * 1000))
+        guard packet.atMs > 0 else { return false }
+        session = packet
+        lastRenewalUptime = uptime()
+        send(packet) { [weak self] success in
+            guard let self, self.session?.id == packet.id else { return }
+            if !success { self.cancel(source: source) }
+        }
+        guard session?.id == packet.id else { return false }
+        scheduler.start(interval: Self.renewalInterval) { [weak self] in self?.renew() }
+        return true
+    }
+
+    func cancel(source: MouseSource) {
+        lastWheel[source] = nil
+        guard let current = session, current.source == source else { return }
+        session = nil; lastRenewalUptime = nil; scheduler.stop()
+        send(Packet(action: .stop, source: source, id: current.id, atMs: wallMilliseconds())) { _ in }
+    }
+
+    func cancelAll() {
+        lastWheel.removeAll()
+        if let source = session?.source { cancel(source: source) }
+    }
+
+    private func renew() {
+        guard let current = session else { return }
+        let now = uptime()
+        guard allowed(current.source), let previous = lastRenewalUptime,
+              now >= previous, now - previous < Self.leaseDuration else {
+            // A stalled sender cannot revive an expired Play session when it resumes. — GPT-6.1 Sol
+            cancel(source: current.source); return
+        }
+        let atMs = wallMilliseconds()
+        guard atMs > current.atMs else { cancel(source: current.source); return }
+        let packet = Packet(action: .renew, source: current.source, id: current.id, atMs: atMs)
+        session = packet; lastRenewalUptime = now
+        send(packet) { [weak self] success in
+            guard let self, self.session?.id == packet.id else { return }
+            if !success { self.cancel(source: packet.source) }
+        }
+    }
+
+    private static let renewalInterval: TimeInterval = 0.25
+    private static let leaseDuration: TimeInterval = 0.75
+}
