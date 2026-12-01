@@ -72,12 +72,16 @@ class VSCodeHoldTests(unittest.TestCase):
                 })
                 self.assertTrue(self.matches(legacy["conditions"]))
                 self.assertFalse(self.matches(modern["conditions"]))
+                self.variables[generator.VSCODE_EYES_BEGIN_V1_EXPIRY] = self.now + 3000
+                self.assertEqual(self.matches(legacy["conditions"]), source == "razer")
+                self.assertEqual(self.matches(modern["conditions"]), source == "corsair")
+                self.variables[generator.VSCODE_EYES_BEGIN_V1_EXPIRY] = 0
                 self.variables[generator.VSCODE_EYES_BEGIN_EXPIRY] = self.now + 3000
                 self.assertFalse(self.matches(legacy["conditions"]))
                 self.assertTrue(self.matches(modern["conditions"]))
-                expected = ["left_option", "left_command", "left_shift"] if source == "razer" else ["left_control", "left_command", "left_shift"]
+                expected = ["left_control", "left_option"] if source == "razer" else ["left_control", "left_command", "left_shift"]
                 self.assertEqual(modern["to"][2]["modifiers"], expected)
-                self.assertNotIn("left_option" if source == "corsair" else "left_control", expected)
+                self.assertNotIn("left_option" if source == "corsair" else "left_shift", expected)
                 self.assertTrue(modern["to_if_held_down"][2]["send_user_command"]["payload"]["initialPreview"])
                 self.assertNotIn("initialPreview", legacy["to_if_held_down"][2]["send_user_command"]["payload"])
                 self.assertEqual(legacy["to_after_key_up"], modern["to_after_key_up"])

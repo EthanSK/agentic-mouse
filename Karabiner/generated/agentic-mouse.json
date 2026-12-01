@@ -1500,7 +1500,7 @@
             },
             {
               "type": "expression_unless",
-              "expression": "(agentic_mouse_vscode_eyes_begin_expires_at > system.now.milliseconds) and (agentic_mouse_vscode_eyes_begin_expires_at <= system.now.milliseconds + 15000)"
+              "expression": "((agentic_mouse_vscode_eyes_begin_v2_expires_at > system.now.milliseconds) and (agentic_mouse_vscode_eyes_begin_v2_expires_at <= system.now.milliseconds + 15000)) or ((agentic_mouse_vscode_eyes_begin_expires_at > system.now.milliseconds) and (agentic_mouse_vscode_eyes_begin_expires_at <= system.now.milliseconds + 15000))"
             },
             {
               "type": "device_if",
@@ -1814,7 +1814,7 @@
             },
             {
               "type": "expression_if",
-              "expression": "(agentic_mouse_vscode_eyes_begin_expires_at > system.now.milliseconds) and (agentic_mouse_vscode_eyes_begin_expires_at <= system.now.milliseconds + 15000)"
+              "expression": "((agentic_mouse_vscode_eyes_begin_v2_expires_at > system.now.milliseconds) and (agentic_mouse_vscode_eyes_begin_v2_expires_at <= system.now.milliseconds + 15000)) or ((agentic_mouse_vscode_eyes_begin_expires_at > system.now.milliseconds) and (agentic_mouse_vscode_eyes_begin_expires_at <= system.now.milliseconds + 15000))"
             },
             {
               "type": "device_if",
@@ -2493,7 +2493,7 @@
             },
             {
               "type": "expression_unless",
-              "expression": "(agentic_mouse_vscode_eyes_begin_expires_at > system.now.milliseconds) and (agentic_mouse_vscode_eyes_begin_expires_at <= system.now.milliseconds + 15000)"
+              "expression": "((agentic_mouse_vscode_eyes_begin_v2_expires_at > system.now.milliseconds) and (agentic_mouse_vscode_eyes_begin_v2_expires_at <= system.now.milliseconds + 15000)) or ((agentic_mouse_vscode_eyes_begin_expires_at > system.now.milliseconds) and (agentic_mouse_vscode_eyes_begin_expires_at <= system.now.milliseconds + 15000))"
             },
             {
               "type": "device_if",
@@ -2807,7 +2807,7 @@
             },
             {
               "type": "expression_if",
-              "expression": "(agentic_mouse_vscode_eyes_begin_expires_at > system.now.milliseconds) and (agentic_mouse_vscode_eyes_begin_expires_at <= system.now.milliseconds + 15000)"
+              "expression": "((agentic_mouse_vscode_eyes_begin_v2_expires_at > system.now.milliseconds) and (agentic_mouse_vscode_eyes_begin_v2_expires_at <= system.now.milliseconds + 15000)) or ((agentic_mouse_vscode_eyes_begin_expires_at > system.now.milliseconds) and (agentic_mouse_vscode_eyes_begin_expires_at <= system.now.milliseconds + 15000))"
             },
             {
               "type": "device_if",
@@ -4372,7 +4372,7 @@
             },
             {
               "type": "expression_unless",
-              "expression": "(agentic_mouse_vscode_eyes_begin_expires_at > system.now.milliseconds) and (agentic_mouse_vscode_eyes_begin_expires_at <= system.now.milliseconds + 15000)"
+              "expression": "(agentic_mouse_vscode_eyes_begin_v2_expires_at > system.now.milliseconds) and (agentic_mouse_vscode_eyes_begin_v2_expires_at <= system.now.milliseconds + 15000)"
             },
             {
               "type": "device_if",
@@ -4420,9 +4420,8 @@
             {
               "key_code": "f17",
               "modifiers": [
-                "left_option",
-                "left_command",
-                "left_shift"
+                "left_control",
+                "left_option"
               ],
               "repeat": false,
               "conditions": [
@@ -4684,7 +4683,7 @@
             },
             {
               "type": "expression_if",
-              "expression": "(agentic_mouse_vscode_eyes_begin_expires_at > system.now.milliseconds) and (agentic_mouse_vscode_eyes_begin_expires_at <= system.now.milliseconds + 15000)"
+              "expression": "(agentic_mouse_vscode_eyes_begin_v2_expires_at > system.now.milliseconds) and (agentic_mouse_vscode_eyes_begin_v2_expires_at <= system.now.milliseconds + 15000)"
             },
             {
               "type": "device_if",
@@ -5362,7 +5361,7 @@
             },
             {
               "type": "expression_unless",
-              "expression": "(agentic_mouse_vscode_eyes_begin_expires_at > system.now.milliseconds) and (agentic_mouse_vscode_eyes_begin_expires_at <= system.now.milliseconds + 15000)"
+              "expression": "(agentic_mouse_vscode_eyes_begin_v2_expires_at > system.now.milliseconds) and (agentic_mouse_vscode_eyes_begin_v2_expires_at <= system.now.milliseconds + 15000)"
             },
             {
               "type": "device_if",
@@ -5410,9 +5409,8 @@
             {
               "key_code": "f13",
               "modifiers": [
-                "left_option",
-                "left_command",
-                "left_shift"
+                "left_control",
+                "left_option"
               ],
               "repeat": false,
               "conditions": [
@@ -5674,7 +5672,7 @@
             },
             {
               "type": "expression_if",
-              "expression": "(agentic_mouse_vscode_eyes_begin_expires_at > system.now.milliseconds) and (agentic_mouse_vscode_eyes_begin_expires_at <= system.now.milliseconds + 15000)"
+              "expression": "(agentic_mouse_vscode_eyes_begin_v2_expires_at > system.now.milliseconds) and (agentic_mouse_vscode_eyes_begin_v2_expires_at <= system.now.milliseconds + 15000)"
             },
             {
               "type": "device_if",

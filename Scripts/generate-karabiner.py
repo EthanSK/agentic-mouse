@@ -80,7 +80,8 @@ EXTERNAL_OUTPUT_FIELDS = {
 FORBIDDEN_ACTION_FIELDS = {"from", "type", "manipulator", "manipulators"}
 BINDING_VARIABLE_PLACEHOLDER = "$binding_variable"
 VSCODE_LEGACY_STAGE_FLAG = "agentic_mouse_vscode_legacy_stage_chords_enabled"
-VSCODE_EYES_BEGIN_EXPIRY = "agentic_mouse_vscode_eyes_begin_expires_at"
+VSCODE_EYES_BEGIN_EXPIRY = "agentic_mouse_vscode_eyes_begin_v2_expires_at"
+VSCODE_EYES_BEGIN_V1_EXPIRY = "agentic_mouse_vscode_eyes_begin_expires_at"
 
 
 def vscode_hold_templates(
@@ -156,9 +157,13 @@ def vscode_hold_templates(
     # cannot change its finish/cancel/release path or its bootstrap identity.
     modern = copy.deepcopy(legacy)
     gate = _active_expression(VSCODE_EYES_BEGIN_EXPIRY)
+    # Corsair's wire stayed the same. Razer side 5/8 must wait for the new
+    # receiver so only the lower button on top can trigger Agent Flow dictation.
+    if source == "corsair":
+        gate = f"({gate}) or ({_active_expression(VSCODE_EYES_BEGIN_V1_EXPIRY)})"
     legacy["conditions"].append({"type": "expression_unless", "expression": gate})
     modern["conditions"].append({"type": "expression_if", "expression": gate})
-    modern["to"][2]["modifiers"] = (["left_option", "left_command", "left_shift"]
+    modern["to"][2]["modifiers"] = (["left_control", "left_option"]
         if source == "razer" else ["left_control", "left_command", "left_shift"])
     modern["to_if_held_down"][2]["send_user_command"]["payload"]["initialPreview"] = True
     return [legacy, modern]

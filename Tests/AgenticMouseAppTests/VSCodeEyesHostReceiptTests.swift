@@ -11,7 +11,7 @@ final class VSCodeEyesHostReceiptTests: XCTestCase {
     private let hostStart = "Tue Nov 3 00:04:30 2026"
 
     private func payload(host: Int32 = 222) -> [String: Any] {
-        ["schemaVersion": 1, "extensionVersion": "1.2.147", "capabilities": ["atomic-default-eyes-begin-v1"],
+        ["schemaVersion": 1, "extensionVersion": "1.3.2", "capabilities": ["atomic-default-eyes-begin-v2"],
          "activationId": activation, "hostPid": host, "hostStartTime": hostStart,
          "codePid": 111, "codeStartTime": codeStart]
     }
@@ -35,8 +35,9 @@ final class VSCodeEyesHostReceiptTests: XCTestCase {
 
     func testReceiptRejectsMalformedUnsupportedAndMismatchedIdentity() throws {
         XCTAssertNotNil(try decode(payload()))
-        for (key, bad) in [("schemaVersion", 2 as Any), ("extensionVersion", "1.2.145"),
-                           ("extensionVersion", "1.2.147.extra"), ("capabilities", []),
+        for (key, bad) in [("schemaVersion", 2 as Any), ("extensionVersion", "1.3.1"),
+                           ("extensionVersion", "1.3.2.extra"), ("capabilities", []),
+                           ("capabilities", ["atomic-default-eyes-begin-v1"]),
                            ("hostPid", 0), ("activationId", "not-a-uuid")] {
             var value = payload(); value[key] = bad
             XCTAssertNil(try decode(value), key)

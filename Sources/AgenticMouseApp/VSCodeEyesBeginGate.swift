@@ -7,7 +7,7 @@ import ScimitarKit
 
 @MainActor
 final class VSCodeEyesBeginGate {
-    static let variableName = "agentic_mouse_vscode_eyes_begin_expires_at"
+    static let variableName = "agentic_mouse_vscode_eyes_begin_v2_expires_at"
 
     struct Command: Decodable {
         let command: String

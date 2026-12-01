@@ -36,11 +36,11 @@ enum VSCodeEyesHostReceipts {
                   value.hostPid != value.codePid, UUID(uuidString: value.activationId) != nil,
                   filename.lowercased() == "\(value.hostPid)-\(value.activationId).json".lowercased(),
                   value.capabilities.count <= 32,
-                  value.capabilities.contains("atomic-default-eyes-begin-v1") else { return nil }
+                  value.capabilities.contains("atomic-default-eyes-begin-v2") else { return nil }
             let parts = value.extensionVersion.split(separator: ".", omittingEmptySubsequences: false)
             let version = parts.compactMap { Int($0) }
             guard parts.count == 3, version.count == 3, version.allSatisfy({ $0 >= 0 }),
-                  !version.lexicographicallyPrecedes([1, 2, 146]),
+                  !version.lexicographicallyPrecedes([1, 3, 2]),
                   normalize(value.hostStartTime).count <= 64, !normalize(value.hostStartTime).isEmpty,
                   normalize(value.codeStartTime).count <= 64, !normalize(value.codeStartTime).isEmpty else { return nil }
             return value
