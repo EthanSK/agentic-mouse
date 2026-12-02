@@ -47,7 +47,8 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
         case .windowWidth: return "Width"
         case .windowHeight: return "Height"
         case .chromeVSCodeLayout: return "Split Chrome / VS Code"
-        case .magnetWindow: return "Magnet"
+        // Ethan's "Window snapping" is built in; retain the existing transport ID. — GPT-6.1 Sol
+        case .magnetWindow: return "Window snapping"
         case .spaces: return "Spaces"
         case .mediaTracks: return "Tracks"
         case .chromeTabs: return "Tabs"

@@ -86,6 +86,7 @@ public struct AgenticMouseSetupView: View {
 
     private var accessSection: some View {
         Section("1. Karabiner & Access") {
+            guideTopic("Start here: Downloads and setup order")
             Text(setup.blockingIssue ?? "Karabiner ready").fontWeight(.semibold)
             Text(setup.guidance).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -147,6 +148,7 @@ public struct AgenticMouseSetupView: View {
                 Text("In Karabiner → Devices, enable Modify events for the iCUE Virtual Keyboard and the exact Corsair pointing interface used by the adapter. Keep unrelated devices unchanged.")
                     .foregroundStyle(.secondary)
                 guideTopic("Corsair: Software profile")
+                guideTopic("Corsair lighting: Optional SDK")
             } else {
                 Text("No Razer driver is required for the supported onboard transports. Complete Karabiner's driver, background and access steps above, then connect the mouse.")
                     .foregroundStyle(.secondary)
@@ -244,7 +246,7 @@ public struct AgenticMouseSetupView: View {
                 }
             }
         }
-        ForEach(reference.topics.filter { !$0.title.hasPrefix("Razer:") && !$0.title.hasPrefix("Corsair:") }) { topic in
+        ForEach(reference.topics.filter { !$0.title.hasPrefix("Razer:") && !$0.title.hasPrefix("Corsair:") && !$0.title.hasPrefix("Corsair lighting:") && !$0.title.hasPrefix("Start here:") }) { topic in
             Section { DisclosureGroup(topic.title) { topicText(topic) } }
         }
     }

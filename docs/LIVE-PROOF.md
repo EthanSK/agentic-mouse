@@ -54,7 +54,7 @@ iCUE database or profile file behind the app's back.
    and scroll up to toggle App Exposé, then release. Repeat with wheel down.
    Each hold toggles once and releasing it must not cycle windows. Both buttons stay on Utility.
    Hold cell 6 and verify one wheel-up ratchet sends
-   Magnet Left while one wheel-down ratchet sends Magnet Right. Hold cell 4 and
+   Window snapping Left while one wheel-down ratchet sends Window snapping Right. Hold cell 4 and
    verify one wheel-up ratchet enters Mission Control while one wheel-down
    ratchet shows the desktop.
    Verify cell 7 types the

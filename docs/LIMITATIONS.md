@@ -28,14 +28,13 @@ older iCUE exclusive-key interception experiment. The remaining gates are:
 
 ## Known behavioural limits
 
-**Window snapping requires the third-party Magnet app and its configured shortcuts.**
-The Magnet wedge and Magnet + Wheel send Control-Option-Left/Right through the
-existing hardware-shaped keyboard sender. Magnet must be running with those
-shortcuts configured; it owns placement and drag-away restoration. The built-in
-native desktop experiment is retained for explicit source injection only and is
-not used by the installed default. A posted shortcut is dispatch evidence,
-not confirmation that a window moved; physical multi-monitor acceptance remains
-separate from automated routing tests.
+**Window snapping needs Agentic Mouse's Accessibility permission.**
+The Window snapping wedge and wheel control use Agentic Mouse's built-in
+left/right placement and original-size drag restoration. The separate Magnet
+(window snapping app) is optional for its own shortcuts. The legacy keyboard
+route remains explicitly injectable for tests; it is not the installed default.
+An accepted command alone does not confirm that a window moved. Native-window
+checks and physical multi-display acceptance remain separate from routing tests.
 
 **Locked-session protection depends on Agentic Mouse and the installed generated
 Karabiner rules agreeing on the same lease variable.** A process crash or stale

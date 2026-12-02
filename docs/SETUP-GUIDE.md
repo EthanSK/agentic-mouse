@@ -7,6 +7,16 @@ Ask Agent at the top of Setup prepares an editable request from the shipped
 agent and reproduction guides, with the current setup status. Review and copy
 it into your agent. Opening an agent app does not send the request or run setup.
 
+## Start here: Downloads and setup order
+
+1. Use the signed app from [Agentic Mouse releases](https://github.com/EthanSK/agentic-mouse/releases/latest). Move it to Applications and open Setup. Downloaded app users do not need Xcode, a signing certificate or a source build.
+
+2. Complete Access → Mouse → Profile → Test in that order. [Karabiner-Elements](https://karabiner-elements.pqrs.org/) is required. Corsair also needs [iCUE for macOS](https://www.corsair.com/uk/en/s/downloads). Razer needs [Synapse 4 on Windows](https://www.razer.com/synapse-4) only when its saved keys need changing.
+
+3. In Apps, set up only the integrations you use. The full rules, current button maps, this guide and the VS Code command extension are included in Agentic Mouse. Vendor profiles, other apps, browser extensions and personal shortcut settings need the steps below; installing Agentic Mouse does not configure those for you.
+
+4. Keep your own Karabiner profile. Profile → Add rules adds the complete Agentic Mouse rules to the chosen profile while preserving unrelated settings. There is no need to download or import Ethan's private profile. The displayed maps include the current tap, hold and wheel actions for both supported mice.
+
 ## Razer: Windows setup
 
 If the keys already match, skip Windows and continue to Profile and the Mac button test. Windows is needed only to change the keys saved in the mouse.
@@ -25,7 +35,7 @@ Synapse saves the hardware keys. Karabiner on Mac turns those keys into actions.
 
 The current Corsair pointing adapter is USB 6940:11008, paired with the iCUE virtual keyboard 6940:65535. Check those exact interfaces in Karabiner-EventViewer. Agentic Mouse must not match every keyboard to compensate for a different device.
 
-Open iCUE, turn Device Memory Mode off and use one software profile. Assign side buttons 1–9 to Keypad 1–9, 10 to Keypad 0, 11 to Keypad minus and 12 to Keypad plus. Assign the top DPI button to F19. Keep wheel click as middle click.
+Install [iCUE for macOS](https://www.corsair.com/uk/en/s/downloads). Open iCUE, select the Scimitar, turn Device Memory Mode off and use one software profile. Under Key Assignments, assign side buttons 1–9 to Keypad 1–9, 10 to Keypad 0, 11 to Keypad minus and 12 to Keypad plus. Assign the top DPI button to F19. Keep wheel click as middle click.
 
 Use modifier-free Keyboard Remaps. Turn Retain Original Key Output and Imitate Holding Key off. Each control must emit down when pressed and up when released; a macro that taps once cannot carry a hold.
 
@@ -33,7 +43,15 @@ Allow iCUE background activity and its separate iCUE Virtual Device driver. Foll
 
 ## Corsair lighting: Optional SDK
 
-Button routing and lighting are separate. For temporary Corsair RGB, enable iCUE's SDK/third-party lighting access and install the audited iCUESDK.framework version 4.0.84 from Corsair. Public Agentic Mouse updates do not bundle that proprietary framework. Keep it outside the signed app, for example at ~/.local/lib/iCUESDK.framework, and use the documented lighting.sdkSearchPaths setting if needed. Do not modify a signed app to insert it. Missing RGB does not mean the button keyboard is broken.
+Button routing and lighting are separate. This optional component lets Agentic Mouse show temporary Corsair colours. Public updates do not bundle the proprietary framework.
+
+1. Download iCUESDK_4.0.84.dmg from [Corsair's official SDK release](https://github.com/CorsairOfficial/cue-sdk/releases/tag/v4.0.84). Open the disk image and locate iCUESDK.framework. Only the audited 4.0.84 version is supported.
+
+2. Open Terminal and run `mkdir -p ~/.local/lib`. In Finder, use Go → Go to Folder, enter ~/.local/lib, and copy the whole iCUESDK.framework folder there. Agentic Mouse searches that location automatically. Keep the original vendor signature; do not insert the framework into the signed app.
+
+3. Enable SDK/third-party lighting access in iCUE. Quit and reopen Agentic Mouse, then check Corsair lighting status in Controls. Keep iCUE running. For another location, use lighting.sdkSearchPaths as described in the [SDK setup reference](https://github.com/EthanSK/agentic-mouse/blob/main/docs/SETUP.md#4-prepare-corsair-lighting-if-used).
+
+Missing RGB does not mean the button keyboard is broken. Complete the physical button test separately.
 
 ## Mac: Access, devices and profiles
 
@@ -51,13 +69,15 @@ Run the physical button test. Then use the current map below to check every butt
 
 The enabled top button sends Control–Option–Shift on release. Configure [Agent Flow](https://ethansk.github.io/AgentFlow/) to receive that shortcut and complete its microphone, transcription and destination setup. Ordinary VoiceInk is not a verified substitute for this route.
 
+Follow [Agent Flow's installation and configuration guide](https://github.com/EthanSK/AgentFlow/blob/main/SETUP.md). In its shortcut settings, record Control–Option–Shift for dictation, choose your microphone and transcription service, and finish that service's sign-in or credential setup. Keep credentials in Agent Flow; the mouse rules contain none.
+
 On the Naga, upper F21 is deliberately consumed without an action; lower F22 is the speech control. On Corsair, F19 is the speech control. Test a short dictated phrase and its delivery in a disposable field. Keyboard layout and receiver settings belong to the user; do not import another person's private settings.
 
 ## Chrome: YouTube and browser commands
 
-These controls need the separate AgentFlow YouTube Bridge Chrome extension, native messaging host and macOS helper. Agentic Mouse alone does not install them. Normal media-key play/pause remains independent.
+These controls need [Google Chrome](https://www.google.com/chrome/), the separate Agent Flow Extension, its native messaging host and the Agent Flow Bridge helper. Agentic Mouse alone does not install them. Normal media-key play/pause remains independent.
 
-Use the [bridge installation guide](https://github.com/EthanSK/agentic-mouse/blob/main/docs/YOUTUBE-BRIDGE.md). Keep its checkout in a permanent location, run its reviewed installer with your own signing identity, then load dist/extension in chrome://extensions using Developer mode and Load unpacked. Reload existing YouTube pages. Do not use another person's signing certificate.
+Use the [step-by-step bridge installation guide](https://github.com/EthanSK/agentic-mouse/blob/main/docs/YOUTUBE-BRIDGE.md). It includes the source download, requirements and exact install commands. The normal build uses ad-hoc signing; a Developer ID certificate is optional. Keep its checkout in a permanent location, then load dist/extension in chrome://extensions using Developer mode and Load unpacked. Review the extension's website-access permission and reload existing video pages.
 
 Check the extension popup reports Chrome bridge connected and the intended YouTube player. Test seek, held-wheel scrubbing, volume, temporary 2× speed, and the YouTube-specific wheel-click toggle against that player. Pause and resume must both work. Test Shorts separately and preserve unrelated Spotify playback.
 
@@ -65,9 +85,9 @@ If disconnected, check the helper is running and the native host still points to
 
 ## VS Code: Command bridge and Better Git
 
-Install the included AgenticMouseVSCodeBridge.vsix with VS Code's Extensions: Install from VSIX command, then restart extensions. It provides cursor history, terminal toggle and the private mouse Peek Definition route. It does not provide Git review or staging.
+1. Install [Visual Studio Code](https://code.visualstudio.com/). In Apps, use Show included VS Code extension… to reveal AgenticMouseVSCodeBridge.vsix. In VS Code, open the Command Palette and run Extensions: Install from VSIX, then choose that file. It provides cursor history, terminal toggle and the mouse Peek Definition route. It does not provide Git review or staging.
 
-For review, separately install [Better Git](https://marketplace.visualstudio.com/items?itemName=EthanSK.better-git-vscode) and restart extensions in every working window. Keep both extensions active. Agentic Mouse checks the running host's capabilities, not just the extension's installed version. Missing or ambiguous host proof keeps review controls unavailable.
+2. For review, separately install [Better Git](https://marketplace.visualstudio.com/items?itemName=EthanSK.better-git-vscode). Run Developer: Restart Extension Host in every working window after installing or updating either extension. Keep both extensions active. Agentic Mouse checks the running host's capabilities, not just the extension's installed version. Missing or ambiguous host proof keeps review controls unavailable.
 
 Use a disposable repository with two changed files. Check Next and Previous, hold/release staging, the adjacent Undo chord, and the held-wheel preview. To start continuous Eyes review, scroll in the intended direction while keeping the side button held, then click the wheel. Release the side button to stop. A new hold needs its own scroll direction.
 
@@ -75,15 +95,33 @@ Confirm the exact files staged and one Undo before relying on review over valuab
 
 ## Codex and Claude: App shortcuts
 
-Install the target app and check its shortcut settings on your keyboard layout. App mode follows the frontmost app; the manual Choose App page locks a chosen target. Use the current per-app map below rather than copying another person's editor preferences.
+Install [Codex](https://developers.openai.com/codex/app/) or [Claude for Mac](https://claude.com/download), then check its shortcut settings on your keyboard layout. App mode follows the frontmost app; the manual Choose App page locks a chosen target. Use the current per-app map below rather than copying another person's editor preferences.
+
+For Codex Chats Selection + Wheel, follow the included public [Codex shortcut instructions and keybindings fragment](https://github.com/EthanSK/agentic-mouse/tree/main/Integrations/Codex). Merge the fragment into ~/.codex/keybindings.json, preserving existing entries. Put Hyper–F13 first for previousThread and Hyper–F14 first for nextThread. Hyper means Command–Control–Option–Shift. Check those shortcuts are not assigned to another command. Switch to another app and return to Codex to refresh its menu; no Codex restart is required.
+
+The same fragment includes Hyper–F17 for composer.startVoiceMode and Hyper–F20 for realtimeVoice.toggleMicrophoneMute. Merge those too if you use Codex voice, preserving existing custom shortcuts and defaults as the instructions describe. These bindings require that Codex exposes the voice feature; they do not enable an unavailable feature. Pin uses Command–Option–P in the supported Codex and Claude apps.
 
 Codex speed and reasoning use native controls with configured Cycle speed and Increase/Decrease reasoning effort shortcuts. No running Codex Model Bar is required. Intelligence on Demand uses Codex's Option–Space floating-window binding; test the physical keyboard shortcut first if the mouse action does nothing.
 
 Custom chat navigation, microphone/voice and Pin shortcuts depend on the target app exposing and configuring the corresponding actions. A missing shortcut is a receiver limitation, not proof the mouse button failed. Do not replace it with an unrelated key or claim it is configured automatically.
 
+Some app commands use physical key positions. The personal setup uses Dvorak with QWERTY Command shortcuts; another keyboard layout or changed app shortcut can need its own matching binding. Test the actual keyboard command and the mouse action before relying on it. The button map is a command reference, not proof that every third-party app version supports every action.
+
+## Apps: Other downloads
+
+Install only the apps whose modes you want: [Spotify](https://www.spotify.com/download/mac/), [OBS Studio](https://obsproject.com/download), [Notion](https://www.notion.com/desktop), [Telegram for macOS](https://macos.telegram.org/), [Firefox](https://www.mozilla.org/firefox/), [Opera](https://www.opera.com/download), [iTerm2](https://iterm2.com/), and [Restream Chat++](https://github.com/EthanSK/restream-chat-plus-plus/releases/latest). The Restream mode targets Restream Chat++, not the stock Restream app.
+
+Safari, Finder, Preview, Mail, Terminal and System Settings come with macOS. Karabiner-EventViewer comes with Karabiner-Elements. [iPhone Mirroring](https://support.apple.com/120421) has Apple's own Mac, iPhone, account and regional requirements. Install and sign in to an app normally, bring it forward, then test the actions in its current map. No third-party accounts or subscriptions are included with Agentic Mouse.
+
+## Utility: Password
+
+PP uses a password you set on this Mac. In Controls → Utility Password, choose Set… and enter your own value. Agentic Mouse stores it in Keychain; Replace… changes it and Clear… removes it. Leave it unset if you do not use this action. No password is included in the app or public profiles.
+
 ## Windows and other apps
 
-Left/right window snapping and drag restoration are built into Agentic Mouse. Organize Windows additionally needs [Stay](https://cordlessdog.com/stay/), a saved layout for your displays, and Restore Windows assigned to Control–Option–Command–A. Save your own windows; do not import someone else's layout. The action is manual, never an automatic restore.
+Window snapping moves windows left/right inside Agentic Mouse and needs its Accessibility permission. Consecutive snaps of the same window keep the size from before the first snap. Drag its title bar to restore that size under the pointer. Magnet (window snapping app) is optional for its own shortcuts; this control does not need it.
+
+Organize Windows additionally needs [Stay](https://cordlessdog.com/stay/), a saved layout for your displays, and Restore Windows assigned to Control–Option–Command–A. Save your own windows; do not import someone else's layout. The action is manual, never an automatic restore.
 
 System overview actions use the enabled macOS Mission Control/Application Windows shortcuts. Check them in System Settings if their physical keyboard shortcut also fails. Other app modes use that app's ordinary shortcuts and context; install the target app and check the displayed action in a disposable document. In-game input capture can override app shortcuts; no game compatibility is implied by a successful desktop test.
 

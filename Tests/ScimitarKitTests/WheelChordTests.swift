@@ -886,8 +886,8 @@ final class WheelChordTests: XCTestCase {
             (.systemOverview, .down, "Show Desktop"),
             (.applicationWindows, .up, nil),
             (.applicationWindows, .down, "App Exposé"),
-            (.magnetWindow, .up, "Magnet Left"),
-            (.magnetWindow, .down, "Magnet Right"),
+            (.magnetWindow, .up, "Window snapping Left"),
+            (.magnetWindow, .down, "Window snapping Right"),
             (.spaces, .up, "Space Right"),
             (.spaces, .down, "Space Left"),
             (.chromeTabs, .up, "Tab History Back"),
@@ -954,7 +954,7 @@ final class WheelChordTests: XCTestCase {
                 outcome: .couldNotBeQueued
             ),
             ModeHUDFeedback(
-                message: "Magnet Right could not be queued · 1 ratchet",
+                message: "Window snapping Right could not be queued · 1 ratchet",
                 tone: .notConfirmed
             )
         )

@@ -298,6 +298,35 @@ final class WindowSnapDragRestorerTests: XCTestCase {
         XCTAssertEqual(window.writes, ["size"])
     }
 
+    // Ethan's separate left/right commands remain one same-window restore cycle.
+    // The original size returns at the live drag position, never the old origin. — GPT-6.1 Sol
+    func testSeparateOppositeSnapActivationsKeepFirstSizeThenDragUnderPointerInBothDirections() {
+        for directions: [WindowSnapDirection] in [[.left, .right], [.right, .left]] {
+            let queue = DispatchQueue(label: "restore-separate-snap-activations")
+            let window = RestoreWindow(original)
+            let restorer = makeRestorer(window, queue)
+            let controller = WindowSnapController(access: RestoreAccess(window: window, key: key), restorer: restorer)
+            let display = WindowSnapDisplay(id: "desktop", frame: CGRect(x: 0, y: 0, width: 3440, height: 1440),
+                                           visibleFrame: CGRect(x: 0, y: 30, width: 3440, height: 1410))
+            for direction in directions {
+                controller.enqueue(direction, pid: 0, displays: [display], source: .corsair, inputAllowed: { true })
+                queue.sync {}
+                controller.cancel(source: .corsair)
+            }
+            let latest = window.current!
+            let down = CGPoint(x: latest.minX + 160, y: latest.minY + 14)
+            restorer.mouseEvent(.leftMouseDown, point: down)
+            window.current = latest.offsetBy(dx: 40, dy: 12)
+            window.writes.removeAll()
+            restorer.mouseEvent(.leftMouseDragged, point: CGPoint(x: down.x + 40, y: down.y + 12))
+            queue.sync {}
+            XCTAssertEqual(window.current?.size, original.size)
+            XCTAssertEqual(window.current?.origin, latest.offsetBy(dx: 40, dy: 12).origin)
+            XCTAssertNotEqual(window.current?.origin, original.origin)
+            XCTAssertEqual(window.writes, ["size"])
+        }
+    }
+
     func testResizeAndProgrammaticMoveDoNotRestoreOrEraseOriginal() {
         let queue = DispatchQueue(label: "restore-nodrag")
         let window = RestoreWindow(snapped)

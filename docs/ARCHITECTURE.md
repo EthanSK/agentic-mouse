@@ -347,7 +347,7 @@ existing ancestor rather than stacking duplicate pages. On both mice, Utility
 cell 2 sends Select All (Command-A). Tapping cell 8 cycles the current app’s
 windows (Command–grave). Holding cell 8 and scrolling in either direction
 toggles App Exposé once and suppresses the tap on release. Cells 3, 4 and 6 control Spaces, Mission Control / Show Desktop and
-Magnet with the wheel. Cell 7 handles the Utility password and cell 12 opens
+Window snapping with the wheel. Cell 7 handles the Utility password and cell 12 opens
 Extra Utilities. Extra Utilities cell 1 also opens App Exposé with a held
 wheel-down gesture. Cell 12 sends one Control-Option-Command-A cycle to
 invoke Stay's verified global restore
@@ -425,7 +425,7 @@ boundary. Exact-device Karabiner press/release commands arm one source-specific
 control, because Quartz wheel events do not expose device identity. An
 Accessibility-trusted `CGEvent` tap then consumes phase-free vertical wheel
 events while exactly one chord is armed. Top-level Copy/Paste, Horizontal,
-Utility, Chrome Tabs, and Magnet route by their explicit semantic cadence.
+Utility, Chrome Tabs, and Window snapping route by their explicit semantic cadence.
 Utility Spaces uses a stricter one-action hold latch: the first accepted sign posts one
 Space step and every later event is consumed until physical release re-arms it.
 Continuous trackpad scrolling and every wheel event outside a chord pass

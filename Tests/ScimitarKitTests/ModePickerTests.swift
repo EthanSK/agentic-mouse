@@ -273,7 +273,7 @@ final class ModePickerTests: XCTestCase {
         XCTAssertEqual(ModePickerCoordinator.modesLegend[2].actionTitle, "Spaces")
         XCTAssertEqual(ModePickerCoordinator.modesLegend[3].actionTitle, "Mission / Desktop")
         XCTAssertEqual(ModePickerCoordinator.modesLegend[7].actionTitle, "Cycle windows · App Exposé")
-        XCTAssertEqual(ModePickerCoordinator.modesLegend[5].actionTitle, "Magnet")
+        XCTAssertEqual(ModePickerCoordinator.modesLegend[5].actionTitle, "Window snapping")
         XCTAssertEqual(ModePickerCoordinator.modesLegend[6].actionTitle, "PP")
         XCTAssertEqual(ModePickerCoordinator.modesLegend[4].actionTitle, "Intelligence on demand")
         XCTAssertEqual(ModePickerCoordinator.modesLegend[8].actionTitle, "Keys mode")

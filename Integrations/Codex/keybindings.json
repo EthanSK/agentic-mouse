@@ -22,5 +22,17 @@
   {
     "command": "nextThread",
     "key": "Command+Alt+Right"
+  },
+  {
+    "command": "composer.startVoiceMode",
+    "key": "Command+Control+Option+Shift+F17"
+  },
+  {
+    "command": "composer.startVoiceMode",
+    "key": "Ctrl+Shift+V"
+  },
+  {
+    "command": "realtimeVoice.toggleMicrophoneMute",
+    "key": "Command+Control+Option+Shift+F20"
   }
 ]

@@ -58,7 +58,7 @@ const LAYERS = {
       ["Spaces + Wheel", "Hold; the first wheel-up moves right and wheel-down moves left, then release to re-arm."],
       ["Mission / Desktop + Wheel", "Hold and ratchet: up opens Mission Control, down shows the desktop."],
       ["Intelligence on demand", "Open Codex's global Option-Space window."],
-      ["Magnet + Wheel", "Hold and ratchet: up sends Magnet Left, down sends Magnet Right."],
+      ["Window snapping + Wheel", "Hold and ratchet: up snaps left, down snaps right. Agentic Mouse handles placement and drag restoration."],
       ["PP", "Private action."],
       ["Cycle windows · App Exposé ↕", "Tap to cycle the current app’s windows. Hold and scroll either way to toggle App Exposé once."],
       ["Keys mode", "Move directly into the shared Keys page."],
