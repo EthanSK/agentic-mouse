@@ -315,7 +315,24 @@ public struct ModeHUDCardColors: Equatable, Sendable {
             border = presentationStyle.displayAccent(modeAccent)
             fill = presentationStyle.cardFill(actionAccent)
         }
-        foreground = presentationStyle.cardForeground(for: fill)
+        foreground = usesStrongDestinationFill
+            ? Self.destinationForeground(for: fill)
+            : presentationStyle.cardForeground(for: fill)
+    }
+
+    /// Keep Ethan's full-strength yellow/turquoise mode tiles readable. Only
+    /// opaque navigation cards choose contrasting text; action cards retain
+    /// their existing white labels. Use linear sRGB, not encoded RGB brightness.
+    private static func destinationForeground(for fill: RGBColor) -> RGBColor {
+        func linear(_ channel: UInt8) -> Double {
+            let value = Double(channel) / 255
+            return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear(fill.red)
+            + 0.7152 * linear(fill.green) + 0.0722 * linear(fill.blue)
+        let whiteContrast = 1.05 / (luminance + 0.05)
+        let blackContrast = (luminance + 0.05) / 0.05
+        return blackContrast > whiteContrast ? .black : .white
     }
 }
 

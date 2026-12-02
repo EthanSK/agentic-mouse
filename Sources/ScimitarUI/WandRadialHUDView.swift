@@ -152,6 +152,7 @@ private struct WandRadialCard: View {
         let fill = reviewSelected ? Color(wheel: item.accent)
             : (isReview ? Color(red: 0.055, green: 0.075, blue: 0.10) : Color(wheel: colors.fill))
         let foreground = reviewSelected ? Color.black : (isReview ? Color.white : Color(wheel: colors.foreground))
+        let foregroundIsDark = reviewSelected || (!isReview && colors.foreground == .black)
 
         ZStack {
             shape.fill(cardFill(fill, selected: selected, strong: isReview || colors.usesStrongDestinationFill))
@@ -179,7 +180,7 @@ private struct WandRadialCard: View {
                 shape.strokeBorder(Color(wheel: item.accent), lineWidth: 5)
                     .shadow(color: Color(wheel: item.accent).opacity(0.6), radius: 6)
             }
-            label(foreground: foreground, reviewSelected: reviewSelected)
+            label(foreground: foreground, reviewSelected: reviewSelected, foregroundIsDark: foregroundIsDark)
         }
         .allowsHitTesting(false)
     }
@@ -189,7 +190,7 @@ private struct WandRadialCard: View {
     /// already checked against the card's real shape. The printed label stays
     /// underneath, including any repair marker.
     @ViewBuilder
-    private func label(foreground: Color, reviewSelected: Bool) -> some View {
+    private func label(foreground: Color, reviewSelected: Bool, foregroundIsDark: Bool) -> some View {
         if let text {
             ZStack {
                 if let header, let firstLine = text.lines.first {
@@ -204,14 +205,14 @@ private struct WandRadialCard: View {
                         .minimumScaleFactor(0.8)
                         .frame(width: room)
                         .foregroundStyle(foreground.opacity(0.85))
-                        .modifier(WandCardTextHalo(foregroundIsDark: reviewSelected))
+                        .modifier(WandCardTextHalo(foregroundIsDark: foregroundIsDark))
                         .position(x: wheelCenter.x, y: wheelCenter.y + y)
                 }
                 if reviewSelected, let lock = text.lock {
                     Image(systemName: "lock.fill")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(foreground)
-                        .modifier(WandCardTextHalo(foregroundIsDark: reviewSelected))
+                        .modifier(WandCardTextHalo(foregroundIsDark: foregroundIsDark))
                         .rotationEffect(.radians(text.rotation))
                         .position(drawn(lock, in: text))
                 }
@@ -221,7 +222,7 @@ private struct WandRadialCard: View {
                         .lineLimit(1)
                         .fixedSize()
                         .foregroundStyle(foreground)
-                        .modifier(WandCardTextHalo(foregroundIsDark: reviewSelected))
+                        .modifier(WandCardTextHalo(foregroundIsDark: foregroundIsDark))
                         .rotationEffect(.radians(text.rotation))
                         .position(drawn(line.center, in: text))
                 }
@@ -233,7 +234,7 @@ private struct WandRadialCard: View {
                     .minimumScaleFactor(text.labelStyle == .caption ? 1 : WandCardTypography.labelMinimumScale)
                     .frame(width: text.label.room)
                     .foregroundStyle(foreground.opacity(text.labelStyle == .caption ? 0.82 : 1))
-                    .modifier(WandCardTextHalo(foregroundIsDark: reviewSelected))
+                    .modifier(WandCardTextHalo(foregroundIsDark: foregroundIsDark))
                     .rotationEffect(.radians(text.rotation))
                     .position(drawn(text.label.center, in: text))
             }

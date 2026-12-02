@@ -1,3 +1,13 @@
+## 2026-12-02 — Mode identity and bright destination labels
+
+Mode identity belongs to the shared ModePickerCoordinator accents. HUD
+navigation fills, active perimeters, lighting, control plates and the website
+export compose those values; connection warnings remain a separate status colour.
+Full-strength destination tiles need contrast chosen from linear sRGB. Keep the
+ordinary action-card white-label treatment separate, and pass the chosen text
+polarity into the wand's existing halo. Render actual coordinator snapshots:
+relabelling a Default snapshot does not establish an active mode's perimeter.
+
 ## 2026-12-02 — Guided setup checks the working transport
 
 Karabiner 17's bounded `--show-settings-window-guidance` response owns current

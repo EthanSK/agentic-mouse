@@ -94,15 +94,15 @@ public struct AppSpecificModeDefinition: Equatable, Sendable {
 /// legends stay visible for the lifetime of their mode; no action cell is spent
 /// hiding them.
 public final class ModePickerCoordinator {
-    /// Strong electric purple for Utility, kept deliberately near full device
-    /// output so the mode is obvious on both the HUD and physical mouse.
-    public static let accent = RGBColor(red: 200, green: 0, blue: 255)
+    /// Ethan's grape-purple Utility identity, shared by its HUD and mouse lighting. — GPT-6.1 Sol
+    public static let accent = RGBColor(red: 160, green: 32, blue: 240)
     public static let keypadAccent = RGBColor(red: 255, green: 0, blue: 174)
     public static let appSpecificAccent = RGBColor(red: 0, green: 132, blue: 255)
-    /// Strong saturated orange for Keys, distinct from Utility at a glance.
-    public static let keysAccent = RGBColor(red: 255, green: 104, blue: 0)
-    /// Saturated teal for the less-frequent nested utility page.
-    public static let extraUtilitiesAccent = RGBColor(red: 0, green: 229, blue: 168)
+    /// Keyboard (the internal Keys mode) takes Extra Utilities' former turquoise;
+    /// orange remains the separate connection/setup warning signal. — GPT-6.1 Sol
+    public static let keysAccent = RGBColor(red: 0, green: 229, blue: 168)
+    /// Ethan's yellow identity for the nested Extra Utilities page. — GPT-6.1 Sol
+    public static let extraUtilitiesAccent = RGBColor(red: 255, green: 235, blue: 0)
 
     public private(set) var isWandHome = false
     public private(set) var isActive = false

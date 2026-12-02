@@ -1838,18 +1838,44 @@ final class ModePickerTests: XCTestCase {
     func testUtilityAndKeysUseStrongDistinctIdentityColours() {
         XCTAssertEqual(
             ModePickerCoordinator.accent,
-            ScimitarKit.RGBColor(red: 200, green: 0, blue: 255)
+            ScimitarKit.RGBColor(red: 160, green: 32, blue: 240)
         )
         XCTAssertEqual(
             ModePickerCoordinator.keysAccent,
-            ScimitarKit.RGBColor(red: 255, green: 104, blue: 0)
+            ScimitarKit.RGBColor(red: 0, green: 229, blue: 168)
         )
         XCTAssertEqual(
             ModePickerCoordinator.extraUtilitiesAccent,
-            ScimitarKit.RGBColor(red: 0, green: 229, blue: 168)
+            ScimitarKit.RGBColor(red: 255, green: 235, blue: 0)
         )
         XCTAssertEqual(ModeHUDPresentationStyle.boldOpaque.panelAccentOpacity, 0.48)
         XCTAssertEqual(ModeHUDPresentationStyle.neutral.panelAccentOpacity, 0)
+    }
+
+    func testBrightModeDestinationsKeepTheirColourWithReadableLabels() {
+        for style in [ModeHUDPresentationStyle.neutral, .boldOpaque] {
+            for (accent, foreground) in [
+                (ModePickerCoordinator.keysAccent, ScimitarKit.RGBColor.black),
+                (ModePickerCoordinator.extraUtilitiesAccent, .black),
+                (ModePickerCoordinator.accent, .white)
+            ] {
+                let colors = ModeHUDCardColors(
+                    modeAccent: .white, actionAccent: .white,
+                    destinationModeAccent: accent, presentationStyle: style
+                )
+                XCTAssertEqual(colors.fill, accent, "Keep the requested full-strength mode colour")
+                XCTAssertEqual(colors.foreground, foreground)
+                // Independent contrast check over the actual RGB surface.
+                func luminance(_ color: ScimitarKit.RGBColor) -> Double {
+                    let channels = [color.red, color.green, color.blue].map { Double($0) / 255 }
+                    let linear = channels.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+                    return zip(linear, [0.2126, 0.7152, 0.0722]).reduce(0) { $0 + $1.0 * $1.1 }
+                }
+                let light = max(luminance(colors.fill), luminance(colors.foreground))
+                let dark = min(luminance(colors.fill), luminance(colors.foreground))
+                XCTAssertGreaterThanOrEqual((light + 0.05) / (dark + 0.05), 4.5)
+            }
+        }
     }
 
     func testAppModeUsesTheSameBoldOpaqueTreatmentAsOtherModes() {
