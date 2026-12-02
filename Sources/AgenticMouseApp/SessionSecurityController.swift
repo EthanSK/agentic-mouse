@@ -148,6 +148,7 @@ final class SessionSecurityController {
     private let log: Log
     private let recoverableLeaseError: (Error) -> Bool
     private(set) var state: State = .awaitingLaunchConfirmation
+    private(set) var leaseFailed = false
     private var started = false
     private var sessionIsActive = false
     private var awaitingInputProof = false
@@ -252,6 +253,7 @@ final class SessionSecurityController {
             return
         }
         recoveryAttempt = 0
+        leaseFailed = false
         let changed = state != .unlocked
         state = .unlocked
         scheduler.start(interval: heartbeatInterval) { [weak self] in self?.renew() }
@@ -265,6 +267,7 @@ final class SessionSecurityController {
         guard started else { return }
         launchUnlockProof.stop()
         sessionIsActive = false
+        leaseFailed = false
         awaitingInputProof = false
         recoveryAttempt = 0
         let changed = state != .locked
@@ -308,6 +311,7 @@ final class SessionSecurityController {
     }
 
     private func failClosed(_ error: Error, retryIfRecoverable: Bool) {
+        leaseFailed = true
         let changed = state != .locked
         state = .locked
         scheduler.stop()

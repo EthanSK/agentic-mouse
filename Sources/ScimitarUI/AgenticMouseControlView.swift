@@ -39,6 +39,28 @@ public struct AgenticMouseControlView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
+            HStack {
+                if let issue = snapshot.setup.blockingIssue ?? (snapshot.health == .unavailable || snapshot.health == .attention ? snapshot.issue : nil) {
+                    Label(issue, systemImage: "exclamationmark.triangle.fill")
+                        .font(.callout.weight(.medium)).foregroundStyle(.orange)
+                } else { Text("Agentic Mouse").font(.headline) }
+                Spacer(minLength: 12)
+                Button(state.setupVisible ? "Done" : "Setup…") {
+                    state.setupVisible.toggle()
+                    if state.setupVisible { state.onCheckSetup() }
+                }
+            }.padding(.horizontal, 22).padding(.vertical, 12)
+            Divider()
+            if state.setupVisible { AgenticMouseSetupView(state: state) }
+            else { controls }
+        }.frame(minWidth: 560, minHeight: 540)
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                state.onCheckSetup()
+            }
+    }
+
+    private var controls: some View {
+        VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 22) {
                 plate(source: .razer, connected: snapshot.razerConnected,
                       mode: snapshot.razerMode, accent: snapshot.razerAccent)
@@ -144,7 +166,13 @@ public struct AgenticMouseControlView: View {
             }
             statusRow("Mouse commands", value: snapshot.commandsReady ? "Ready" : "Unavailable", ready: snapshot.commandsReady)
             statusRow("Wheel actions", value: snapshot.wheelReady ? "Ready" : "Unavailable", ready: snapshot.wheelReady)
-            statusRow("iCUE", value: snapshot.icue, ready: snapshot.corsairConnected)
+            statusRow("iCUE lighting", value: snapshot.icue, ready: snapshot.icue == "Connected")
+            if snapshot.corsairConnected {
+                statusRow("Corsair buttons", value: snapshot.corsairButtonTransportReady ? "Transport present" : "iCUE Virtual Device missing",
+                          ready: snapshot.corsairButtonTransportReady) {
+                    if !snapshot.corsairButtonTransportReady { Button("iCUE", action: state.onOpenICUE) }
+                }
+            }
             statusRow("Keep running", value: snapshot.recovery, ready: snapshot.recovery == "enabled") {
                 if snapshot.recovery == "requires approval" {
                     Button("Open Login Items", action: state.onLoginItems)

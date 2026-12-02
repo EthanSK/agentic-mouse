@@ -171,6 +171,7 @@ final class SessionSecurityControllerTests: XCTestCase {
         scheduler.fire()
 
         XCTAssertEqual(controller.state, .locked)
+        XCTAssertTrue(controller.leaseFailed)
         XCTAssertFalse(scheduler.isRunning)
         XCTAssertEqual(lockdowns, 1)
         XCTAssertEqual(lease.deactivateCount, 2)

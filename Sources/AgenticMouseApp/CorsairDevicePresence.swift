@@ -31,4 +31,19 @@ enum CorsairDevicePresence {
         }
         return false
     }
+
+    /// iCUE lighting and the physical receiver can work while its virtual keyboard is
+    /// absent. Side-grid transports require this exact accepted keyboard interface. — GPT-6.1 Sol
+    static func neutralKeyboardIsPresent() -> Bool {
+        guard let matching = IOServiceMatching("IOHIDDevice") as NSMutableDictionary? else { return false }
+        matching[kIOPropertyMatchKey] = ["VendorID": 6940, "ProductID": 65535,
+                                        "PrimaryUsagePage": 1, "PrimaryUsage": 6]
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS else { return false }
+        defer { IOObjectRelease(iterator) }
+        let service = IOIteratorNext(iterator)
+        guard service != 0 else { return false }
+        IOObjectRelease(service)
+        return true
+    }
 }

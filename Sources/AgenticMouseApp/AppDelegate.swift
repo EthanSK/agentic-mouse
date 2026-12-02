@@ -34,6 +34,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var statusItem: StatusItemController?
     private let controlState = AgenticMouseControlState()
+    private let setupQueue = DispatchQueue(label: "com.ethansk.agentic-mouse.setup", qos: .utility)
+    private var setupCheckInFlight = false
+    private var setupLastChecked: TimeInterval = -.infinity
+    private var setupHasChecked = false
+    private var setupConfigurationWriteInProgress = false
+    private var corsairButtonTransportReady = false
+    private var setupICUEInstalled = false
     private var intentionalQuitDisarmed = false
     private lazy var controlWindow: AgenticMouseWindowController = {
         let controller = AgenticMouseWindowController(state: controlState)
@@ -464,6 +471,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controlState.onSetPassword = { [weak self] in self?.promptToStoreKeysPassword() }
         controlState.onClearPassword = { [weak self] in self?.confirmClearKeysPassword() }
         controlState.onReload = { [weak self] in self?.reload() }
+        controlState.onCheckSetup = { [weak self] in self?.refreshSetup(force: true) }
+        controlState.onOpenKarabiner = {
+            NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications/Karabiner-Elements.app"))
+        }
+        controlState.onOpenICUE = {
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.corsair.cue.main") {
+                NSWorkspace.shared.open(url)
+            }
+        }
+        controlState.onOpenDriverSettings = {
+            SMAppService.openSystemSettingsLoginItems()
+        }
+        controlState.onSelectProfile = { [weak self] name in self?.selectSetupProfile(name) }
+        controlState.onInstallRules = { [weak self] in self?.reviewSetupRules() }
+        controlState.onBeginButtonTest = { [weak self] source in
+            guard let self, self.mouseCommandsAllowed, self.controlState.snapshot.setup.blockingIssue == nil,
+                  source.isPhysicalAdapter, self.updateWorkIsIdle else { return }
+            self.defaultMapHintCoordinators[source]?.cancel()
+            self.controlState.beginButtonTest(source: source, at: ProcessInfo.processInfo.systemUptime)
+            self.controlState.setupMessage = nil
+        }
         controlState.onAccessibility = {
             if let url = URL(string: AccessibilityPermission.settingsURLString) { NSWorkspace.shared.open(url) }
         }
@@ -487,6 +515,111 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         controlWindow.installApplicationMenu()
+        refreshSetup(force: true)
+    }
+
+    private func refreshSetup(force: Bool = false) {
+        guard !setupCheckInFlight, !controlState.setupBusy,
+              force || ProcessInfo.processInfo.systemUptime - setupLastChecked >= 5 else { return }
+        setupCheckInFlight = true
+        setupQueue.async { [weak self] in
+            let snapshot = KarabinerSetup.inspect()
+            let corsairTransport = CorsairDevicePresence.neutralKeyboardIsPresent()
+            let icueInstalled = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.corsair.cue.main") != nil
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.setupCheckInFlight = false
+                self.setupLastChecked = ProcessInfo.processInfo.systemUptime
+                self.corsairButtonTransportReady = corsairTransport
+                self.setupICUEInstalled = icueInstalled
+                if !self.setupHasChecked, snapshot.blockingIssue != nil { self.controlState.setupVisible = true }
+                self.setupHasChecked = true
+                if snapshot != self.controlState.snapshot.setup {
+                    self.controlState.setupTestSource = nil
+                    self.controlState.setupTestPassed = nil
+                    self.log.info("Karabiner setup status changed: \(String(describing: snapshot.connection))")
+                }
+                self.controlState.snapshot.setup = snapshot
+                self.refreshStatus()
+            }
+        }
+    }
+
+    private func selectSetupProfile(_ name: String) {
+        guard !controlState.setupBusy, updateWorkIsIdle else {
+            controlState.setupMessage = "Release held buttons and exit any mouse mode, then try again."
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Select Karabiner profile?"
+        alert.informativeText = "Use ‘\(name)’ for all Karabiner mappings. This does not add or change any rules."
+        alert.addButton(withTitle: "Select profile")
+        alert.addButton(withTitle: "Cancel")
+        presentControlAlert(alert) { [weak self] response in
+            guard let self, response == .alertFirstButtonReturn else { return }
+            self.performSetupChange { try KarabinerSetup.selectProfile(name) }
+        }
+    }
+
+    private func reviewSetupRules() {
+        guard !controlState.setupBusy else { return }
+        do {
+            let plan = try KarabinerSetup.prepare()
+            let alert = NSAlert()
+            alert.messageText = "Add Agentic Mouse rules?"
+            alert.informativeText = "Add the complete \(plan.ruleCount)-rule set to ‘\(plan.profile)’, replacing only its existing Agentic Mouse rules. Other mappings, devices and profiles stay unchanged. A backup is saved first."
+            alert.addButton(withTitle: "Add rules")
+            alert.addButton(withTitle: "Cancel")
+            presentControlAlert(alert) { [weak self] response in
+                guard let self, response == .alertFirstButtonReturn else { return }
+                let backups = FileManager.default.homeDirectoryForCurrentUser
+                    .appendingPathComponent("Library/Application Support/AgenticMouse/Setup Backups", isDirectory: true)
+                self.performSetupChange {
+                    _ = try KarabinerSetup.apply(plan, backupDirectory: backups, closeModes: {})
+                }
+            }
+        } catch { controlState.setupMessage = error.localizedDescription }
+    }
+
+    /// Setup reuses the normal input-idle gate, then closes both coordinators before
+    /// reloading rules. The write has no sleep, restart or synthetic input. — GPT-6.1 Sol
+    private func performSetupChange(_ change: @escaping () throws -> Void) {
+        guard !controlState.setupBusy, updateWorkIsIdle else {
+            controlState.setupMessage = "Release held buttons and exit any mouse mode, then try again."
+            return
+        }
+        let visible = defaultMapHintCoordinators.compactMap { $0.value.isShowingHint ? $0.key : nil }
+        for source in MouseSource.allCases {
+            modePickerCoordinators[source]?.exit(reason: .userRequested)
+            multiTapCoordinators[source]?.exit(reason: .userRequested)
+            defaultMapHintCoordinators[source]?.cancel()
+        }
+        setupConfigurationWriteInProgress = true
+        controlState.setupBusy = true
+        controlState.setupTestSource = nil
+        controlState.setupTestPassed = nil
+        controlState.setupMessage = "Saving Karabiner settings…"
+        setupQueue.async { [weak self] in
+            let result = Result { try change() }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.setupConfigurationWriteInProgress = false
+                self.controlState.setupBusy = false
+                switch result {
+                case .success:
+                    self.controlState.setupMessage = "Karabiner settings saved. Test a side button next."
+                    self.log.info("Karabiner setup change saved")
+                case .failure(let error):
+                    self.controlState.setupMessage = error.localizedDescription
+                    self.log.notice("Karabiner setup change refused or failed")
+                }
+                if self.mouseCommandsAllowed {
+                    for source in visible { self.defaultMapHintCoordinators[source]?.restoreAfterMode(source: source) }
+                }
+                self.refreshSetup(force: true)
+                self.refreshStatus()
+            }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -588,7 +721,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var signalSources: [DispatchSourceSignal] = []
 
     private var mouseCommandsAllowed: Bool {
-        sessionSecurityController?.isUnlocked == true
+        sessionSecurityController?.isUnlocked == true && !setupConfigurationWriteInProgress
     }
 
     private func startSessionSecurityBoundary() {
@@ -3083,6 +3216,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 if let command = try? DefaultMapHintCommand.decode(data) {
                     self.defaultMapHintCoordinators[command.source]?.handleToggle(source: command.source)
+                    let wasTesting = self.controlState.setupTestSource == command.source
+                    self.controlState.recordButtonTest(source: command.source, inputTime: inputTime,
+                        hudShown: self.defaultMapHintCoordinators[command.source]?.isShowingHint == true
+                            && self.modeHUDPresenters[command.source]?.isVisible == true)
+                    if wasTesting, self.controlState.setupTestPassed == command.source {
+                        self.log.info("Setup button received and legend opened: \(command.source.rawValue)")
+                    }
                     self.refreshStatus()
                     return
                 }
@@ -3531,6 +3671,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Status
 
     private func refreshStatus() {
+        if controlWindow.window?.isVisible == true { refreshSetup() }
         updater?.resumeIfIdle()
         if mouseCommandsAllowed, let saved = UserDefaults.standard.stringArray(forKey: Self.updateLegendsKey),
            !updatePrepared, !defaultMapHintCoordinators.isEmpty {
@@ -3557,13 +3698,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         warnings = warnings.map { LogRedaction.redact($0) }
         var snapshot = AgenticMouseControlSnapshot()
+        snapshot.setup = controlState.snapshot.setup
         snapshot.sessionReady = mouseCommandsAllowed
+        snapshot.sessionLeaseFailed = sessionSecurityController?.leaseFailed == true
         snapshot.accessibilityGranted = permission.isTrusted
         snapshot.commandsReady = userCommandReceiver?.isHealthy == true
         snapshot.wheelReady = wheelChordMonitor?.isRunning == true
         snapshot.corsairConnected = corsairHardwarePresent
+        snapshot.corsairButtonTransportReady = corsairButtonTransportReady
         snapshot.razerConnected = razerRecoveryMonitor?.isPresent == true
         snapshot.recovery = launchAtLoginState
+        snapshot.icueInstalled = setupICUEInstalled
         switch ICUESession.shared.state {
         case .connected: snapshot.icue = "Connected"
         case .connecting: snapshot.icue = "Connecting…"

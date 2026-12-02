@@ -2,6 +2,19 @@
 
 Start with the [browser walkthrough](https://ethansk.github.io/agentic-mouse/). The native app needs manual setup for your own Mac, mice, keyboard layout and installed apps. Signed, notarized builds are published through [GitHub Releases](https://github.com/EthanSK/agentic-mouse/releases/latest); commissioning the device mappings remains a separate step.
 
+## Guided setup in the app
+
+Open Agentic Mouse and choose **Setup…**. The guide is also shown when the app first finds an unmet prerequisite. Its top notice identifies the current blocker; a healthy command socket or working lighting is not proof that buttons can reach the app.
+
+- **Karabiner and access:** install and open Karabiner-Elements. In System Settings → General → Login Items & Extensions, allow its background activity and enable **.Karabiner-VirtualHIDDevice-Manager** under Driver Extensions. Follow Karabiner's own requested entries under Privacy & Security → Input Monitoring and Accessibility. Allow Agentic Mouse's own Accessibility entry. Grant security approvals yourself; the app never grants them or restarts the Mac.
+- **Corsair:** install/open iCUE and allow its background activity. Its separate **iCUE Virtual Device** driver must be enabled under Driver Extensions. Follow any Input Monitoring or Accessibility notice iCUE shows. Keep Device Memory Mode off for the software assignments below. The guide checks the accepted virtual keyboard independently of iCUE lighting and the physical receiver. An approved driver with no virtual keyboard still needs repair in iCUE.
+- **Razer Naga Left-Handed:** use the verified onboard transports below. No separate Razer driver is needed for that adapter. Karabiner's services, driver and access remain required.
+- **Device routing:** after checking exact events, enable Karabiner's **Modify events** only for the adapter's source interfaces: iCUE Virtual Keyboard plus the supported Corsair pointing interface, or the Naga's keyboard and pointing interfaces. Leave unrelated devices unchanged. Rules cannot route an interface that Karabiner is ignoring.
+- **Profile and rules:** choose an existing Karabiner profile. Selecting it uses Karabiner's own command. The following confirmation adds the complete packaged runtime rules to that selected profile, replacing only its contiguous Agentic Mouse block. It keeps unrelated rules, device settings and profiles, saves the original bytes in `~/Library/Application Support/AgenticMouse/Setup Backups/`, and refuses a changed configuration or symlink target. No Python installation is needed for this native setup path. The command-line maintenance workflow below remains available for agents.
+- **Physical check:** choose the actual mouse, start the test and press the displayed side button. Success requires a fresh same-source command and its HUD opening; confirm the visible labels yourself. A software test, connected receiver, driver approval or passing build does not verify every physical action.
+
+Returning from System Settings starts another check. Older Karabiner releases that do not expose current setup guidance remain explicitly unverified; open their own setup window for the exact repair. On a migrated Mac, an obsolete registration waiting for cleanup must not hide a currently connected driver. Restart guidance is shown only from an explicit pending system-extension state, never merely from a disconnected socket.
+
 Using a coding agent? Start with the [reproduction guide and copyable prompt](REPRODUCE.md), then give it [AGENT-SETUP.md](AGENT-SETUP.md) before letting it change your machine.
 
 ## 1. Build without changing your Mac

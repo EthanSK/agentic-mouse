@@ -168,6 +168,9 @@ cp "${BIN_PATH}/agentic-mouse-supervisor" \
   "${SUPERVISOR_APP_DIR}/Contents/MacOS/AgenticMouseSupervisor"
 cp "${INFO_PLIST}" "${APP_DIR}/Contents/Info.plist"
 cp "${REPO_ROOT}/Resources/AppIcon.icns" "${APP_DIR}/Contents/Resources/AppIcon.icns"
+cp "${REPO_ROOT}/Resources/StatusIconTemplate.png" "${APP_DIR}/Contents/Resources/StatusIconTemplate.png"
+cp "${REPO_ROOT}/Karabiner/generated/agentic-mouse-runtime.json" \
+  "${APP_DIR}/Contents/Resources/agentic-mouse-runtime.json"
 if [[ -n "${PROVENANCE_FILE}" ]]; then
   cp "${PROVENANCE_FILE}" "${APP_DIR}/Contents/Resources/BuildProvenance.json"
 fi

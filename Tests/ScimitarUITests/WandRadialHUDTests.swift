@@ -1308,7 +1308,19 @@ final class WandFinalVisualQATests: XCTestCase {
             model.apply(snapshot)
             let renderer = ImageRenderer(content: ModeHUDView(model: model, usesNativeGlass: false).background(background))
             renderer.scale = 2
-            let bitmap = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(renderer.nsImage?.tiffRepresentation)))
+            // The real app icons can promote ImageRenderer's automatic output to
+            // HDR/PQ. Measure this SDR contrast contract in an explicit sRGB
+            // destination, rather than comparing PQ code values with SDR limits.
+            var rendered: CGImage?
+            renderer.render { size, draw in
+                guard let context = CGContext(data: nil, width: Int(size.width * 2), height: Int(size.height * 2),
+                    bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+                context.scaleBy(x: 2, y: 2)
+                draw(context)
+                rendered = context.makeImage()
+            }
+            let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(rendered))
             // The right half of the footer row holds the gesture key and version.
             var brightest: CGFloat = 0, darkest: CGFloat = 1
             for y in stride(from: bitmap.pixelsHigh - 90, to: bitmap.pixelsHigh - 40, by: 2) {

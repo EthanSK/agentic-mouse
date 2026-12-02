@@ -1,3 +1,29 @@
+## 2026-12-02 — Guided setup checks the working transport
+
+Karabiner 17's bounded `--show-settings-window-guidance` response owns current
+service, access, driver connection and virtual-keyboard readiness. Old state
+JSON files can survive migration for months. Missing readiness keys mean
+unverified, never ready. A working new driver takes precedence over an obsolete
+registration awaiting reboot cleanup. Keep Corsair's separate virtual keyboard
+check independent from SDK lighting connectivity and driver approval.
+
+Setup composes the packaged canonical runtime rules into one explicitly chosen
+profile. Preserve unrelated rules and unknown fields, refuse changed input or
+symlink targets, and back up the exact original bytes before the atomic write.
+A real button test requires both the matching fresh source event and the native
+HUD's visible state; a coordinator flag alone is insufficient. Fixture coverage
+lives in `KarabinerSetupTests` and `AgenticMouseControlStateTests`.
+
+Native launchd login helpers may expose their service label as argv0. Identify
+the registered helper PID and verify its real executable path; full-path pgrep
+is not proof that such a helper is absent. Keep deliberate Quit/disarm and
+unexpected-exit recovery as separate checks.
+
+The wand footer contrast test can acquire HDR/PQ output through actual app icon
+content on a newer macOS display. Numeric PQ values cannot be compared with SDR
+contrast limits. Render into an explicit 8-bit sRGB context for that SDR test;
+keep the original thresholds and the app's native rendering unchanged.
+
 ## 2026-11-19 — Fast scrolling while holding Stage
 
 Only a physical wheel detent carries its event timestamp into Better Git. LaunchServices can complete long before the editor finishes showing the next change. Keep at most one wheel send outstanding per mouse and hold, then let the extension decide when it can accept another. Adjacent Next/Previous buttons keep their individual commands. In the Mini's identical 24-detent burst, the old extension staged 24 files and finished in 631 ms. The updated extension staged one and finished in 119 ms. One Undo restored the original index.

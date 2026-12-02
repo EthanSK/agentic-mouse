@@ -42,6 +42,13 @@ public final class StatusItemController {
     }
 
     private let statusItem: NSStatusItem
+    private let gridIcon: NSImage? = {
+        guard let url = Bundle.main.url(forResource: "StatusIconTemplate", withExtension: "png"),
+              let image = NSImage(contentsOf: url) else { return nil }
+        image.size = NSSize(width: 22, height: 18)
+        image.isTemplate = true
+        return image
+    }()
     private var status = Status()
 
     public var onToggleMode: (() -> Void)?
@@ -81,12 +88,9 @@ public final class StatusItemController {
 
     private func configureButton() {
         guard let button = statusItem.button else { return }
-        let symbolName = status.isModeActive ? "keyboard.fill" : "computermouse"
-        button.image = NSImage(
-            systemSymbolName: symbolName,
-            accessibilityDescription: status.activeModeName.map { "\($0) active" } ?? "Agentic Mouse"
-        )
-        button.image?.isTemplate = !status.isModeActive
+        button.image = gridIcon ?? NSImage(systemSymbolName: "circle.grid.3x3.fill", accessibilityDescription: "Agentic Mouse")
+        button.image?.accessibilityDescription = status.activeModeName.map { "\($0) active" } ?? "Agentic Mouse"
+        button.contentTintColor = status.isModeActive ? .controlAccentColor : nil
         if let activeModeName = status.activeModeName {
             let exit = PhysicalCell.modeExit
             button.toolTip = "\(activeModeName) is ON — press Corsair \(exit.printedSide(on: .corsair)!) or Razer \(exit.printedSide(on: .razer)!) to exit"
@@ -99,6 +103,10 @@ public final class StatusItemController {
 
     private func rebuildMenu() {
         let menu = NSMenu()
+        let identity = NSMenuItem(title: "Agentic Mouse \(AgenticMouseVersion.displayString())", action: nil, keyEquivalent: "")
+        identity.isEnabled = false
+        menu.addItem(identity)
+        menu.addItem(.separator())
 
         let headerTitle: String
         if let activeModeName = status.activeModeName {
