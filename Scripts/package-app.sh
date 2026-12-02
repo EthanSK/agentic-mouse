@@ -169,6 +169,8 @@ cp "${BIN_PATH}/agentic-mouse-supervisor" \
 cp "${INFO_PLIST}" "${APP_DIR}/Contents/Info.plist"
 cp "${REPO_ROOT}/Resources/AppIcon.icns" "${APP_DIR}/Contents/Resources/AppIcon.icns"
 cp "${REPO_ROOT}/Resources/StatusIconTemplate.png" "${APP_DIR}/Contents/Resources/StatusIconTemplate.png"
+ditto "${REPO_ROOT}/Resources/en.lproj" "${APP_DIR}/Contents/Resources/en.lproj"
+cp "${REPO_ROOT}/docs/SETUP-GUIDE.md" "${APP_DIR}/Contents/Resources/SetupGuide.md"
 cp "${REPO_ROOT}/Karabiner/generated/agentic-mouse-runtime.json" \
   "${APP_DIR}/Contents/Resources/agentic-mouse-runtime.json"
 if [[ -n "${PROVENANCE_FILE}" ]]; then
@@ -186,6 +188,10 @@ bash "${REPO_ROOT}/Scripts/update-app-version.sh" \
   "${SUPERVISOR_APP_DIR}/Contents/Info.plist" \
   "${PACKAGE_MARKETING_VERSION}" \
   "${PACKAGE_BUILD_VERSION}"
+# Derive the in-app reference from the same inert native graph as the website,
+# bound to this candidate's version, never a second editable button list. — GPT-6.1 Sol
+(cd "${REPO_ROOT}" && "${BIN_PATH}/agentic-mouse-site" --info-plist "${APP_DIR}/Contents/Info.plist") > "${APP_DIR}/Contents/Resources/SetupMap.json"
+python3 -m json.tool "${APP_DIR}/Contents/Resources/SetupMap.json" > /dev/null
 SUPERVISOR_MARKETING_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "${SUPERVISOR_APP_DIR}/Contents/Info.plist")"
 SUPERVISOR_BUILD_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "${SUPERVISOR_APP_DIR}/Contents/Info.plist")"
 if [[ "${SUPERVISOR_MARKETING_VERSION}" != "${PACKAGE_MARKETING_VERSION}" \

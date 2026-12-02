@@ -1,3 +1,4 @@
+import AppKit
 import ScimitarKit
 import SwiftUI
 
@@ -10,6 +11,15 @@ public struct AgenticMouseSetupView: View {
     @State private var targetProfile = ""
     @State private var mouse: MouseSource = .corsair
     private var setup: AgenticMouseSetupSnapshot { state.snapshot.setup }
+    private let reference: AgenticMouseSetupReference
+
+    init(state: AgenticMouseControlState, initialStep: Int = 1, initialMouse: MouseSource = .corsair,
+         reference: AgenticMouseSetupReference = .init()) {
+        self.state = state
+        self.reference = reference
+        _step = State(initialValue: initialStep)
+        _mouse = State(initialValue: initialMouse)
+    }
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -18,6 +28,7 @@ public struct AgenticMouseSetupView: View {
                 Text("2. Mouse").tag(2)
                 Text("3. Profile").tag(3)
                 Text("4. Test").tag(4)
+                Text("5. Apps & controls").tag(5)
             }.pickerStyle(.segmented).padding(.horizontal, 22).padding(.top, 14)
             Form {
                 Section {
@@ -29,7 +40,8 @@ public struct AgenticMouseSetupView: View {
                 case 1: accessSection
                 case 2: mouseSection
                 case 3: profileSection
-                default: testSection
+                case 4: testSection
+                default: appsSection
                 }
                 if let message = state.setupMessage {
                     Section { Text(message).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
@@ -38,8 +50,8 @@ public struct AgenticMouseSetupView: View {
             HStack {
                 Button("Back") { step -= 1 }.disabled(step == 1)
                 Spacer()
-                Button(step == 4 ? "Done" : "Next") {
-                    if step < 4 { step += 1 }
+                Button(step == 5 ? "Done" : "Next") {
+                    if step < 5 { step += 1 }
                     else { state.setupVisible = false; state.setupTestSource = nil }
                 }.keyboardShortcut(.defaultAction)
             }.padding(.horizontal, 22).padding(.bottom, 16)
@@ -113,10 +125,14 @@ public struct AgenticMouseSetupView: View {
                     .foregroundStyle(.secondary)
                 Text("In Karabiner → Devices, enable Modify events for the iCUE Virtual Keyboard and the exact Corsair pointing interface used by the adapter. Keep unrelated devices unchanged.")
                     .foregroundStyle(.secondary)
+                guideTopic("Corsair: Software profile")
             } else {
                 Text("No Razer driver is required for the supported onboard transports. Complete Karabiner's driver, background and access steps above, then connect the mouse.")
                     .foregroundStyle(.secondary)
                 Text("Use the supported Naga Left-Handed onboard profile: side buttons emit 1–9, 0, hyphen and equal sign. Top controls emit F21/F22. Verify down and up events in Karabiner-EventViewer.")
+                Text("If these keys match, continue to Profile and Test. If they differ, use Windows setup below to change the saved keys once.")
+                    .foregroundStyle(.secondary)
+                guideTopic("Razer: Windows setup")
                 Text("Other Naga models can use different events. Do not enable a broader device match to make them work.")
                     .foregroundStyle(.secondary)
                 Text("In Karabiner → Devices, enable Modify events for the supported Naga's keyboard and pointing interfaces. Keep unrelated devices unchanged.")
@@ -170,6 +186,85 @@ public struct AgenticMouseSetupView: View {
                     .disabled(setup.blockingIssue != nil || !state.snapshot.sessionReady || !state.snapshot.accessibilityGranted
                         || (mouse == .corsair ? !state.snapshot.corsairConnected || !state.snapshot.corsairButtonTransportReady : !state.snapshot.razerConnected))
             }
+        }
+    }
+
+    @ViewBuilder
+    private var appsSection: some View {
+        Section("5. Apps & controls") {
+            Text("Check the current mappings, then set up the optional apps you use. A working button test does not prove an external app is ready.")
+                .foregroundStyle(.secondary)
+            Picker("Mouse", selection: $mouse) {
+                Text("Corsair Scimitar").tag(MouseSource.corsair)
+                Text("Razer Naga Left-Handed").tag(MouseSource.razer)
+            }
+            if let source = reference.map?.sources[mouse.rawValue] {
+                DisclosureGroup("Current mode maps") {
+                    ForEach(source.modes.keys.sorted(), id: \.self) { key in
+                        if let mode = source.modes[key] {
+                            modeReference(mode, source: source)
+                        }
+                    }
+                }
+                DisclosureGroup("Default mappings by frontmost app") {
+                    ForEach(source.defaults.keys.sorted(), id: \.self) { key in
+                        if let mode = source.defaults[key] {
+                            DisclosureGroup(AppSpecificTarget(rawValue: key)?.displayName ?? key) { controlReference(mode, source: source) }
+                        }
+                    }
+                }
+            } else {
+                Text("Current mappings are missing from this app. Reinstall the complete signed app before relying on this reference.")
+                    .foregroundStyle(.orange)
+            }
+            if let url = Bundle.main.url(forResource: "AgenticMouseVSCodeBridge", withExtension: "vsix") {
+                Button("Show included VS Code extension…") {
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                }
+            }
+        }
+        ForEach(reference.topics.filter { !$0.title.hasPrefix("Razer:") && !$0.title.hasPrefix("Corsair:") }) { topic in
+            Section { DisclosureGroup(topic.title) { topicText(topic) } }
+        }
+    }
+
+    private func modeReference(_ mode: AgenticMouseSetupReference.Map.Mode,
+                               source: AgenticMouseSetupReference.Map.Source) -> some View {
+        DisclosureGroup(mode.title) { controlReference(mode, source: source) }
+    }
+
+    private func controlReference(_ mode: AgenticMouseSetupReference.Map.Mode,
+                                  source: AgenticMouseSetupReference.Map.Source) -> some View {
+        ForEach(mode.controls) { control in
+            VStack(alignment: .leading, spacing: 3) {
+                Text("\(mouse.displayName) \(control.printed) · \(control.title)")
+                if let next = control.next, let destination = source.modes[next] {
+                    Text("Opens \(destination.title)").foregroundStyle(.secondary)
+                }
+                if let wheel = control.wheel {
+                    Text("Wheel up: \(wheel.up ?? "No action")\nWheel down: \(wheel.down ?? "No action")")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                if let keypad = control.keypad {
+                    if !keypad.cycle.isEmpty { Text("Tap cycle: \(keypad.cycle.joined(separator: " · "))").font(.callout) }
+                    if let caption = keypad.holdCaption { Text(caption).font(.callout) }
+                    else if let digit = keypad.digit { Text("Hold: \(digit)").font(.callout) }
+                }
+            }.padding(.vertical, 3).textSelection(.enabled)
+        }
+    }
+
+    @ViewBuilder
+    private func guideTopic(_ title: String) -> some View {
+        if let topic = reference.topics.first(where: { $0.title == title }) {
+            DisclosureGroup(title) { topicText(topic) }
+        }
+    }
+
+    private func topicText(_ topic: AgenticMouseSetupReference.Topic) -> some View {
+        ForEach(topic.paragraphs, id: \.self) { paragraph in
+            Text(.init(paragraph)).fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled).padding(.vertical, 3)
         }
     }
 

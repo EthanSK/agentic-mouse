@@ -1,0 +1,3 @@
+/* Match the base name to the stable filesystem path; macOS displays these localized product names. — GPT-6.1 Sol */
+CFBundleDisplayName = "Agentic Mouse";
+CFBundleName = "Agentic Mouse";

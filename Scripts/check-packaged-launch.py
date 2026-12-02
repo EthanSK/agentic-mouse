@@ -10,6 +10,20 @@ import sys
 
 def check(app: Path) -> None:
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+    resources = app / "Contents/Resources"
+    reference = json.loads((resources / "SetupMap.json").read_text())
+    if reference["version"] != f"v{info['CFBundleShortVersionString']} ({info['CFBundleVersion']})":
+        raise RuntimeError("setup map does not belong to this app version")
+    for source in ("corsair", "razer"):
+        modes = reference["sources"][source]["modes"]
+        if not {"default", "utility", "extra", "keys", "keypad"}.issubset(modes):
+            raise RuntimeError(f"{source}: incomplete setup map")
+    guide = (resources / "SetupGuide.md").read_text()
+    if "## Razer: Windows setup" not in guide or "## VS Code:" not in guide:
+        raise RuntimeError("packaged first-run guide is incomplete")
+    names = (resources / "en.lproj/InfoPlist.strings").read_text()
+    if 'CFBundleDisplayName = "Agentic Mouse";' not in names:
+        raise RuntimeError("packaged display name is missing")
     binary = app / "Contents/MacOS" / info["CFBundleExecutable"]
     architectures = subprocess.check_output(["/usr/bin/lipo", "-archs", str(binary)], text=True).split()
     for architecture in architectures:

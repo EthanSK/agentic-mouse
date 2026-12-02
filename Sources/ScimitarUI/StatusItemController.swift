@@ -103,8 +103,8 @@ public final class StatusItemController {
 
     private func rebuildMenu() {
         let menu = NSMenu()
-        let identity = NSMenuItem(title: "Agentic Mouse \(AgenticMouseVersion.displayString())", action: nil, keyEquivalent: "")
-        identity.isEnabled = false
+        let identity = NSMenuItem(title: "Agentic Mouse \(AgenticMouseVersion.displayString())", action: #selector(openApplication), keyEquivalent: "")
+        identity.target = self
         menu.addItem(identity)
         menu.addItem(.separator())
 

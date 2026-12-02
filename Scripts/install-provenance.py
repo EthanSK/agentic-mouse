@@ -20,17 +20,25 @@ def digest(path):
 
 def source_digest(repo):
     paths = []
-    for name in ("Sources", "Scripts", "Tests", "Karabiner/actions", "Karabiner/bindings"):
+    for name in ("Sources", "Scripts", "Tests", "Karabiner/actions", "Karabiner/bindings", "Resources/en.lproj"):
         folder = repo / name
         if folder.exists():
             paths.extend(p for p in folder.rglob("*") if p.is_file()
                          and "__pycache__" not in p.parts and p.suffix != ".pyc")
-    paths.extend(p for name in ("Package.swift", "Package.resolved", "Makefile")
+    paths.extend(p for name in ("Package.swift", "Package.resolved", "Makefile", "docs/SETUP-GUIDE.md")
                  if (p := repo / name).is_file())
     result = hashlib.sha256()
     for path in sorted(paths):
         result.update(str(path.relative_to(repo)).encode() + b"\0")
         result.update(path.read_bytes() + b"\0")
+    # Bind display-name metadata too, while allowing the packager's one version
+    # advance without making its own provenance stale. — GPT-6.1 Sol
+    info_path = repo / "Resources/Info.plist"
+    if info_path.is_file():
+        info = plistlib.loads(info_path.read_bytes())
+        for key in ("CFBundleShortVersionString", "CFBundleVersion"):
+            info.pop(key, None)
+        result.update(b"Resources/Info.plist\0" + plistlib.dumps(info, sort_keys=True) + b"\0")
     return result.hexdigest()
 
 

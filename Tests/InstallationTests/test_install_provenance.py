@@ -71,6 +71,31 @@ class InstallProvenanceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source differs"):
             P.verify(self.candidate, self.installed)
 
+    def test_packaged_guide_and_localized_name_changes_invalidate_candidate(self):
+        for relative in ("docs/SETUP-GUIDE.md", "Resources/en.lproj/InfoPlist.strings"):
+            with self.subTest(relative=relative):
+                path = self.repo / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("original packaged content")
+                manifest = P.prepare(self.repo, self.installed, "1.0.256", 262)
+                path.write_text("changed after packaging")
+                with self.assertRaisesRegex(ValueError, "source changed"):
+                    P.check_source(manifest)
+
+    def test_metadata_change_is_bound_but_version_advance_does_not_stale_source(self):
+        info = self.repo / "Resources/Info.plist"
+        info.parent.mkdir()
+        value = {"CFBundleName": "AgenticMouse", "CFBundleShortVersionString": "1.0.255", "CFBundleVersion": "261"}
+        info.write_bytes(plistlib.dumps(value))
+        manifest = P.prepare(self.repo, self.installed, "1.0.256", 262)
+        value.update(CFBundleShortVersionString="1.0.256", CFBundleVersion="262")
+        info.write_bytes(plistlib.dumps(value))
+        P.check_source(manifest)
+        value["CFBundleName"] = "changed name"
+        info.write_bytes(plistlib.dumps(value))
+        with self.assertRaisesRegex(ValueError, "source changed"):
+            P.check_source(manifest)
+
     def test_candidate_version_must_match_signed_manifest(self):
         info = self.candidate / "Contents/Info.plist"
         info.write_bytes(plistlib.dumps({"CFBundleShortVersionString": "1.0.999", "CFBundleVersion": "999"}))

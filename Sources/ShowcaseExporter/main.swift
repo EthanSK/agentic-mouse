@@ -297,7 +297,16 @@ func hex(_ color: RGBColor) -> String {
     String(format: "#%02x%02x%02x", color.red, color.green, color.blue)
 }
 
-let version = try PropertyListDecoder().decode(SiteVersion.self, from: Data(contentsOf: URL(fileURLWithPath: "Resources/Info.plist")))
+let versionPath: String
+if let index = CommandLine.arguments.firstIndex(of: "--info-plist") {
+    guard CommandLine.arguments.indices.contains(index + 1) else {
+        throw CocoaError(.fileReadInvalidFileName)
+    }
+    versionPath = CommandLine.arguments[index + 1]
+} else {
+    versionPath = "Resources/Info.plist"
+}
+let version = try PropertyListDecoder().decode(SiteVersion.self, from: Data(contentsOf: URL(fileURLWithPath: versionPath)))
 let map = SiteMap(
     sources: Dictionary(uniqueKeysWithValues: MouseSource.allCases.map { ($0.rawValue, exportSource($0)) }),
     apps: AppSpecificTarget.allCases.map { SiteApp(id: $0.rawValue, title: $0.displayName) },
