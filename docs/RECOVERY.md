@@ -150,7 +150,7 @@ happened over.
 
 Keep an ordinary keyboard available. Back up the current Karabiner file before changing it, even when you already have an older installation backup.
 
-For an older app release, rebuild its exact Git commit through the normal pinned build and Developer ID signing path (an agent may delegate that rebuild). Use **Quit Agentic Mouse**, install the rebuilt signed bundle at `/Applications/AgenticMouse.app`, relaunch that exact path, and verify the installed version. Do not keep outgoing app bundles or rollback archives. Restore its matching Agentic rule block if the new source changed the command contract. Never restore an old whole Karabiner file over unrelated changes made since the backup; merge only the Agentic block, preserving other rules and profiles.
+For an older app release, follow the [shared rebuild recovery rule](/Users/ethansarif-kattan/.codex/skills/development-workflow/references/macos-app-artifacts.md#rebuild-older-versions-instead-of-retaining-rollbacks) and the [local installer adapter](LOCAL-INSTALL.md). Use **Quit Agentic Mouse**, install the rebuilt signed bundle at `/Applications/AgenticMouse.app`, relaunch that exact path, and verify the installed version. Restore its matching Agentic rule block if the new source changed the command contract. Never restore an old whole Karabiner file over unrelated changes made since the backup; merge only the Agentic block, preserving other rules and profiles.
 
 For complete removal:
 

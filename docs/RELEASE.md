@@ -39,7 +39,7 @@ Public archives omit the proprietary Corsair SDK. Corsair lighting needs a separ
 - Publish the exact supported Mac architectures, macOS versions, mouse models and transport interfaces that passed physical acceptance.
 - Make required external receivers available with compatible versioned installation instructions, or clearly ship a reduced setup that omits their controls. The current source still describes Ethan's full map.
 - Resolve or explicitly document every applicable **Needs repair** control in the generated map.
-- Include release notes, artifact checksums, version/commit provenance and a tested rollback path.
+- Include release notes, artifact checksums, version/commit provenance and a tested [recovery path](LOCAL-INSTALL.md).
 
 These are open gates, not claims of completed validation. Do not describe the current repository as a universal plug-and-play app.
 
@@ -47,7 +47,7 @@ These are open gates, not claims of completed validation. Do not describe the cu
 
 1. Run `make check` from the exact intended source and confirm generated rules are current.
 2. Package an SDK-free development bundle. Packaging checks the framework search path in every architecture and runs the actual executable with `--check-packaged-launch`; this exits before AppKit, hardware, the instance lock or recovery starts. The signing gate repeats this check on the final extracted release archive. A passing signature or notarisation alone does not prove the executable can load its frameworks.
-3. Verify relevant physical behavior on the intended installed signed build at an attended, safe time. Preserve the previous app and rule backup.
+3. Verify relevant physical behavior on the intended installed signed build at an attended, safe time. Follow the [guarded local installer](LOCAL-INSTALL.md) and preserve private configuration/rule backups.
 4. For website changes, manually check desktop/mobile, keyboard input, both hands, rotation and mode transitions. Confirm images keep their aspect ratio.
 5. Review the staged diff for private files, unrelated work and accidental generated changes.
 6. Publish only with the repository owner's authorization. Confirm app CI and Pages checks for the exact pushed commit, then inspect the deployed website.

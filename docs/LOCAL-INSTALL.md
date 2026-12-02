@@ -1,0 +1,32 @@
+# Attended local app replacement
+
+The shared [temporary-staging rule](/Users/ethansarif-kattan/.codex/skills/development-workflow/references/macos-app-artifacts.md#temporary-staging-for-installed-apps) and [rebuild recovery rule](/Users/ethansarif-kattan/.codex/skills/development-workflow/references/macos-app-artifacts.md#rebuild-older-versions-instead-of-retaining-rollbacks) own the cross-project policy. This page owns the Agentic Mouse adapter and its runtime checks. Standard Sparkle updates use Sparkle's supported mechanism, unchanged.
+
+## Maintained adapter
+
+Use `Transaction` from `Scripts/app_install_staging.py` in the attended installer. It calls the Foundation-only `Scripts/allocate-install-directory.swift`. No application build is needed to use that helper. Supply the canonical destination `/Applications/AgenticMouse.app`; normal callers use the default destination-keyed journal under `~/Library/Application Support/Agentic Mouse/InstallTransactions`. Do not choose a new state file per batch: the next installer must discover the previous transaction. The explicit state-file override is for disposable fixtures. Hold the transaction context across the install; its advisory lock excludes a second installer.
+
+| Operation | Caller must provide |
+|---|---|
+| `prepare(candidate, validate)` | Signed candidate; callback checking `codesign --verify --deep --strict`, `Scripts/install-provenance.py verify`, expected version/hash and embedded SDK |
+| `status()` | Inspect any previous record before creating another transaction |
+| `swap(before_swap)` | Callback repeating fresh source/provenance and native live-state checks after the exact app has completed dedicated Quit and its supervisor has disarmed |
+| `finish(verify_installed)` | Callback verifying the actual installed signature/version/hash, helper registration and executable, socket owner, SDK, protected config/rules and restored source-specific legend state |
+| `restore(verify_stopped)` | An exact matching outgoing app and a callback proving the current app/supervisor are stopped through the dedicated path; then relaunch and verify the restored canonical app |
+| `discard()` | Only an unchanged prepared transaction whose installed parent is still unchanged |
+
+These callbacks are required. The adapter never quits, launches, injects input, edits Karabiner or grants access. Keep candidate validation, the native heads-up, authoritative Agent Flow idle checks, input/authentication/mode checks, dedicated **Quit Agentic Mouse**, supervisor disarm, nonactivating launch and installed-runtime verification in the existing owning installer. Preserve user changes and restore exactly the Default legends recorded at admission. App-only changes with an identical runtime rule block do not rewrite Karabiner.
+
+On the next invocation, `prepare` retires only an intact prepared transaction. A displaced outgoing app or an installed-but-unverified app remains recorded for explicit stopped-app recovery or installed verification. A failed verification, partial copy, changed app, forged ownership or foreign file blocks automatic cleanup. Inspect the returned status and recorded paths; do not delete a record to bypass recovery. The state file and `--destination` must describe the same app. The CLI reports status only:
+
+```sh
+python3 Scripts/app_install_staging.py --destination /Applications/AgenticMouse.app
+```
+
+The temporary root retains its Apple-provided name. The owned payload is `payload.noindex`. Native allocation failure may use a unique verified directory under the supplied temporary fallback parent; an unsafe or different-filesystem location stops before app replacement.
+
+## Evidence and old starters
+
+`Tests/InstallationTests/test_app_install_staging.py` uses tiny disposable fake bundles and injected copy/validation callbacks. It covers filesystem ownership and recovery, not signing, live input or an installed app. Run it with Python unittest; do not run an app build merely to check a staging change.
+
+Completed task-local `install-414.py` through `install-419.py` and associated preflight files are retired historical evidence. Do not copy their fixed batch paths into a new installer. Use this adapter with the current source and the project-specific guards above.

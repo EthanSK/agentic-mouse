@@ -8,7 +8,7 @@ Before changing hardware, ask the owner which mouse models, hand or hands, keybo
 
 Use a read-only build and diagnostics first. Do not launch an ad-hoc GUI app, replace an installed binary, send synthetic input, register a login helper, change vendor profiles, reset permissions or write lighting merely to inspect the project. Arrange an attended test before actions that interrupt the owner's desktop, media or editor.
 
-Create private backups of the live Karabiner file, app configuration and vendor profile export before an authorized installation. Record the installed app’s exact source commit so it can be rebuilt; retain the outgoing bundle only during the active atomic swap and remove it after successful verification. Keep them outside Git. Never publish device serials, screenshots of private work, passwords, config files or signing material.
+Create private backups of the live Karabiner file, app configuration and vendor profile export before an authorized installation. Record the installed app’s exact source commit and follow the [maintained local installer and shared staging/recovery policy](LOCAL-INSTALL.md). Keep them outside Git. Never publish device serials, screenshots of private work, passwords, config files or signing material.
 
 ## Adapt from the source of truth
 
