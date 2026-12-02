@@ -3417,7 +3417,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             targetResolvers[source] = resolver
 
             let engine = MultiTapEngine(
-                keymap: .modesKeypad,
+                keymap: .modesKeypad(for: source),
                 configuration: configuration.multiTap.engineConfiguration
             )
             let transport = KarabinerModeInputTransport()

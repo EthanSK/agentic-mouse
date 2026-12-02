@@ -118,7 +118,7 @@ final class HUDLayoutTests: XCTestCase {
 
     func testRazerGridMirrorsColumnsWithoutChangingCanonicalKeys() {
         var runtime = snapshot(source: .razer)
-        runtime.keymap = .modesKeypad
+        runtime.keymap = .modesKeypad(for: .razer)
         runtime.toggleKey = .k10
         let grid = HUDLayout.grid(for: runtime, toggleKey: runtime.toggleKey)
         XCTAssertEqual(grid[0].map(\.key.rawValue), [12, 9, 6, 3])
@@ -127,6 +127,11 @@ final class HUDLayoutTests: XCTestCase {
         XCTAssertEqual(grid[0].map(\.legend), ["10", "7", "4", "1"])
         XCTAssertEqual(grid[1].map(\.legend), ["11", "8", "5", "2"])
         XCTAssertEqual(grid[2].map(\.legend), ["12", "9", "6", "3"])
+        for cell in grid.flatMap({ $0 }) where cell.key.rawValue <= 9 {
+            XCTAssertEqual(cell.holdCaption, "hold \(cell.legend)")
+            XCTAssertEqual(runtime.keymap[cell.key]?.numericCharacter.map(String.init), cell.legend)
+        }
+        XCTAssertEqual(HUDLayout.cell(for: .k4, snapshot: runtime).cycle, ["m", "n", "o"])
     }
 
     func testCellsCarryThePhoneLegendAndTheLetters() {

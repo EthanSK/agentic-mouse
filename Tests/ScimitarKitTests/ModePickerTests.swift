@@ -1846,7 +1846,7 @@ final class ModePickerTests: XCTestCase {
         )
         XCTAssertEqual(
             ModePickerCoordinator.extraUtilitiesAccent,
-            ScimitarKit.RGBColor(red: 255, green: 235, blue: 0)
+            ScimitarKit.RGBColor(red: 214, green: 195, blue: 107)
         )
         XCTAssertEqual(ModeHUDPresentationStyle.boldOpaque.panelAccentOpacity, 0.48)
         XCTAssertEqual(ModeHUDPresentationStyle.neutral.panelAccentOpacity, 0)
@@ -2770,11 +2770,12 @@ final class ModePickerTests: XCTestCase {
         for accent in accents {
             let channels = [accent.red, accent.green, accent.blue]
             XCTAssertEqual(accent.alpha, 255)
-            XCTAssertGreaterThanOrEqual(
-                Int(channels.max()!) - Int(channels.min()!),
-                180,
-                "mode colours should be bold and strongly saturated"
-            )
+            let saturation = Int(channels.max()!) - Int(channels.min()!)
+            if accent == ModePickerCoordinator.extraUtilitiesAccent {
+                XCTAssertLessThan(saturation, 180, "Extra Utilities is deliberately softer")
+            } else {
+                XCTAssertGreaterThanOrEqual(saturation, 180, "Other mode colours stay strongly saturated")
+            }
         }
         XCTAssertEqual(CodexMode.definition.accent, CodexMode.accent)
     }

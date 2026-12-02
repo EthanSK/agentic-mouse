@@ -82,7 +82,7 @@ public enum HUDLayout {
     /// phone bottom row. Source projection also places Razer printed 1 at its
     /// real top-right position without changing any canonical action cell.
     static func legend(for key: MultiTapKey, snapshot: HUDSnapshot) -> String {
-        guard snapshot.keymap == .modesKeypad,
+        guard snapshot.keymap == .modesKeypad(for: snapshot.source),
               let physicalCell = PhysicalCell(rawValue: key.rawValue),
               let printedSide = physicalCell.printedSide(on: snapshot.source)
         else { return key.keypadLegend }

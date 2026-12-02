@@ -67,19 +67,25 @@ struct WandCardRoom {
         return r > abs(y) ? max(x, sqrt(r * r - y * y)) : 0
     }
 
-    /// Allowed horizontal spans at height `y`, in wheel-centred coordinates.
-    func spans(atY y: CGFloat) -> [ClosedRange<CGFloat>] {
+    /// Refactor of spans(atY:): return only the interval containing this column,
+    /// avoiding temporary arrays for every candidate row in a new wheel plan.
+    /// The circle, hole, margins and clipping equations are unchanged.
+    /// Found and fixed by GPT-6.1 Sol. — GPT-6.1 Sol
+    func span(atY y: CGFloat, containing column: CGFloat) -> ClosedRange<CGFloat>? {
         switch shape {
         case .disc(let radius):
-            guard let x = Self.circleReach(radius: radius, y: y, side: sideMargin, end: endMargin) else { return [] }
-            return [(-x)...x]
+            guard let x = Self.circleReach(radius: radius, y: y, side: sideMargin, end: endMargin) else { return nil }
+            return (-x...x).contains(column) ? (-x...x) : nil
         case .wedge(let wedge):
-            guard let outer = Self.circleReach(radius: wedge.outer, y: y, side: sideMargin, end: endMargin) else { return [] }
+            guard let outer = Self.circleReach(radius: wedge.outer, y: y, side: sideMargin, end: endMargin) else { return nil }
             let hole = Self.holeReach(radius: wedge.inner, y: y, side: sideMargin, end: endMargin)
-            var ranges: [ClosedRange<CGFloat>] = hole > 0
-                ? (hole < outer ? [(-outer)...(-hole), hole...outer] : [])
-                : [(-outer)...outer]
-            var low = -CGFloat.infinity, high = CGFloat.infinity
+            var low = -outer, high = outer
+            if hole > 0 {
+                guard hole < outer else { return nil }
+                if column <= -hole { high = -hole }
+                else if column >= hole { low = hole }
+                else { return nil }
+            }
             func clip(normal n: CGPoint, offset k: CGFloat) -> Bool {
                 // n.x * x + n.y * y >= k
                 if abs(n.x) < 1e-9 { return n.y * y >= k }
@@ -93,31 +99,34 @@ struct WandCardRoom {
                 let endInward = CGPoint(x: -end.x, y: -end.y)
                 guard clip(normal: start, offset: wedge.halfGap + Self.margin(normalX: start.x, side: sideMargin, end: endMargin)),
                       clip(normal: endInward, offset: wedge.halfGap + Self.margin(normalX: endInward.x, side: sideMargin, end: endMargin))
-                else { return [] }
+                else { return nil }
             } else {
                 // One or two cards: keep the half of the ring the card faces.
-                guard clip(normal: WandWedge.radial(wedge.centerAngle), offset: 0) else { return [] }
+                guard clip(normal: WandWedge.radial(wedge.centerAngle), offset: 0) else { return nil }
             }
-            ranges = ranges.compactMap { range in
-                let lo = max(range.lowerBound, low), hi = min(range.upperBound, high)
-                return lo < hi ? lo...hi : nil
-            }
-            return ranges
+            guard low < high, column >= low, column <= high else { return nil }
+            return low...high
         }
     }
 
     /// Room for a line centred on `column` spanning `top...bottom`: twice the
-    /// smallest distance to either side at any height the line covers.
+    /// smallest distance to either side at any height the line covers. Sample
+    /// the same heights directly without allocating a per-row array.
+    /// Found and fixed by GPT-6.1 Sol. — GPT-6.1 Sol
     func width(column: CGFloat, top: CGFloat, bottom: CGFloat) -> CGFloat {
         // Every border's width changes monotonically between these: arcs and
         // slanted edges reach their narrowest at a line's ends, and the inner
         // hole is widest level with the wheel centre.
-        var heights = [top, bottom, (top + bottom) / 2]
-        if top < 0 && bottom > 0 { heights.append(0) }
-        var half = CGFloat.infinity
-        for y in heights {
-            guard let span = spans(atY: y).first(where: { $0.contains(column) }) else { return 0 }
-            half = min(half, column - span.lowerBound, span.upperBound - column)
+        func halfWidth(at y: CGFloat) -> CGFloat? {
+            guard let span = span(atY: y, containing: column) else { return nil }
+            return min(column - span.lowerBound, span.upperBound - column)
+        }
+        guard let first = halfWidth(at: top), let last = halfWidth(at: bottom),
+              let middle = halfWidth(at: (top + bottom) / 2) else { return 0 }
+        var half = min(first, last, middle)
+        if top < 0 && bottom > 0 {
+            guard let acrossCenter = halfWidth(at: 0) else { return 0 }
+            half = min(half, acrossCenter)
         }
         return max(0, half * 2)
     }

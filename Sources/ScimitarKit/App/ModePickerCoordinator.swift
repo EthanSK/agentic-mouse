@@ -101,8 +101,9 @@ public final class ModePickerCoordinator {
     /// Keyboard (the internal Keys mode) takes Extra Utilities' former turquoise;
     /// orange remains the separate connection/setup warning signal. — GPT-6.1 Sol
     public static let keysAccent = RGBColor(red: 0, green: 229, blue: 168)
-    /// Ethan's yellow identity for the nested Extra Utilities page. — GPT-6.1 Sol
-    public static let extraUtilitiesAccent = RGBColor(red: 255, green: 235, blue: 0)
+    /// Ethan's softer yellow for Extra Utilities, mixed with neutral grey so it
+    /// stays distinct from turquoise Keyboard and orange connection warnings. — GPT-6.1 Sol
+    public static let extraUtilitiesAccent = RGBColor(red: 214, green: 195, blue: 107)
 
     public private(set) var isWandHome = false
     public private(set) var isActive = false

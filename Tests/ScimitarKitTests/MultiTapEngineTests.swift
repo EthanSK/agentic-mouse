@@ -45,6 +45,32 @@ final class MultiTapEngineTests: XCTestCase {
 
     // MARK: - The default is buffered
 
+    func testEveryRuntimeDigitHoldMatchesTheNumberPrintedOnItsMouse() throws {
+        for source in MouseSource.allCases {
+            for printed in 1...9 {
+                let cell = try XCTUnwrap(PhysicalCell.fromPrintedSide(printed, source: source))
+                let key = try XCTUnwrap(MultiTapKey(rawValue: cell.rawValue))
+                let engine = MultiTapEngine(keymap: .modesKeypad(for: source))
+                let holdObservedAt = engine.configuration.holdThreshold + 0.05
+                var commands = engine.press(key, at: 0, target: resolution).textCommands
+                commands += engine.tick(at: holdObservedAt, target: resolution).textCommands
+                commands += engine.release(key, at: holdObservedAt + 0.05, target: resolution).textCommands
+                XCTAssertEqual(commands, [.insert(String(printed))], "\(source) printed \(printed)")
+            }
+        }
+    }
+
+    func testRazerPrintedSixCyclesMNOAndReleasesItsOwnHeldKey() {
+        engine = MultiTapEngine(keymap: .modesKeypad(for: .razer),
+                                configuration: MultiTapConfiguration(initialShiftState: .lower))
+        XCTAssertEqual(inserted(type(.k4, times: 2)), "n")
+        XCTAssertNil(engine.state.heldKey)
+        XCTAssertEqual(engine.keymap[.k10]?.tapAction, .exitMode)
+        XCTAssertEqual(engine.keymap[.k11]?.tapAction, .space)
+        XCTAssertEqual(engine.keymap[.k12]?.tapAction, .backspace)
+        XCTAssertEqual(engine.keymap[.k12]?.holdAction, .newline)
+    }
+
     func testDefaultEchoPolicyIsBufferedCommitOnly() {
         XCTAssertEqual(MultiTapConfiguration.default.echoPolicy, .commitOnly)
         XCTAssertTrue(MultiTapConfiguration.default.echoPolicy.isBuffered)

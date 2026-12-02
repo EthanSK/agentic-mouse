@@ -383,8 +383,8 @@ final class HUDSpaceLifecycleTests: VisibleHUDTestCase {
 
     private func keypadSnapshot(source: MouseSource = .razer) -> HUDSnapshot {
         HUDSnapshot(
-            isActive: true, source: source, keymap: .modesKeypad,
-            state: MultiTapEngine(keymap: .modesKeypad).state,
+            isActive: true, source: source, keymap: .modesKeypad(for: source),
+            state: MultiTapEngine(keymap: .modesKeypad(for: source)).state,
             multiTapTimeout: 0.8, now: 0
         )
     }

@@ -262,4 +262,28 @@ public struct MultiTapKeymap: Equatable, Sendable {
         )
         return map
     }()
+
+    /// Keypad digits and letter groups follow the number printed on each mouse.
+    /// Keep command cells 10...12 canonical so Exit, Space and Backspace stay put.
+    /// Found and fixed by GPT-6.1 Sol. — GPT-6.1 Sol
+    public static func modesKeypad(for source: MouseSource) -> MultiTapKeymap {
+        switch source {
+        case .corsair, .wand: return modesKeypad
+        case .razer: return razerModesKeypad
+        }
+    }
+
+    private static let razerModesKeypad: MultiTapKeymap = {
+        var map = modesKeypad
+        for printed in 1...9 {
+            guard let cell = PhysicalCell.fromPrintedSide(printed, source: .razer),
+                  let physicalKey = MultiTapKey(rawValue: cell.rawValue),
+                  let phoneKey = MultiTapKey(rawValue: printed),
+                  let spec = modesKeypad[phoneKey] else {
+                preconditionFailure("Every printed Keypad digit must have a physical cell and phone group")
+            }
+            map = map.withSpec(spec, for: physicalKey)
+        }
+        return map
+    }()
 }

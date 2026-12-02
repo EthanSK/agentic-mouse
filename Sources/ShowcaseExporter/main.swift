@@ -262,7 +262,7 @@ func defaultMode(_ source: MouseSource, app: AppSpecificTarget?) -> SiteMode {
 func keypadMode(_ source: MouseSource) -> SiteMode {
     let accent = ModePickerCoordinator.keypadAccent
     let controls = PhysicalCell.all.map { cell -> SiteControl in
-        let spec = MultiTapKeymap.modesKeypad[MultiTapKey(rawValue: cell.rawValue)!]!
+        let spec = MultiTapKeymap.modesKeypad(for: source)[MultiTapKey(rawValue: cell.rawValue)!]!
         var control = exportControl(.init(cell: cell, actionTitle: spec.caption, accent: accent), source: source, modeAccent: accent, style: .neutral)
         control.keypad = SiteKeypad(cycle: spec.cycle.map(String.init), digit: spec.numericCharacter.map(String.init), tap: spec.tapAction, hold: spec.holdAction, holdCaption: spec.holdCaption)
         if spec.tapAction == .exitMode { control.next = "default" }
