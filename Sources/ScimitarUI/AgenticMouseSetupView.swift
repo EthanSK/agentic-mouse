@@ -28,8 +28,9 @@ public struct AgenticMouseSetupView: View {
                 Text("2. Mouse").tag(2)
                 Text("3. Profile").tag(3)
                 Text("4. Test").tag(4)
-                Text("5. Apps & controls").tag(5)
-            }.pickerStyle(.segmented).padding(.horizontal, 22).padding(.top, 14)
+                Text("5. Apps").tag(5)
+            }.pickerStyle(.segmented).labelsHidden()
+                .padding(.horizontal, 22).padding(.top, 14)
             Form {
                 Section {
                     Text("Set Up Your Mouse").font(.title2.bold())
@@ -47,6 +48,8 @@ public struct AgenticMouseSetupView: View {
                     Section { Text(message).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
                 }
             }.formStyle(.grouped)
+                .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+                .id(step) // Each page owns its Form's scroll and disclosure state. — GPT-6.1 Sol
             HStack {
                 Button("Back") { step -= 1 }.disabled(step == 1)
                 Spacer()
@@ -55,7 +58,7 @@ public struct AgenticMouseSetupView: View {
                     else { state.setupVisible = false; state.setupTestSource = nil }
                 }.keyboardShortcut(.defaultAction)
             }.padding(.horizontal, 22).padding(.bottom, 16)
-        }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onAppear { targetProfile = setup.selectedProfile ?? setup.profiles.first ?? ""; state.onCheckSetup() }
         .onChange(of: setup.selectedProfile) { value in targetProfile = value ?? setup.profiles.first ?? "" }
         .onChange(of: setup.profiles) { values in

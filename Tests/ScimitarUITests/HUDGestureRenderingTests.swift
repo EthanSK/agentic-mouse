@@ -6,7 +6,7 @@ import XCTest
 
 final class HUDGestureRenderingTests: XCTestCase {
     /// Export the real coordinator's mode identities on both desktop tones;
-    /// never infer the active perimeter by relabelling a Default snapshot.
+    /// never infer the active perimeter by relabelling a Default snapshot. — GPT-6.1 Sol
     @MainActor
     func testModePaletteRendersFromActualCoordinatorSnapshots() throws {
         for source in [MouseSource.corsair, .razer, .wand] {

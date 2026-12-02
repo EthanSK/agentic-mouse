@@ -322,7 +322,7 @@ public struct ModeHUDCardColors: Equatable, Sendable {
 
     /// Keep Ethan's full-strength yellow/turquoise mode tiles readable. Only
     /// opaque navigation cards choose contrasting text; action cards retain
-    /// their existing white labels. Use linear sRGB, not encoded RGB brightness.
+    /// their existing white labels. Use linear sRGB, not encoded RGB brightness. — GPT-6.1 Sol
     private static func destinationForeground(for fill: RGBColor) -> RGBColor {
         func linear(_ channel: UInt8) -> Double {
             let value = Double(channel) / 255

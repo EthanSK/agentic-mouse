@@ -85,7 +85,7 @@ extension View {
 /// separates it from busy artwork or desktop behind the glass. It is applied
 /// per text run, never to a whole-wheel layer.
 struct WandCardTextHalo: ViewModifier {
-    /// True for black text on a selected review card or bright mode tile.
+    /// True for black text on a selected review card or bright mode tile. — GPT-6.1 Sol
     let foregroundIsDark: Bool
 
     static func haloColor(foregroundIsDark: Bool) -> Color {
