@@ -119,7 +119,7 @@ make install-candidate
 
 A successful candidate advances the patch version and build number in `Resources/Info.plist` once. Failed candidates consume no version. To choose a higher release version, also pass `RELEASE_VERSION=1.2.0` (or another version above the recorded one). Review that source change before committing.
 
-This packages but does not install. At a safe time, preserve any existing `/Applications/AgenticMouse.app` as a rollback, then copy the signed candidate to **that exact path**. Keep the same signing identity, bundle ID and installation path on updates. Do not launch a second copy from `build.noindex/`.
+This packages but does not install. At a safe time, record the installed version's source commit, then replace `/Applications/AgenticMouse.app` at **that exact path**. Keep the outgoing bundle only during the active install transaction and remove it after installed checks pass. Rebuild an older release from its Git commit when needed; do not retain app rollback folders or archives. Keep the same signing identity, bundle ID and installation path on updates. Do not launch a second copy from `build.noindex/`.
 
 ## 6. Initialize the complete Karabiner rules
 
