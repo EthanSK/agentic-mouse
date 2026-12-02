@@ -1878,6 +1878,13 @@ final class ModePickerTests: XCTestCase {
         }
     }
 
+    func testArtworkBackdropsKeepTheirExistingWhiteTextInsteadOfUsingTheTintAsTheSurface() {
+        let colors = ModeHUDCardColors(modeAccent: .white, actionAccent: .white,
+            destinationModeAccent: ModePickerCoordinator.extraUtilitiesAccent,
+            usesAppArtwork: true)
+        XCTAssertEqual(colors.foreground, .white)
+    }
+
     func testAppModeUsesTheSameBoldOpaqueTreatmentAsOtherModes() {
         let saturated = ChromeMode.accent
         let colors = ModeHUDCardColors(

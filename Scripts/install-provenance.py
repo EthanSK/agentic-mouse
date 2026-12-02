@@ -25,7 +25,7 @@ def source_digest(repo):
         if folder.exists():
             paths.extend(p for p in folder.rglob("*") if p.is_file()
                          and "__pycache__" not in p.parts and p.suffix != ".pyc")
-    paths.extend(p for name in ("Package.swift", "Package.resolved", "Makefile", "docs/SETUP-GUIDE.md")
+    paths.extend(p for name in ("Package.swift", "Package.resolved", "Makefile", "docs/SETUP-GUIDE.md", "docs/AGENT-SETUP.md", "docs/REPRODUCE.md")
                  if (p := repo / name).is_file())
     result = hashlib.sha256()
     for path in sorted(paths):

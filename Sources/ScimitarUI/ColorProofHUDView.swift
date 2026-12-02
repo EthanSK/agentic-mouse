@@ -550,6 +550,7 @@ struct ModeHUDView: View {
                 modeAccent: model.accent,
                 actionAccent: item.accent,
                 destinationModeAccent: item.destinationModeAccent,
+                usesAppArtwork: item.appBackdrop != nil,
                 presentationStyle: model.presentationStyle
             )
             let borderTreatment = ModeHUDCardBorderTreatment(

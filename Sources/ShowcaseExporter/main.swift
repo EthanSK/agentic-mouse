@@ -272,7 +272,7 @@ func keypadMode(_ source: MouseSource) -> SiteMode {
 }
 
 func exportControl(_ item: ModeHUDLegendItem, source: MouseSource, modeAccent: RGBColor, style: ModeHUDPresentationStyle) -> SiteControl {
-    let colors = ModeHUDCardColors(modeAccent: modeAccent, actionAccent: item.accent, destinationModeAccent: item.destinationModeAccent, presentationStyle: style) // The website must show the native HUD, not invent a second palette. Resolve both colour roles through the same Swift presentation code. (Codex task: 01a06ee5-4aa0-7a61-a029-704e5c44a8f2)
+    let colors = ModeHUDCardColors(modeAccent: modeAccent, actionAccent: item.accent, destinationModeAccent: item.destinationModeAccent, usesAppArtwork: item.appBackdrop != nil, presentationStyle: style) // The website must show the native HUD, not invent a second palette. Resolve both colour roles through the same Swift presentation code. (Codex task: 01a06ee5-4aa0-7a61-a029-704e5c44a8f2)
     return SiteControl(cell: item.cell.rawValue, printed: item.cell.printedSide(on: source)!, title: item.displayTitle(on: source),
                 color: hex(item.accent), destinationColor: item.destinationModeAccent.map(hex),
                 reportedBroken: item.controlStatus == .reportedBroken,

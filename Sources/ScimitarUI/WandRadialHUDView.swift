@@ -144,6 +144,7 @@ private struct WandRadialCard: View {
             modeAccent: model.accent,
             actionAccent: item.accent,
             destinationModeAccent: item.destinationModeAccent,
+            usesAppArtwork: item.appBackdrop != nil,
             presentationStyle: model.presentationStyle
         )
         let border = ModeHUDCardBorderTreatment(isSelected: selected, isModeNavigation: item.destinationModeAccent != nil)

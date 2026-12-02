@@ -1,3 +1,17 @@
+## 2026-12-02 — Setup references and reviewed agent requests
+
+Package the human guide, agent guide and reproduction prompt directly from
+their owning documents. Generate button maps with the native exporter and the
+candidate's Info.plist, so the installed guide and version describe that build.
+Keep long expanded pages inside a bounded scrolling area; test the actual
+installed window, including navigation and footer, after adding a new row.
+Ask Agent prepares editable text and resolves installed apps with NSWorkspace;
+opening an app never implies permission to paste, send or execute the request.
+Keep a copyable request available when no supported agent app is installed.
+Present newly prepared sheet data with sheet(item:); a separate Boolean and
+optional value produced an empty editor on the installed first opening, even
+though reopening showed the correct request. Verify the first presentation.
+
 ## 2026-12-02 — Mode identity and bright destination labels
 
 Mode identity belongs to the shared ModePickerCoordinator accents. HUD
@@ -5,7 +19,9 @@ navigation fills, active perimeters, lighting, control plates and the website
 export compose those values; connection warnings remain a separate status colour.
 Full-strength destination tiles need contrast chosen from linear sRGB. Keep the
 ordinary action-card white-label treatment separate, and pass the chosen text
-polarity into the wand's existing halo. Render actual coordinator snapshots:
+polarity into the wand's existing halo. Artwork cards keep white text because
+their darkened icon, rather than the tint, is the actual background.
+Render actual coordinator snapshots:
 relabelling a Default snapshot does not establish an active mode's perimeter.
 
 ## 2026-12-02 — Guided setup checks the working transport

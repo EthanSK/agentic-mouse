@@ -3,6 +3,10 @@
 This file is also displayed inside the app. The current button maps are generated
 from the native mode definitions when the app is packaged.
 
+Ask Agent at the top of Setup prepares an editable request from the shipped
+agent and reproduction guides, with the current setup status. Review and copy
+it into your agent. Opening an agent app does not send the request or run setup.
+
 ## Razer: Windows setup
 
 If the keys already match, skip Windows and continue to Profile and the Mac button test. Windows is needed only to change the keys saved in the mouse.

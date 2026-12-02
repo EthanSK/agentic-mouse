@@ -21,6 +21,8 @@ def check(app: Path) -> None:
     guide = (resources / "SetupGuide.md").read_text()
     if "## Razer: Windows setup" not in guide or "## VS Code:" not in guide:
         raise RuntimeError("packaged first-run guide is incomplete")
+    if "```text\n" not in (resources / "ReproduceGuide.md").read_text() or not (resources / "AgentSetupGuide.md").read_text().strip():
+        raise RuntimeError("Ask Agent references are missing")
     names = (resources / "en.lproj/InfoPlist.strings").read_text()
     if 'CFBundleDisplayName = "Agentic Mouse";' not in names:
         raise RuntimeError("packaged display name is missing")

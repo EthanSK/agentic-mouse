@@ -8,7 +8,7 @@ Before changing hardware, ask the owner which mouse models, hand or hands, keybo
 
 Use a read-only build and diagnostics first. Do not launch an ad-hoc GUI app, replace an installed binary, send synthetic input, register a login helper, change vendor profiles, reset permissions or write lighting merely to inspect the project. Arrange an attended test before actions that interrupt the owner's desktop, media or editor.
 
-Create private backups of the live Karabiner file, app configuration, vendor profile export and installed signed app before an authorized installation. Keep them outside Git. Never publish device serials, screenshots of private work, passwords, config files or signing material.
+Create private backups of the live Karabiner file, app configuration and vendor profile export before an authorized installation. Record the installed app’s exact source commit so it can be rebuilt; retain the outgoing bundle only during the active atomic swap and remove it after successful verification. Keep them outside Git. Never publish device serials, screenshots of private work, passwords, config files or signing material.
 
 ## Adapt from the source of truth
 
@@ -49,7 +49,7 @@ Record pass, fail or not tested for each relevant item:
 - Installed external receivers and their actual actions; staging tests in a disposable repository.
 - Lock/unlock, sleep/wake, app restart, intentional Quit and normal input restoration.
 - Physical lighting for each installed mouse, including idle colour and release on exit.
-- Rollback to the preserved app/rule block without losing newer unrelated configuration.
+- Recovery by rebuilding the recorded app commit and restoring only the intended rule block, preserving newer unrelated configuration.
 
 Tests against fake hardware and browser clicks do not prove any physical item. A configured Ethan setup is not evidence of another model, another Mac or another owner's permissions. Report the exact remaining blockers and leave the owner a recoverable working state.
 

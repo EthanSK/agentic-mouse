@@ -171,6 +171,8 @@ cp "${REPO_ROOT}/Resources/AppIcon.icns" "${APP_DIR}/Contents/Resources/AppIcon.
 cp "${REPO_ROOT}/Resources/StatusIconTemplate.png" "${APP_DIR}/Contents/Resources/StatusIconTemplate.png"
 ditto "${REPO_ROOT}/Resources/en.lproj" "${APP_DIR}/Contents/Resources/en.lproj"
 cp "${REPO_ROOT}/docs/SETUP-GUIDE.md" "${APP_DIR}/Contents/Resources/SetupGuide.md"
+cp "${REPO_ROOT}/docs/AGENT-SETUP.md" "${APP_DIR}/Contents/Resources/AgentSetupGuide.md"
+cp "${REPO_ROOT}/docs/REPRODUCE.md" "${APP_DIR}/Contents/Resources/ReproduceGuide.md"
 cp "${REPO_ROOT}/Karabiner/generated/agentic-mouse-runtime.json" \
   "${APP_DIR}/Contents/Resources/agentic-mouse-runtime.json"
 if [[ -n "${PROVENANCE_FILE}" ]]; then

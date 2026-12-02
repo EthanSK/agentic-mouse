@@ -12,6 +12,8 @@ public struct AgenticMouseSetupView: View {
     @State private var mouse: MouseSource = .corsair
     private var setup: AgenticMouseSetupSnapshot { state.snapshot.setup }
     private let reference: AgenticMouseSetupReference
+    @State private var agentRequest: AgenticMouseSetupHandoff.PreparedRequest?
+    @State private var requestUnavailable = false
 
     init(state: AgenticMouseControlState, initialStep: Int = 1, initialMouse: MouseSource = .corsair,
          reference: AgenticMouseSetupReference = .init()) {
@@ -23,6 +25,14 @@ public struct AgenticMouseSetupView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                Button("Ask Agent") {
+                    if let request = AgenticMouseSetupHandoff.request(snapshot: state.snapshot) {
+                        agentRequest = .init(text: request)
+                    } else { requestUnavailable = true }
+                }
+            }.padding(.horizontal, 22).padding(.top, 10)
             Picker("Setup step", selection: $step) {
                 Text("1. Access").tag(1)
                 Text("2. Mouse").tag(2)
@@ -59,6 +69,14 @@ public struct AgenticMouseSetupView: View {
                 }.keyboardShortcut(.defaultAction)
             }.padding(.horizontal, 22).padding(.bottom, 16)
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // Present the prepared value itself: a separate Boolean can show the
+        // first sheet before SwiftUI observes the newly assigned request.
+        .sheet(item: $agentRequest) { prepared in
+            AgenticMouseSetupHandoffView(request: prepared.text, agent: AgenticMouseSetupHandoff.availableAgent())
+        }
+        .alert("Setup references are missing", isPresented: $requestUnavailable) {
+            Button("OK", role: .cancel) {}
+        } message: { Text("Reinstall the complete signed app, then try Ask Agent again.") }
         .onAppear { targetProfile = setup.selectedProfile ?? setup.profiles.first ?? ""; state.onCheckSetup() }
         .onChange(of: setup.selectedProfile) { value in targetProfile = value ?? setup.profiles.first ?? "" }
         .onChange(of: setup.profiles) { values in

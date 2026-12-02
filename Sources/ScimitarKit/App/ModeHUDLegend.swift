@@ -304,6 +304,7 @@ public struct ModeHUDCardColors: Equatable, Sendable {
         modeAccent: RGBColor,
         actionAccent: RGBColor,
         destinationModeAccent: RGBColor? = nil,
+        usesAppArtwork: Bool = false,
         presentationStyle: ModeHUDPresentationStyle = .neutral
     ) {
         if let destination = destinationModeAccent {
@@ -315,7 +316,7 @@ public struct ModeHUDCardColors: Equatable, Sendable {
             border = presentationStyle.displayAccent(modeAccent)
             fill = presentationStyle.cardFill(actionAccent)
         }
-        foreground = usesStrongDestinationFill
+        foreground = usesStrongDestinationFill && !usesAppArtwork
             ? Self.destinationForeground(for: fill)
             : presentationStyle.cardForeground(for: fill)
     }
