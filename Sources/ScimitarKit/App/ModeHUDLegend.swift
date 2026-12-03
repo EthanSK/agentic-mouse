@@ -316,25 +316,46 @@ public struct ModeHUDCardColors: Equatable, Sendable {
             border = presentationStyle.displayAccent(modeAccent)
             fill = presentationStyle.cardFill(actionAccent)
         }
-        foreground = usesStrongDestinationFill && !usesAppArtwork
-            ? Self.destinationForeground(for: fill)
-            : presentationStyle.cardForeground(for: fill)
+        if usesStrongDestinationFill {
+            foreground = usesAppArtwork
+                ? Self.lightNavigationText
+                : Self.destinationForeground(for: fill)
+        } else {
+            foreground = presentationStyle.cardForeground(for: fill)
+        }
     }
 
-    /// Keep Ethan's full-strength yellow/turquoise mode tiles readable. Only
-    /// opaque navigation cards choose contrasting text; action cards retain
-    /// their existing white labels. Use linear sRGB, not encoded RGB brightness. — GPT-6.1 Sol
+    /// Ethan's "items that lead to submenus" use blue ink on bright fills and
+    /// periwinkle on dark fills, never plain black or white. Preserve the mode
+    /// backgrounds; deepen/lighten only this text when an accent needs more
+    /// contrast. App artwork retains a light label over its existing scrim.
+    /// Ordinary actions and review selection keep their existing treatment. — GPT-6.1 Sol
     private static func destinationForeground(for fill: RGBColor) -> RGBColor {
         func linear(_ channel: UInt8) -> Double {
             let value = Double(channel) / 255
             return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
         }
-        let luminance = 0.2126 * linear(fill.red)
-            + 0.7152 * linear(fill.green) + 0.0722 * linear(fill.blue)
-        let whiteContrast = 1.05 / (luminance + 0.05)
-        let blackContrast = (luminance + 0.05) / 0.05
-        return blackContrast > whiteContrast ? .black : .white
+        func luminance(_ color: RGBColor) -> Double {
+            0.2126 * linear(color.red) + 0.7152 * linear(color.green) + 0.0722 * linear(color.blue)
+        }
+        let fillLuminance = luminance(fill)
+        let whiteContrast = 1.05 / (fillLuminance + 0.05)
+        let blackContrast = (fillLuminance + 0.05) / 0.05
+        let usesDarkText = blackContrast > whiteContrast
+        let seed = usesDarkText ? RGBColor(red: 36, green: 52, blue: 94) : lightNavigationText
+        let pole: RGBColor = usesDarkText ? .black : .white
+        var foreground = seed
+        for step in 0...20 {
+            foreground = seed.blended(with: pole, amount: Double(step) / 21)
+            let textLuminance = 0.2126 * linear(foreground.red)
+                + 0.7152 * linear(foreground.green) + 0.0722 * linear(foreground.blue)
+            let contrast = (max(fillLuminance, textLuminance) + 0.05) / (min(fillLuminance, textLuminance) + 0.05)
+            if contrast >= 4.5 { return foreground }
+        }
+        return foreground
     }
+
+    private static let lightNavigationText = RGBColor(red: 215, green: 229, blue: 255)
 }
 
 /// Border strength for an ordinary action, a mode-navigation card, or the

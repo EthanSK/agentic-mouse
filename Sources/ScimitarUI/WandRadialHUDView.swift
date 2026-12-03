@@ -153,7 +153,7 @@ private struct WandRadialCard: View {
         let fill = reviewSelected ? Color(wheel: item.accent)
             : (isReview ? Color(red: 0.055, green: 0.075, blue: 0.10) : Color(wheel: colors.fill))
         let foreground = reviewSelected ? Color.black : (isReview ? Color.white : Color(wheel: colors.foreground))
-        let foregroundIsDark = reviewSelected || (!isReview && colors.foreground == .black)
+        let foregroundIsDark = reviewSelected || (!isReview && colors.foreground.relativeLuminance < 0.5)
 
         ZStack {
             shape.fill(cardFill(fill, selected: selected, strong: isReview || colors.usesStrongDestinationFill))

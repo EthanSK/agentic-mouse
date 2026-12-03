@@ -1853,18 +1853,20 @@ final class ModePickerTests: XCTestCase {
     }
 
     func testBrightModeDestinationsKeepTheirColourWithReadableLabels() {
+        let accents = [ModePickerCoordinator.keysAccent, ModePickerCoordinator.extraUtilitiesAccent,
+                       ModePickerCoordinator.accent, ModePickerCoordinator.keypadAccent,
+                       CodexMode.accent, ChromeMode.accent]
+            + (UInt8.min...UInt8.max).map { ScimitarKit.RGBColor(red: $0, green: $0, blue: $0) }
         for style in [ModeHUDPresentationStyle.neutral, .boldOpaque] {
-            for (accent, foreground) in [
-                (ModePickerCoordinator.keysAccent, ScimitarKit.RGBColor.black),
-                (ModePickerCoordinator.extraUtilitiesAccent, .black),
-                (ModePickerCoordinator.accent, .white)
-            ] {
+            for accent in accents {
                 let colors = ModeHUDCardColors(
                     modeAccent: .white, actionAccent: .white,
                     destinationModeAccent: accent, presentationStyle: style
                 )
                 XCTAssertEqual(colors.fill, accent, "Keep the requested full-strength mode colour")
-                XCTAssertEqual(colors.foreground, foreground)
+                XCTAssertNotEqual(colors.foreground, .black)
+                XCTAssertNotEqual(colors.foreground, .white)
+                XCTAssertNotEqual(colors.foreground.red, colors.foreground.blue, "Keep a visible chromatic tint")
                 // Independent contrast check over the actual RGB surface.
                 func luminance(_ color: ScimitarKit.RGBColor) -> Double {
                     let channels = [color.red, color.green, color.blue].map { Double($0) / 255 }
@@ -1878,11 +1880,11 @@ final class ModePickerTests: XCTestCase {
         }
     }
 
-    func testArtworkBackdropsKeepTheirExistingWhiteTextInsteadOfUsingTheTintAsTheSurface() {
+    func testArtworkNavigationUsesLightTintInsteadOfTreatingTheIconAccentAsASolidSurface() {
         let colors = ModeHUDCardColors(modeAccent: .white, actionAccent: .white,
             destinationModeAccent: ModePickerCoordinator.extraUtilitiesAccent,
             usesAppArtwork: true)
-        XCTAssertEqual(colors.foreground, .white)
+        XCTAssertEqual(colors.foreground, ScimitarKit.RGBColor(red: 215, green: 229, blue: 255))
     }
 
     func testAppModeUsesTheSameBoldOpaqueTreatmentAsOtherModes() {
