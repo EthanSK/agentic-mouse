@@ -96,6 +96,13 @@ def vscode_hold_templates(
     output_conditions = [frontmost] + (copy.deepcopy(output_context) if output_context is not None else [
         {"type": "expression_unless", "expression": _active_expression(f"agentic_mouse_mode_picker_{source}_expires_at")}
     ])
+    # Eyes release belongs to the manipulator selected on button-down, even
+    # after a page lease changes. Keep device, held/cancel state and Code focus;
+    # _secure_rules still rechecks the unlocked-session lease. — GPT-6.1 Sol
+    release_conditions = [frontmost] + [
+        copy.deepcopy(condition) for condition in (output_context or [])
+        if condition["type"] == "device_if"
+    ]
     enabled = [frontmost, {"type": "variable_unless", "name": VSCODE_LEGACY_STAGE_FLAG, "value": 1}]
     feedback_modifiers = ["left_command", "left_shift"] if source == "razer" else ["left_control", "left_option", "left_command"]
     navigation_modifiers = ["left_command", "left_shift"] if source == "razer" else ["left_control", "left_command"]
@@ -145,10 +152,10 @@ def vscode_hold_templates(
         "to_after_key_up": [
             wheel_command("release", []),
             {"set_variable": {"name": wheel_armed, "value": 0}},
-            {**copy.deepcopy(cancel_origin), "conditions": [short] + copy.deepcopy(output_conditions)},
-            {"key_code": "f18" if cell == 8 else "f19", "modifiers": navigation_modifiers, "repeat": False, "conditions": [held] + copy.deepcopy(output_conditions)},
+            {**copy.deepcopy(cancel_origin), "conditions": [short] + copy.deepcopy(release_conditions)},
+            {"key_code": "f18" if cell == 8 else "f19", "modifiers": navigation_modifiers, "repeat": False, "conditions": [held] + copy.deepcopy(release_conditions)},
             {"set_variable": {"name": pending, "value": 0}},
-            copy.deepcopy(clear_feedback),
+            {**copy.deepcopy(clear_feedback), "conditions": copy.deepcopy(release_conditions)},
         ],  # Every hold stages independently. Undo is only the held adjacent-button chord; never restore double-hold undo. (Codex task: 01a039f7-873c-7c30-b3dc-af8a6724ace5)
     }
     # Ethan's fresh Default hold starts in Eyes. Enable only after the running

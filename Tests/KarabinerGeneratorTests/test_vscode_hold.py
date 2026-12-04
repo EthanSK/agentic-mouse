@@ -62,6 +62,52 @@ class VSCodeHoldTests(unittest.TestCase):
                                 locked = {**mode, security["unlockedLeaseVariable"]: 0}
                                 self.assertFalse(admitted(begin["conditions"], locked, device, "com.microsoft.VSCode"))
 
+    def test_owned_release_survives_page_lease_changes_but_not_cancel_focus_or_lock(self):
+        from test_native_mode_routes import admitted, NOW
+        actions = generator.load_actions(generator.DEFAULT_ACTIONS)
+        bindings, proof, picker, security = generator.load_bindings(generator.DEFAULT_BINDINGS)
+        _, _, runtime = generator.build_documents(actions, bindings, proof, picker, security)
+        routes = [m for rule in runtime["rules"] for m in rule["manipulators"]]
+        for source in ("corsair", "razer"):
+            for cell in (5, 8):
+                binding_id = picker["bindingsBySource"][source][cell - 1]
+                binding = next(b for b in bindings if b["id"] == binding_id)
+                device = next(c["identifiers"][0] for c in binding["conditions"] if c["type"] == "device_if")
+                for modern in (False, True):
+                    for entered in (False, True):
+                        for change in ("page", "lease"):
+                            with self.subTest(source=source, cell=cell, modern=modern, entered=entered, change=change):
+                                state = {security["unlockedLeaseVariable"]: NOW + 3000,
+                                         generator.VSCODE_EYES_BEGIN_EXPIRY: NOW + 3000 if modern else 0}
+                                if entered:
+                                    state.update({picker["leaseVariablesBySource"][source]: NOW + 3000,
+                                                  picker["pageVariablesBySource"][source]: generator.MODE_PAGE_APP_SPECIFIC,
+                                                  picker["appSelectionVariablesBySource"][source]: generator.APP_SELECTION_VSCODE})
+                                selected = next(m for m in routes if m["from"] == binding["from"]
+                                                and admitted(m.get("conditions", []), state, device, "com.microsoft.VSCode"))
+                                pending = f"agentic_mouse_{source}_vscode_hold_{cell}"
+                                state[pending] = 2
+                                finish = next(e for e in selected["to_after_key_up"]
+                                              if e.get("key_code") == ("f18" if cell == 8 else "f19"))
+                                feedback = next(e for e in selected["to_after_key_up"] if e.get("key_code") == "f15")
+                                def accepted(event, values=state, bundle="com.microsoft.VSCode", target=device):
+                                    return admitted(event.get("conditions", []), values, target, bundle)
+                                self.assertTrue(accepted(finish))
+                                if change == "page":
+                                    state[picker["leaseVariablesBySource"][source]] = NOW + 3000
+                                    state[picker["pageVariablesBySource"][source]] = generator.MODE_PAGE_UTILITY
+                                else:
+                                    state[picker["leaseVariablesBySource"][source]] = 0 if entered else NOW + 3000
+                                self.assertTrue(accepted(finish), "The selected manipulator still owns this held release")
+                                self.assertTrue(accepted(feedback))
+                                self.assertFalse(accepted(finish, {**state, pending: 3}), "Adjacent Undo cancelled this hold")
+                                self.assertFalse(accepted(finish, {**state, pending: 1}), "A short tap must not stage")
+                                for event in (finish, feedback):
+                                    self.assertFalse(accepted(event, {**state, security["unlockedLeaseVariable"]: 0}))
+                                    self.assertFalse(accepted(event, bundle="com.apple.TextEdit"))
+                                    if entered:
+                                        self.assertFalse(accepted(event, target={}), "Keep the entered route's exact-device release check")
+
     def test_wheel_play_requires_exact_ready_owner_and_preserves_plain_media(self):
         from test_native_mode_routes import admitted, NOW
         actions = generator.load_actions(generator.DEFAULT_ACTIONS)

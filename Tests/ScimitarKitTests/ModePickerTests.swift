@@ -3082,7 +3082,7 @@ final class ModePickerTests: XCTestCase {
         let expected = [
             "Pin/Unpin", "Exit Claude mode", "Fast mode", "Open side chat",
             "New chat", "Choose effort", "Enter", "Close pane", "Chats Selection",
-            "Exit Claude mode", "Spare", "Dictation",
+            "Exit Claude mode", "Speak to Claude", "Dictation",
         ]
         XCTAssertEqual(ClaudeMode.definition.legend.map(\.actionTitle), expected)
         XCTAssertEqual(ClaudeMode.pinToggleCell, CodexMode.pinToggleCell)

@@ -1416,10 +1416,6 @@
                   ]
                 },
                 {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_corsair_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_corsair_expires_at <= system.now.milliseconds + 15000)"
-                },
-                {
                   "type": "expression_if",
                   "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
                 }
@@ -1443,10 +1439,6 @@
                   "bundle_identifiers": [
                     "^com\\.microsoft\\.VSCode(?:Insiders)?$"
                   ]
-                },
-                {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_corsair_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_corsair_expires_at <= system.now.milliseconds + 15000)"
                 },
                 {
                   "type": "expression_if",
@@ -1474,10 +1466,6 @@
                   "bundle_identifiers": [
                     "^com\\.microsoft\\.VSCode(?:Insiders)?$"
                   ]
-                },
-                {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_corsair_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_corsair_expires_at <= system.now.milliseconds + 15000)"
                 },
                 {
                   "type": "expression_if",
@@ -1730,10 +1718,6 @@
                   ]
                 },
                 {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_corsair_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_corsair_expires_at <= system.now.milliseconds + 15000)"
-                },
-                {
                   "type": "expression_if",
                   "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
                 }
@@ -1757,10 +1741,6 @@
                   "bundle_identifiers": [
                     "^com\\.microsoft\\.VSCode(?:Insiders)?$"
                   ]
-                },
-                {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_corsair_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_corsair_expires_at <= system.now.milliseconds + 15000)"
                 },
                 {
                   "type": "expression_if",
@@ -1788,10 +1768,6 @@
                   "bundle_identifiers": [
                     "^com\\.microsoft\\.VSCode(?:Insiders)?$"
                   ]
-                },
-                {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_corsair_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_corsair_expires_at <= system.now.milliseconds + 15000)"
                 },
                 {
                   "type": "expression_if",
@@ -2409,10 +2385,6 @@
                   ]
                 },
                 {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_corsair_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_corsair_expires_at <= system.now.milliseconds + 15000)"
-                },
-                {
                   "type": "expression_if",
                   "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
                 }
@@ -2436,10 +2408,6 @@
                   "bundle_identifiers": [
                     "^com\\.microsoft\\.VSCode(?:Insiders)?$"
                   ]
-                },
-                {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_corsair_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_corsair_expires_at <= system.now.milliseconds + 15000)"
                 },
                 {
                   "type": "expression_if",
@@ -2467,10 +2435,6 @@
                   "bundle_identifiers": [
                     "^com\\.microsoft\\.VSCode(?:Insiders)?$"
                   ]
-                },
-                {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_corsair_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_corsair_expires_at <= system.now.milliseconds + 15000)"
                 },
                 {
                   "type": "expression_if",
@@ -2723,10 +2687,6 @@
                   ]
                 },
                 {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_corsair_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_corsair_expires_at <= system.now.milliseconds + 15000)"
-                },
-                {
                   "type": "expression_if",
                   "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
                 }
@@ -2750,10 +2710,6 @@
                   "bundle_identifiers": [
                     "^com\\.microsoft\\.VSCode(?:Insiders)?$"
                   ]
-                },
-                {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_corsair_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_corsair_expires_at <= system.now.milliseconds + 15000)"
                 },
                 {
                   "type": "expression_if",
@@ -2781,10 +2737,6 @@
                   "bundle_identifiers": [
                     "^com\\.microsoft\\.VSCode(?:Insiders)?$"
                   ]
-                },
-                {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_corsair_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_corsair_expires_at <= system.now.milliseconds + 15000)"
                 },
                 {
                   "type": "expression_if",
@@ -4463,10 +4415,6 @@
                   ]
                 },
                 {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_razer_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_razer_expires_at <= system.now.milliseconds + 15000)"
-                },
-                {
                   "type": "expression_if",
                   "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
                 }
@@ -4490,10 +4438,6 @@
                   "bundle_identifiers": [
                     "^com\\.microsoft\\.VSCode(?:Insiders)?$"
                   ]
-                },
-                {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_razer_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_razer_expires_at <= system.now.milliseconds + 15000)"
                 },
                 {
                   "type": "expression_if",
@@ -4520,10 +4464,6 @@
                   "bundle_identifiers": [
                     "^com\\.microsoft\\.VSCode(?:Insiders)?$"
                   ]
-                },
-                {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_razer_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_razer_expires_at <= system.now.milliseconds + 15000)"
                 },
                 {
                   "type": "expression_if",
@@ -4774,10 +4714,6 @@
                   ]
                 },
                 {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_razer_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_razer_expires_at <= system.now.milliseconds + 15000)"
-                },
-                {
                   "type": "expression_if",
                   "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
                 }
@@ -4801,10 +4737,6 @@
                   "bundle_identifiers": [
                     "^com\\.microsoft\\.VSCode(?:Insiders)?$"
                   ]
-                },
-                {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_razer_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_razer_expires_at <= system.now.milliseconds + 15000)"
                 },
                 {
                   "type": "expression_if",
@@ -4831,10 +4763,6 @@
                   "bundle_identifiers": [
                     "^com\\.microsoft\\.VSCode(?:Insiders)?$"
                   ]
-                },
-                {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_razer_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_razer_expires_at <= system.now.milliseconds + 15000)"
                 },
                 {
                   "type": "expression_if",
@@ -5452,10 +5380,6 @@
                   ]
                 },
                 {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_razer_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_razer_expires_at <= system.now.milliseconds + 15000)"
-                },
-                {
                   "type": "expression_if",
                   "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
                 }
@@ -5479,10 +5403,6 @@
                   "bundle_identifiers": [
                     "^com\\.microsoft\\.VSCode(?:Insiders)?$"
                   ]
-                },
-                {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_razer_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_razer_expires_at <= system.now.milliseconds + 15000)"
                 },
                 {
                   "type": "expression_if",
@@ -5509,10 +5429,6 @@
                   "bundle_identifiers": [
                     "^com\\.microsoft\\.VSCode(?:Insiders)?$"
                   ]
-                },
-                {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_razer_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_razer_expires_at <= system.now.milliseconds + 15000)"
                 },
                 {
                   "type": "expression_if",
@@ -5763,10 +5679,6 @@
                   ]
                 },
                 {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_razer_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_razer_expires_at <= system.now.milliseconds + 15000)"
-                },
-                {
                   "type": "expression_if",
                   "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
                 }
@@ -5790,10 +5702,6 @@
                   "bundle_identifiers": [
                     "^com\\.microsoft\\.VSCode(?:Insiders)?$"
                   ]
-                },
-                {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_razer_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_razer_expires_at <= system.now.milliseconds + 15000)"
                 },
                 {
                   "type": "expression_if",
@@ -5820,10 +5728,6 @@
                   "bundle_identifiers": [
                     "^com\\.microsoft\\.VSCode(?:Insiders)?$"
                   ]
-                },
-                {
-                  "type": "expression_unless",
-                  "expression": "(agentic_mouse_mode_picker_razer_expires_at > system.now.milliseconds) and (agentic_mouse_mode_picker_razer_expires_at <= system.now.milliseconds + 15000)"
                 },
                 {
                   "type": "expression_if",

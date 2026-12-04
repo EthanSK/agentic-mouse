@@ -91,6 +91,38 @@ final class ClaudeModeActionExecutorTests: XCTestCase {
         )
     }
 
+    func testSpeakToClaudeSendsTheGlobalVoiceShortcutOnlyWhileClaudeIsFrontmost() {
+        var posted: [ApplicationShortcutDispatcher.Shortcut] = []
+        var claudeIsFrontmost = false
+        let dispatcher = ApplicationShortcutDispatcher(
+            targetProcessResolver: { _ in 42 },
+            postEvent: { _, _, _, _ in
+                XCTFail("Claude's global Voice shortcut ignores PID-targeted events")
+                return false
+            },
+            targetProcessIsActive: { _ in claudeIsFrontmost },
+            postHardwareSystemShortcut: { shortcut in posted.append(shortcut); return true },
+            postCharacterShortcut: { _, _ in
+                XCTFail("Space needs no character shortcut")
+                return false
+            },
+            accessibilityTrusted: { true },
+            inputAllowed: { true }
+        )
+        let executor = ClaudeModeActionExecutor(shortcutDispatcher: dispatcher)
+        XCTAssertNil(ClaudeModeActionExecutor.shortcut(for: .speakToClaude))
+        XCTAssertEqual(ClaudeModeAction.speakToClaude.cell, CodexModeAction.toggleMicrophoneMute.cell)
+
+        guard case .failure = executor.perform(.speakToClaude) else {
+            return XCTFail("a global shortcut must not post while another app is frontmost")
+        }
+        XCTAssertTrue(posted.isEmpty)
+
+        claudeIsFrontmost = true
+        XCTAssertNoThrow(try executor.perform(.speakToClaude).get())
+        XCTAssertEqual(posted, [.init(keyCode: 49, flags: [.maskCommand, .maskShift, .maskAlternate])])
+    }
+
     func testCharacterShortcutsStayTargetedToClaude() {
         var posted: [ApplicationShortcutDispatcher.Shortcut] = []
         var inputAllowed = false

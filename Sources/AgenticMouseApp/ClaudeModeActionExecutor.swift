@@ -30,6 +30,13 @@ final class ClaudeModeActionExecutor {
     }
 
     func perform(_ action: ClaudeModeAction) -> Result<Void, ActionError> {
+        if action == .speakToClaude { // A global hotkey ignores PID-targeted events, so post it system-wide while Claude is frontmost.
+            return shortcutDispatcher.performForegroundHardwareShortcut(
+                Self.speakToClaudeShortcut,
+                targetBundleIdentifier: ClaudeMode.bundleIdentifier,
+                targetDisplayName: "Claude"
+            )
+        }
         let shortcut = Self.shortcut(for: action)
         if let shortcut {
             return shortcutDispatcher.perform(
@@ -78,6 +85,11 @@ final class ClaudeModeActionExecutor {
         keyCode: 35, flags: [.maskCommand, .maskAlternate], character: "p"
     )
 
+    // Claude's default Custom choice for Settings > General > Voice shortcut ("Speak to Claude from anywhere"). Space is layout-independent, so no character is needed. It opens Quick Entry voice, not the current session.
+    static let speakToClaudeShortcut = ApplicationShortcutDispatcher.Shortcut(
+        keyCode: 49, flags: [.maskCommand, .maskShift, .maskAlternate]
+    )
+
     static func tabShortcut(for direction: WheelChordDirection) -> ApplicationShortcutDispatcher.Shortcut {
         // Match Codex's held-wheel navigation: up advances, down goes back.
         .init(keyCode: direction == .up ? 30 : 33,
@@ -91,7 +103,7 @@ final class ClaudeModeActionExecutor {
         case .toggleFastMode: return .init(keyCode: 3, flags: [.maskCommand, .maskAlternate])
         case .chooseEffort: return .init(keyCode: 14, flags: [.maskCommand, .maskShift], character: "e")
         case .toggleDictation: return .init(keyCode: 2, flags: .maskCommand, character: "d")
-        case .openSideChat, .closePane:
+        case .openSideChat, .closePane, .speakToClaude: // speakToClaude goes through perform's foreground hardware path.
             return nil
         }
     }
