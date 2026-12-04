@@ -325,9 +325,10 @@ public struct ModeHUDCardColors: Equatable, Sendable {
         }
     }
 
-    /// Ethan's "items that lead to submenus" use blue ink on bright fills and
-    /// periwinkle on dark fills, never plain black or white. Preserve the mode
-    /// backgrounds; deepen/lighten only this text when an accent needs more
+    /// Ethan's "items that lead to submenus" need visibly coloured ink at the
+    /// small HUD size: violet on bright fills and lemon on dark fills. The
+    /// previous navy/ice-blue pair looked black/white despite being chromatic.
+    /// Preserve the mode backgrounds; deepen/lighten only this text when an accent needs more
     /// contrast. App artwork retains a light label over its existing scrim.
     /// Ordinary actions and review selection keep their existing treatment. — GPT-6.1 Sol
     private static func destinationForeground(for fill: RGBColor) -> RGBColor {
@@ -342,7 +343,7 @@ public struct ModeHUDCardColors: Equatable, Sendable {
         let whiteContrast = 1.05 / (fillLuminance + 0.05)
         let blackContrast = (fillLuminance + 0.05) / 0.05
         let usesDarkText = blackContrast > whiteContrast
-        let seed = usesDarkText ? RGBColor(red: 36, green: 52, blue: 94) : lightNavigationText
+        let seed = usesDarkText ? RGBColor(red: 58, green: 0, blue: 133) : lightNavigationText
         let pole: RGBColor = usesDarkText ? .black : .white
         var foreground = seed
         for step in 0...20 {
@@ -355,7 +356,7 @@ public struct ModeHUDCardColors: Equatable, Sendable {
         return foreground
     }
 
-    private static let lightNavigationText = RGBColor(red: 215, green: 229, blue: 255)
+    private static let lightNavigationText = RGBColor(red: 255, green: 241, blue: 133)
 }
 
 /// Border strength for an ordinary action, a mode-navigation card, or the

@@ -1884,7 +1884,22 @@ final class ModePickerTests: XCTestCase {
         let colors = ModeHUDCardColors(modeAccent: .white, actionAccent: .white,
             destinationModeAccent: ModePickerCoordinator.extraUtilitiesAccent,
             usesAppArtwork: true)
-        XCTAssertEqual(colors.foreground, ScimitarKit.RGBColor(red: 215, green: 229, blue: 255))
+        XCTAssertEqual(colors.foreground, ScimitarKit.RGBColor(red: 255, green: 241, blue: 133))
+    }
+
+    func testKeyboardAndUtilityLabelsHaveVisibleColourAtHUDSize() {
+        for (accent, expected) in [
+            (ModePickerCoordinator.keysAccent, ScimitarKit.RGBColor(red: 58, green: 0, blue: 133)),
+            (ModePickerCoordinator.extraUtilitiesAccent, ScimitarKit.RGBColor(red: 58, green: 0, blue: 133)),
+            (ModePickerCoordinator.accent, ScimitarKit.RGBColor(red: 255, green: 241, blue: 133))
+        ] {
+            let colors = ModeHUDCardColors(modeAccent: .white, actionAccent: .white,
+                destinationModeAccent: accent)
+            XCTAssertEqual(colors.foreground, expected)
+            let channels = [colors.foreground.red, colors.foreground.green, colors.foreground.blue]
+            XCTAssertGreaterThanOrEqual(Int(channels.max()!) - Int(channels.min()!), 100,
+                "A barely non-neutral navy or ice blue still looks black/white in the small HUD")
+        }
     }
 
     func testAppModeUsesTheSameBoldOpaqueTreatmentAsOtherModes() {

@@ -1,3 +1,11 @@
+## 2026-12-04 — Navigation text must look coloured at HUD size
+
+Non-black/non-white RGB assertions alone do not establish visibly coloured
+labels. The first navy/ice-blue palette passed contrast checks but looked
+black/white in the installed small HUD. Keep strong violet/lemon chroma for
+the real Keyboard and Utility fills, and inspect the installed native HUD at
+its saved scale. Exported previews and version readback are separate evidence.
+
 ## 2026-12-02 — Setup references and reviewed agent requests
 
 Package the human guide, agent guide and reproduction prompt directly from
