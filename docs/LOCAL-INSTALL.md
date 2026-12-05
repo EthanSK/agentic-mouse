@@ -25,6 +25,12 @@ python3 Scripts/app_install_staging.py --destination /Applications/AgenticMouse.
 
 The temporary root retains its Apple-provided name. The owned payload is `payload.noindex`. Native allocation failure may use a unique verified directory under the supplied temporary fallback parent; an unsafe or different-filesystem location stops before app replacement.
 
+## Agent Flow boundary
+
+Use the project restart guard in [AGENTS.md](../AGENTS.md#wand-vs-code-shortcuts). For the updater, [AgentFlowUpdateReadiness](../Sources/AgenticMouseApp/AppUpdater.swift) requests read-only readiness from the exact running Agent Flow process; it does not consume a speech grant. For an attended swap, check the authoritative state before and after the restart warning and immediately before replacement. Busy or unknown capture blocks replacement. A recording status file alone is insufficient. Preserve the stronger all-session guard when supported. Capture-only checks on older builds cannot prove that transcription or delivery is done; verify that additional state where the swap could interrupt it.
+
+Leave Agent Flow running. Do not issue real recording shortcuts or stop notifications in tests or diagnostics, and do not use wand-rest handling or synthetic input to stop dictation.
+
 ## Evidence and old starters
 
 `Tests/InstallationTests/test_app_install_staging.py` uses tiny disposable fake bundles and injected copy/validation callbacks. It covers filesystem ownership and recovery, not signing, live input or an installed app. Run it with Python unittest; do not run an app build merely to check a staging change.
