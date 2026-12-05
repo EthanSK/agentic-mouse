@@ -1,0 +1,11 @@
+{
+  "name": "agentic-mouse-setup-site",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "markdown-it": "14.3.3"
+  }
+}

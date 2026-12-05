@@ -1,3 +1,13 @@
+## 2026-12-05 — Public setup pages share the packaged guides
+
+Render the website's setup, agent and reproduction pages from the canonical
+Markdown at build time; do not keep a second editable guide or export a live
+profile. Copy complete runtime rules, example defaults and bindings verbatim
+with source revision/checksums. A current selected profile can contain unrelated
+rules, so reproducibility means a reviewed merge of the shipped block rather
+than replacing a user's whole profile. `make site` installs the locked `Site/`
+renderer so both Pages and the native full gate can build these derived pages.
+
 ## 2026-12-04 — Navigation text must look coloured at HUD size
 
 Non-black/non-white RGB assertions alone do not establish visibly coloured

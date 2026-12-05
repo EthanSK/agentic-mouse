@@ -1,0 +1,33 @@
+/* Shared documentation layout; content is generated from the packaged guides. — GPT-6.1 Sol */
+@import url("./map.css?v=__SITE_VERSION__");
+main { max-width: 1180px; padding-top: 36px; }
+.guide-brand { display: inline-flex; align-items: center; gap: 12px; color: #f0f2f8; font-weight: 650; text-decoration: none; }
+.guide-nav { display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 24px 0; margin: 20px 0 36px; border-block: 1px solid #2b3040; }
+.guide-nav a { text-decoration: none; }
+.guide-nav [aria-current="page"] { color: #f0f2f8; text-decoration: underline; text-decoration-color: #b8a4ef; text-decoration-thickness: 3px; }
+.guide-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 48px; }
+.guide-contents { position: sticky; top: 24px; align-self: start; display: grid; gap: 12px; font-size: 13px; }
+.guide-contents a { text-decoration: none; }
+article { min-width: 0; }
+article h1 { margin-top: 0; font-size: clamp(32px, 5vw, 52px); }
+article p { max-width: none; color: #c3c8d4; }
+article li { margin-block: 9px; overflow-wrap: anywhere; }
+article details { scroll-margin-top: 24px; padding-block: 22px; }
+article summary h2 { display: inline; font: inherit; }
+.guide-section { padding-top: 4px; }
+pre { overflow-x: auto; padding: 20px; border: 1px solid #2b3040; border-radius: 10px; background: #11151e; }
+pre code { white-space: pre; overflow-wrap: normal; }
+code { font-size: .9em; color: #d6c8fb; overflow-wrap: anywhere; }
+article table { table-layout: auto; }
+article th:first-child { width: auto; }
+article th, article td { font-size: 13px; }
+footer { margin-top: 52px; line-height: 2; overflow-wrap: anywhere; }
+a:focus-visible, summary:focus-visible { outline: 2px solid #6edcff; outline-offset: 5px; border-radius: 2px; }
+@media (max-width: 780px) {
+  main { padding: 24px 20px; }
+  .guide-layout { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .guide-contents { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; }
+  .guide-nav { gap: 12px; font-size: 13px; }
+  pre { padding: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

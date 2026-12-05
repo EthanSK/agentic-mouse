@@ -47,4 +47,5 @@ Local/
 /Rollbacks/
 # Local VS Code extension packaging tools; package-lock.json remains tracked.
 /Integrations/VSCode/node_modules/
+/Site/node_modules/
 /.outstanding-items/

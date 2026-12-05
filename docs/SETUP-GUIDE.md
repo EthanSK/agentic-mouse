@@ -15,7 +15,7 @@ it into your agent. Opening an agent app does not send the request or run setup.
 
 3. In Apps, set up only the integrations you use. The full rules, current button maps, this guide and the VS Code command extension are included in Agentic Mouse. Vendor profiles, other apps, browser extensions and personal shortcut settings need the steps below; installing Agentic Mouse does not configure those for you.
 
-4. Keep your own Karabiner profile. Profile → Add rules adds the complete Agentic Mouse rules to the chosen profile while preserving unrelated settings. There is no need to download or import Ethan's private profile. The displayed maps include the current tap, hold and wheel actions for both supported mice.
+4. Keep your own Karabiner profile. Profile → Add rules adds the [complete Agentic Mouse runtime rules](../Karabiner/generated/agentic-mouse-runtime.json) to the chosen profile while preserving unrelated settings. There is no need to download or import Ethan's private profile. The [generated maps for both mice](https://ethansk.github.io/agentic-mouse/mouse-map.html) include the current tap, hold and wheel actions for every supported mode. Printed numbers differ between the mice; use the map for the mouse in your hand.
 
 ## Razer: Windows setup
 
@@ -77,11 +77,11 @@ On the Naga, upper F21 is deliberately consumed without an action; lower F22 is 
 
 These controls need [Google Chrome](https://www.google.com/chrome/), the separate Agent Flow Extension, its native messaging host and the Agent Flow Bridge helper. Agentic Mouse alone does not install them. Normal media-key play/pause remains independent.
 
-Use the [step-by-step bridge installation guide](https://github.com/EthanSK/agentic-mouse/blob/main/docs/YOUTUBE-BRIDGE.md). It includes the source download, requirements and exact install commands. The normal build uses ad-hoc signing; a Developer ID certificate is optional. Keep its checkout in a permanent location, then load dist/extension in chrome://extensions using Developer mode and Load unpacked. Review the extension's website-access permission and reload existing video pages.
+Use the [step-by-step bridge installation guide](YOUTUBE-BRIDGE.md). Download the separate signed Bridge app, open its Chrome Video Setup window, and follow the Mac helper and Chrome Extension steps. For a fresh setup, Copy Extension Files prepares a stable external folder; load that folder through Chrome's Developer mode and Load unpacked. Review its access to HTTP/HTTPS websites, including signed-in pages. Downloaded app users do not need a source checkout, Xcode or their own signing certificate.
 
 Check the extension popup reports Chrome bridge connected and the intended YouTube player. Test seek, held-wheel scrubbing, volume, temporary 2× speed, and the YouTube-specific wheel-click toggle against that player. Pause and resume must both work. Test Shorts separately and preserve unrelated Spotify playback.
 
-If disconnected, check the helper is running and the native host still points to the installed checkout. After an update, rebuild the bridge, reload the extension and reload existing pages. Reloading an old worker cannot add a missing receiver feature. Pause-on-hold needs a matching receiver and is not part of the shipped map until both ends support it.
+If disconnected, check the helper, native host registration, Chrome package and live connection separately in Chrome Video Setup. Check for Updates updates the Mac helper and bundled host; it does not update the external Chrome folder or reload a worker. Follow the bridge guide for the separate extension update, then use Check Again. Reloading old files cannot add a missing receiver feature. Pause-on-hold needs a matching receiver and is not part of the shipped map until both ends support it.
 
 ## VS Code: Command bridge and Better Git
 
@@ -100,6 +100,10 @@ Install [Codex](https://developers.openai.com/codex/app/) or [Claude for Mac](ht
 For Codex Chats Selection + Wheel, follow the included public [Codex shortcut instructions and keybindings fragment](https://github.com/EthanSK/agentic-mouse/tree/main/Integrations/Codex). Merge the fragment into ~/.codex/keybindings.json, preserving existing entries. Put Hyper–F13 first for previousThread and Hyper–F14 first for nextThread. Hyper means Command–Control–Option–Shift. Check those shortcuts are not assigned to another command. Switch to another app and return to Codex to refresh its menu; no Codex restart is required.
 
 The same fragment includes Hyper–F17 for composer.startVoiceMode and Hyper–F20 for realtimeVoice.toggleMicrophoneMute. Merge those too if you use Codex voice, preserving existing custom shortcuts and defaults as the instructions describe. These bindings require that Codex exposes the voice feature; they do not enable an unavailable feature. Pin uses Command–Option–P in the supported Codex and Claude apps.
+
+Claude's Speak to Claude action is on shared cell 11 in Claude mode. In Claude Settings, open Desktop app (General in some versions), find Voice shortcut, choose Custom and set Command–Shift–Option–Space. Test that keyboard shortcut with Claude frontmost, then use the printed-button map for your mouse. It opens Claude's Quick Entry voice prompt; it does not start voice in the current Code session or mute a microphone. If your Claude version does not expose that shortcut, leave the optional action unused.
+
+Codex's Claude Session action requires a separate plugin that provides New tab → More tools… → Open Claude session. Installing Claude Desktop does not add it. The [Codex integration guide](../Integrations/Codex/README.md) records the missing verified public installer for that optional plugin. Without it, use Choose App → Claude for the standalone app.
 
 Codex speed and reasoning use native controls with configured Cycle speed and Increase/Decrease reasoning effort shortcuts. No running Codex Model Bar is required. Intelligence on Demand uses Codex's Option–Space floating-window binding; test the physical keyboard shortcut first if the mouse action does nothing.
 
