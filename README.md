@@ -159,7 +159,7 @@ Agentic Mouse does not edit vendor profile databases. Its runtime modes restore 
 
 [**Follow me on LinkedIn →**](https://www.linkedin.com/in/ethansk/) for more tips on the agentic future — the tools, skills and setup I use. [See recent posts](https://www.linkedin.com/in/ethansk/recent-activity/all/).
 
-Source-available under [Apache License 2.0 with Commons Clause v1.0](LICENSE). You may use and modify the covered software, including internally at work, and redistribute it under these terms. Commons Clause restricts selling products or services whose value derives entirely or substantially from the software's functionality; it does not prohibit every commercial use. Earlier licenses and third-party rights remain in force. See [scope and release policy](LICENSING.md).
+Source-available under [Ethan Source-Available No-Sale Terms 1.1](LICENSE). The covered software can be used and modified internally and shared without charge under the terms. Selling the covered software, charging for access to it, or including it in a paid bundle requires Ethan’s written commercial licence. Earlier grants and third-party rights remain in force. See [licensing scope](LICENSING.md).
 
 ### App icon
 
