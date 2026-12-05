@@ -302,12 +302,14 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         observer.start()
         await fulfillment(of: [firstRead], timeout: 3)
         let initial = expectation(description: "directory event enables qualified hosts")
+        initial.assertForOverFulfill = false
         lease.onActivate = { initial.fulfill() }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data().write(to: marker, options: .atomic)
         await fulfillment(of: [initial], timeout: 3)
         XCTAssertTrue(gate.isEnabled)
         let fork = expectation(description: "same supported hosts requalify after unrelated fork")
+        fork.assertForOverFulfill = false
         lease.onActivate = { fork.fulfill() }
         callbacks[222]?()
         await fulfillment(of: [fork], timeout: 3)
@@ -315,6 +317,7 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         allowed = false; observer.invalidate()
         XCTAssertFalse(gate.isEnabled)
         let unlock = expectation(description: "unlock restores fresh proof")
+        unlock.assertForOverFulfill = false
         lease.onActivate = { unlock.fulfill() }
         allowed = true; observer.refresh()
         await fulfillment(of: [unlock], timeout: 3)
@@ -328,9 +331,16 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         await fulfillment(of: [replacement], timeout: 3)
         XCTAssertFalse(gate.isEnabled)
         let restored = expectation(description: "replacement directory is watched for a fresh receipt")
+        restored.assertForOverFulfill = false
         lease.onActivate = { restored.fulfill() }
         try Data().write(to: marker, options: .atomic)
         await fulfillment(of: [restored], timeout: 3)
+        XCTAssertTrue(gate.isEnabled)
+        let refreshed = expectation(description: "another fresh receipt requalifies the replacement directory")
+        refreshed.assertForOverFulfill = false
+        status = { if $0 { refreshed.fulfill() } }
+        try Data().write(to: marker, options: .atomic)
+        await fulfillment(of: [refreshed], timeout: 3)
         XCTAssertTrue(gate.isEnabled)
         lease.onActivate = nil; status = nil
     }

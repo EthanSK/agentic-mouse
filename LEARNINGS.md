@@ -3979,3 +3979,15 @@ A core-only Swift upload is not a complete make check snapshot. The setup tests 
 A bounded CLI exit timeout still clears valid held-wheel routing when the vendor has already committed the lease but hangs during process teardown. Prefer the supported `--set-variables-from-stdin --verbose` acknowledgement when available: upstream prints the exact JSON only after successful daemon completion. Send one finite object per owned child, accept only its exact complete reply inside the original monotonic deadline, bound output, and reap only that child. Probe capability without writing and retain the bounded legacy path; never replay an uncertain write through a fallback. A final nonblocking drain after observing exit closes the ACK/exit race without waiting for EOF.
 
 Keep the three-second absolute lease, generation cancellation and immediate real-failure/lock teardown. An actual unacknowledged outage still requires a fresh hold after recovery; never resurrect a gesture. The December4 trace proves timeout→lockdown→held-state clear, but retained logs contain no per-write acknowledgement, so they do not prove that individual historical timeout was teardown-only. Offline tests cover both mice/directions, late/malformed/oversized replies, early exit, lock during a child and release-once behavior; they are not physical review acceptance.
+
+## 2026-12-05 — Receipt watcher tests await states, not exact event counts
+
+A directory replacement followed by an atomic receipt write can legitimately
+invalidate and requalify the same host more than once. The observer must retain
+those invalidations; production deduplication would hide real receipt changes.
+The integration test's admission expectations therefore permit over-fulfilment,
+just like its existing initial-read and revocation expectations. Each phase
+still must complete before its deadline and assert the gate's resulting state.
+An explicit second write in the replacement directory reproduced the previous
+XCTest over-fulfilment crash locally before the fixture correction. Preserve
+that repeat-write coverage rather than retrying a failed hosted run unchanged.
