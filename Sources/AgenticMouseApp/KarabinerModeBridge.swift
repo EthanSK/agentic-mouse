@@ -6,6 +6,7 @@ enum KarabinerModeBridgeError: Error, CustomStringConvertible {
     case commandLineUnavailable
     case commandLineFailed(Int32)
     case commandLineTimedOut
+    case commandLineAcknowledgementMissing
     case socketPathOccupied(String)
     case systemCall(String, Int32)
 
@@ -17,6 +18,8 @@ enum KarabinerModeBridgeError: Error, CustomStringConvertible {
             return "Karabiner variable update failed with status \(status)"
         case .commandLineTimedOut:
             return "Karabiner variable update exceeded its execution deadline"
+        case .commandLineAcknowledgementMissing:
+            return "Karabiner did not acknowledge the exact variable update"
         case .socketPathOccupied(let path):
             return "another user-command receiver owns \(path)"
         case .systemCall(let name, let code):
@@ -141,39 +144,167 @@ final class KarabinerCLIModeLease: ColorProofLeaseControlling {
     }
 }
 
-/// Bounds only a stalled CLI; healthy writes finish immediately with no added input delay.
+/// Bounds each CLI child; cold capability discovery is a separate finite read.
 /// Shared by mode/session and Floating Mouse leases. Found by GPT-6.1 Sol and the
 /// coordinating agent (model unverified). Fixed by GPT-6.1 Sol. — GPT-6.1 Sol
 enum KarabinerCLIVariableUpdate {
     static func run(
         executablePath: String,
         variables: [String: Int64],
-        timeout: TimeInterval = 1
+        timeout: TimeInterval = 1,
+        supportsAcknowledgedInput: Bool? = nil
     ) throws {
         let payload = try JSONSerialization.data(withJSONObject: variables, options: [.sortedKeys])
+        let acknowledged = try supportsAcknowledgedInput ?? supportsAcknowledgements(
+            executablePath: executablePath, timeout: timeout
+        )
+        let result = try runProcess(
+            executablePath: executablePath,
+            arguments: acknowledged
+                ? ["--set-variables-from-stdin", "--verbose"]
+                : ["--silent", "--set-variables", String(decoding: payload, as: UTF8.self)],
+            input: acknowledged ? payload + Data([10]) : nil,
+            expectedAcknowledgement: acknowledged ? payload + Data([10]) : nil,
+            timeout: timeout
+        )
+        if acknowledged {
+            // The vendor emits this object only after its daemon completed the write.
+            // A stuck CLI destructor is not a failed lease: still reap that exact child.
+            // Found by GPT-6.2 Astra; narrowed and fixed by GPT-6.1 Sol.
+            guard result.acknowledged, !result.outputExceededLimit else {
+                if result.timedOut { throw KarabinerModeBridgeError.commandLineTimedOut }
+                throw KarabinerModeBridgeError.commandLineAcknowledgementMissing
+            }
+        } else {
+            if result.timedOut { throw KarabinerModeBridgeError.commandLineTimedOut }
+            guard result.status == 0 else {
+                throw KarabinerModeBridgeError.commandLineFailed(result.status)
+            }
+        }
+    }
+
+    // Probe without writing anything; never replay an uncertain variable write on another route.
+    // Cache by file identity so an in-place vendor update is discovered. — GPT-6.1 Sol
+    private static func supportsAcknowledgements(executablePath: String, timeout: TimeInterval) throws -> Bool {
+        let attributes = try FileManager.default.attributesOfItem(atPath: executablePath)
+        let identity = "\(executablePath):\(attributes[.systemNumber] ?? ""):"
+            + "\(attributes[.systemFileNumber] ?? ""):\(attributes[.size] ?? ""):"
+            + "\(attributes[.modificationDate] ?? "")"
+        if let cached = capabilityLock.withLock({ capabilities[identity] }) { return cached }
+        let result = try runProcess(executablePath: executablePath, arguments: ["--help"], timeout: timeout)
+        guard !result.timedOut else { throw KarabinerModeBridgeError.commandLineTimedOut }
+        guard !result.outputExceededLimit, result.status == 0 || result.status == 1 else {
+            throw KarabinerModeBridgeError.commandLineFailed(result.status)
+        }
+        let supported = String(decoding: result.output, as: UTF8.self).contains("--set-variables-from-stdin")
+        capabilityLock.withLock { capabilities[identity] = supported }
+        return supported
+    }
+
+    // Keep acknowledgement reads, child lifetime and output within the same original deadline.
+    // Never read to EOF: the defect being repaired is a child that can stay alive at teardown.
+    // — GPT-6.1 Sol
+    private static func runProcess(
+        executablePath: String,
+        arguments: [String],
+        input: Data? = nil,
+        expectedAcknowledgement: Data? = nil,
+        timeout: TimeInterval
+    ) throws -> ProcessResult {
         let process = Process()
         process.environment = ChildProcessEnvironment.minimal
         process.executableURL = URL(fileURLWithPath: executablePath)
-        process.arguments = ["--silent", "--set-variables", String(decoding: payload, as: UTF8.self)]
-        process.standardOutput = FileHandle.nullDevice
+        process.arguments = arguments
+        let output = Pipe()
+        process.standardOutput = output
         process.standardError = FileHandle.nullDevice
+        let inputPipe = input.map { _ in Pipe() }
+        if let input, let inputPipe {
+            // A single atomic pipe-sized frame can be preloaded without waiting for a child.
+            guard input.count <= Int(PIPE_BUF) else {
+                throw KarabinerModeBridgeError.commandLineAcknowledgementMissing
+            }
+            try inputPipe.fileHandleForWriting.write(contentsOf: input)
+            try inputPipe.fileHandleForWriting.close()
+            process.standardInput = inputPipe
+        } else {
+            process.standardInput = FileHandle.nullDevice
+        }
+        let descriptor = output.fileHandleForReading.fileDescriptor
+        let flags = fcntl(descriptor, F_GETFL)
+        guard flags >= 0, fcntl(descriptor, F_SETFL, flags | O_NONBLOCK) == 0 else {
+            throw KarabinerModeBridgeError.systemCall("configure CLI output", errno)
+        }
         let exited = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in exited.signal() }
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
         try process.run()
-        if exited.wait(timeout: .now() + timeout) == .timedOut, process.isRunning {
-            // This Process owns the exact child: never signal Karabiner's daemon or the app.
-            // SIGKILL also bounds a helper that ignores termination during teardown.
-            // Found and fixed by GPT-6.1 Sol.
+        try? output.fileHandleForWriting.close()
+        try? inputPipe?.fileHandleForReading.close()
+        var result = ProcessResult()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        var observedExit = false
+        while true {
+            var reachedEOF = false
+            while true {
+                let count = Darwin.read(descriptor, &buffer, buffer.count)
+                if count > 0 {
+                    guard result.output.count + count <= 65_536 else {
+                        result.outputExceededLimit = true
+                        break
+                    }
+                    result.output.append(contentsOf: buffer.prefix(count))
+                    if ProcessInfo.processInfo.systemUptime <= deadline,
+                       result.output == expectedAcknowledgement {
+                        result.acknowledged = true
+                    } else {
+                        result.acknowledged = false
+                    }
+                } else if count == 0 {
+                    reachedEOF = true
+                    break
+                } else if errno != EINTR {
+                    break
+                }
+            }
+            if result.outputExceededLimit || observedExit { break }
+            if !process.isRunning {
+                // ACK+exit can happen after EAGAIN. Drain once after observing exit;
+                // the original deadline/cap still apply, with no EOF wait or replay.
+                // Found by GPT-6.1 Sol and Claude Opus 5.5. Fixed by GPT-6.1 Sol.
+                observedExit = true
+                continue
+            }
+            let remaining = deadline - ProcessInfo.processInfo.systemUptime
+            if remaining <= 0 { result.timedOut = true; break }
+            if reachedEOF {
+                result.timedOut = exited.wait(timeout: .now() + remaining) == .timedOut
+                break
+            }
+            var event = pollfd(fd: descriptor, events: Int16(POLLIN | POLLHUP), revents: 0)
+            let wait = poll(&event, 1, Int32(min(remaining * 1000, Double(Int32.max)).rounded(.up)))
+            if wait < 0, errno != EINTR { break }
+        }
+        if process.isRunning {
+            // Only this owned child is signalled; the vendor daemon/app are never touched.
             process.terminate()
             if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-            process.waitUntilExit()
-            throw KarabinerModeBridgeError.commandLineTimedOut
         }
         process.waitUntilExit()
-        guard process.terminationStatus == 0 else {
-            throw KarabinerModeBridgeError.commandLineFailed(process.terminationStatus)
-        }
+        result.status = process.terminationStatus
+        return result
     }
+
+    private struct ProcessResult {
+        var output = Data()
+        var status: Int32 = 0
+        var timedOut = false
+        var acknowledged = false
+        var outputExceededLimit = false
+    }
+
+    private static let capabilityLock = NSLock()
+    private static var capabilities: [String: Bool] = [:]
 }
 
 /// Receives Karabiner 16 `send_user_command` payloads over its documented

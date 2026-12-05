@@ -195,6 +195,97 @@ final class SessionSecurityControllerTests: XCTestCase {
         XCTAssertEqual(controller.state, .unlocked)
     }
 
+    func testAcknowledgedTeardownPreservesBothHeldWheelDirectionsButRealFailureAndLockClearThem() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let helper = directory.appendingPathComponent("ack-cli")
+        let missingACK = directory.appendingPathComponent("missing-ack")
+        let stalledExit = directory.appendingPathComponent("stalled-exit")
+        let script = """
+        #!/bin/sh
+        IFS= read -r payload
+        if [ -e '\(missingACK.path)' ]; then exit 0; fi
+        printf '%s\\n' "$payload"
+        if [ -e '\(stalledExit.path)' ]; then exec /bin/sleep 30; fi
+        """
+        try script.write(to: helper, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: helper.path)
+        for source in MouseSource.allCases {
+            for direction: Int64 in [-1, 1] {
+                let observer = RecordingSessionObserver()
+                let scheduler = ManualTickScheduler()
+                let proof = RecordingLaunchSessionUnlockProof()
+                let completions = NSLock()
+                let initialWrite = expectation(description: "initial positive lease acknowledged")
+                var nextPositiveCompletion: XCTestExpectation? = initialWrite
+                var nextClearCompletion: XCTestExpectation?
+                let lease = KarabinerCLIModeLease(leaseDuration: 3, executablePath: { helper.path }, updateVariables: { path, values in
+                    let positive = values[KarabinerCLIModeLease.defaultVariableName, default: 0] > 0
+                    let completion = completions.withLock { positive ? nextPositiveCompletion : nextClearCompletion }
+                    try KarabinerCLIVariableUpdate.run(executablePath: path, variables: values,
+                                                       supportsAcknowledgedInput: true)
+                    completion?.fulfill()
+                })
+                let controller = makeController(observer: observer, lease: lease, scheduler: scheduler, proof: proof)
+                let failedWrite = expectation(description: "queued missing ACK reaches real controller")
+                lease.onFailure = { [weak controller] error in
+                    controller?.handleLeaseFailure(error)
+                    failedWrite.fulfill()
+                }
+                let wheel = WheelChordStateMachine()
+                controller.onLockdown = { wheel.clearAll() }
+                controller.start()
+                controller.confirmActiveSessionAfterLaunch()
+                proof.emit()
+                wait(for: [initialWrite], timeout: 5)
+                wheel.setActive(.vsCodeStageRange, for: source)
+
+                let renewed = expectation(description: "ACK plus stalled child teardown completed")
+                completions.withLock { nextPositiveCompletion = renewed }
+                try Data().write(to: stalledExit)
+                scheduler.fire()
+                wait(for: [renewed], timeout: 5)
+                try FileManager.default.removeItem(at: stalledExit)
+                XCTAssertTrue(controller.isUnlocked)
+                guard case .consume = wheel.route(verticalDelta: direction, isContinuous: false,
+                                                   stagePreviewSource: source) else {
+                    return XCTFail("Acknowledged write must preserve \(source)'s held wheel")
+                }
+                XCTAssertNotNil(wheel.release(.vsCodeStageRange, for: source))
+                XCTAssertNil(wheel.release(.vsCodeStageRange, for: source), "Release is owned once")
+
+                wheel.setActive(.vsCodeStageRange, for: source)
+                completions.withLock { nextPositiveCompletion = nil }
+                try Data().write(to: missingACK)
+                scheduler.fire()
+                wait(for: [failedWrite], timeout: 5)
+                XCTAssertFalse(controller.isUnlocked)
+                XCTAssertNil(wheel.activeControl(for: source))
+                try FileManager.default.removeItem(at: missingACK)
+                let recovered = expectation(description: "fresh recovery write completed")
+                completions.withLock { nextPositiveCompletion = recovered }
+                scheduler.fire()
+                wait(for: [recovered], timeout: 5)
+                XCTAssertTrue(controller.isUnlocked)
+                XCTAssertNil(wheel.activeControl(for: source), "Recovery cannot resurrect a hold")
+                wheel.setActive(.vsCodeStageRange, for: source)
+                observer.resign()
+                XCTAssertFalse(controller.isUnlocked)
+                XCTAssertNil(wheel.activeControl(for: source))
+                let unlocked = expectation(description: "fresh unlock write completed")
+                completions.withLock { nextPositiveCompletion = unlocked }
+                observer.becomeActive()
+                wait(for: [unlocked], timeout: 5)
+                XCTAssertNil(wheel.activeControl(for: source), "Unlock restores only the idle baseline")
+                let cleared = expectation(description: "owned final zero write completed")
+                completions.withLock { nextClearCompletion = cleared }
+                controller.stop()
+                wait(for: [cleared], timeout: 5)
+            }
+        }
+    }
+
     func testUnavailableKarabinerCLIRecoversWithoutAReopen() {
         let observer = RecordingSessionObserver()
         let lease = RecordingSessionLease()
@@ -279,7 +370,7 @@ final class SessionSecurityControllerTests: XCTestCase {
 
     private func makeController(
         observer: RecordingSessionObserver,
-        lease: RecordingSessionLease,
+        lease: ColorProofLeaseControlling,
         scheduler: ManualTickScheduler,
         proof: RecordingLaunchSessionUnlockProof
     ) -> SessionSecurityController {

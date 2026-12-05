@@ -52,7 +52,8 @@ final class KarabinerModeBridgeTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: helper.path)
         let started = ProcessInfo.processInfo.systemUptime
         XCTAssertThrowsError(try KarabinerCLIVariableUpdate.run(
-            executablePath: helper.path, variables: ["test": 1], timeout: 0.5
+            executablePath: helper.path, variables: ["test": 1], timeout: 0.5,
+            supportsAcknowledgedInput: false
         )) { error in
             guard case KarabinerModeBridgeError.commandLineTimedOut = error else {
                 return XCTFail("Expected the stalled-child deadline, got \(error)")
@@ -75,6 +76,136 @@ final class KarabinerModeBridgeTests: XCTestCase {
                 return XCTFail("Expected the real exit status, got \(error)")
             }
         }
+    }
+
+    func testAcknowledgedWriteSurvivesStalledTeardownAndReapsOnlyItsChild() throws {
+        let helper = try makeAcknowledgementHelper("printf '%s\\n' \"$payload\"\nexec /bin/sleep 30\n")
+        let started = ProcessInfo.processInfo.systemUptime
+        try KarabinerCLIVariableUpdate.run(executablePath: helper.path, variables: ["lease": 123],
+                                           timeout: 0.25, supportsAcknowledgedInput: true)
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - started, 2)
+        let pid = try XCTUnwrap(Int32(String(contentsOf: temporaryDirectory.appendingPathComponent("ack-child.pid"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+        XCTAssertEqual(kill(pid, 0), -1)
+        XCTAssertEqual(errno, ESRCH)
+    }
+
+    func testAcknowledgedWriteRejectsMissingWrongMalformedAndOversizedReplies() throws {
+        let replies = [
+            "exit 0\n",
+            "printf '%s\\n' '{\"lease\":124}'\n",
+            "printf '%s\\n' 'not-json'\n",
+            "printf '%s\\n' \"$payload\"\ni=0; while [ $i -lt 7000 ]; do printf 'xxxxxxxxxx'; i=$((i+1)); done\n"
+        ]
+        for reply in replies {
+            let helper = try makeAcknowledgementHelper(reply)
+            XCTAssertThrowsError(try KarabinerCLIVariableUpdate.run(
+                executablePath: helper.path, variables: ["lease": 123], timeout: 0.5,
+                supportsAcknowledgedInput: true
+            ), reply)
+        }
+    }
+
+    func testAcknowledgementCannotArriveAfterOriginalDeadline() throws {
+        let helper = try makeAcknowledgementHelper("/bin/sleep 0.3\nprintf '%s\\n' \"$payload\"\n")
+        XCTAssertThrowsError(try KarabinerCLIVariableUpdate.run(
+            executablePath: helper.path, variables: ["lease": 123], timeout: 0.1,
+            supportsAcknowledgedInput: true
+        )) { error in
+            guard case KarabinerModeBridgeError.commandLineTimedOut = error else {
+                return XCTFail("Expected the original deadline, got \(error)")
+            }
+        }
+    }
+
+    func testAcknowledgementRequiresExactFiniteObjectAndOneFrame() throws {
+        for reply in ["printf '%s\\n' '{\"lease\":123,\"other\":1}'\n",
+                      "printf '%s\\n' '{\"lease\":true}'\n",
+                      "printf '%s' \"$payload\"\n",
+                      "printf '%s\\n%s\\n' \"$payload\" \"$payload\"\n"] {
+            let helper = try makeAcknowledgementHelper(reply)
+            XCTAssertThrowsError(try KarabinerCLIVariableUpdate.run(
+                executablePath: helper.path, variables: ["lease": 123], timeout: 0.5,
+                supportsAcknowledgedInput: true
+            ), reply)
+        }
+    }
+
+    func testCapabilityProbeSelectsAcknowledgedInputWithoutLegacyReplay() throws {
+        let helper = try makeAcknowledgementHelper("printf '%s\\n' \"$payload\"\n")
+        try KarabinerCLIVariableUpdate.run(executablePath: helper.path, variables: ["lease": 123])
+        XCTAssertEqual(try String(contentsOf: helper.appendingPathExtension("calls"), encoding: .utf8),
+                       "--help\n--set-variables-from-stdin\n")
+        for reply in ["exit 0\n", "printf '%s\\n' '{\"lease\":124}'\n"] {
+            let refused = try makeAcknowledgementHelper(reply)
+            XCTAssertThrowsError(try KarabinerCLIVariableUpdate.run(executablePath: refused.path, variables: ["lease": 123]))
+            XCTAssertEqual(try String(contentsOf: refused.appendingPathExtension("calls"), encoding: .utf8),
+                           "--help\n--set-variables-from-stdin\n", "No uncertain write may be retried through legacy arguments")
+        }
+    }
+
+    func testStalledCapabilityProbeCannotDispatchAVariableWrite() throws {
+        let helper = temporaryDirectory.appendingPathComponent("stalled-probe")
+        let calls = helper.appendingPathExtension("calls")
+        try "#!/bin/sh\nprintf '%s\\n' \"$1\" >> '\(calls.path)'\nexec /bin/sleep 30\n"
+            .write(to: helper, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: helper.path)
+        XCTAssertThrowsError(try KarabinerCLIVariableUpdate.run(executablePath: helper.path,
+            variables: ["lease": 123], timeout: 0.25)) { error in
+            guard case KarabinerModeBridgeError.commandLineTimedOut = error else {
+                return XCTFail("Expected a bounded probe failure, got \(error)")
+            }
+        }
+        XCTAssertEqual(try String(contentsOf: calls, encoding: .utf8), "--help\n")
+    }
+
+    func testEveryEarlyExitAcknowledgementIsDrained() throws {
+        let helper = try makeAcknowledgementHelper("printf '%s\\n' \"$payload\"\n")
+        for value: Int64 in 1...100 {
+            try KarabinerCLIVariableUpdate.run(executablePath: helper.path, variables: ["lease": value],
+                                               timeout: 1, supportsAcknowledgedInput: true)
+        }
+    }
+
+    func testLockDuringAcknowledgedChildCannotReplayTheOldPositiveLease() throws {
+        let helper = try makeAcknowledgementHelper("printf '%s\\n' \"$payload\"\nexec /bin/sleep 30\n")
+        let started = expectation(description: "positive write started")
+        let cleared = expectation(description: "zero written after cancellation")
+        let lock = NSLock()
+        var writes: [Int64] = []
+        let lease = KarabinerCLIModeLease(leaseDuration: 3, executablePath: { helper.path }, updateVariables: { path, values in
+            let expiry = try XCTUnwrap(values[KarabinerCLIModeLease.defaultVariableName])
+            lock.withLock { writes.append(expiry) }
+            if expiry > 0 { started.fulfill() }
+            try KarabinerCLIVariableUpdate.run(executablePath: path, variables: values, timeout: 0.2,
+                                               supportsAcknowledgedInput: true)
+            if expiry == 0 { cleared.fulfill() }
+        })
+        lease.onFailure = { error in XCTFail("A cancelled generation cannot report a new failure: \(error)") }
+        try lease.activate()
+        wait(for: [started], timeout: 1)
+        for _ in 0..<5 { try lease.renew() }
+        lease.deactivate()
+        wait(for: [cleared], timeout: 2)
+        let recorded = lock.withLock { writes }
+        XCTAssertEqual(recorded.count, 2)
+        XCTAssertGreaterThan(recorded[0], 0)
+        XCTAssertEqual(recorded[1], 0, "Only zero may follow lock; queued positive writes are obsolete")
+    }
+
+    private func makeAcknowledgementHelper(_ reply: String) throws -> URL {
+        let helper = temporaryDirectory.appendingPathComponent("ack-cli-\(UUID().uuidString)")
+        let script = """
+        #!/bin/sh
+        printf '%s\\n' "$1" >> '\(helper.appendingPathExtension("calls").path)'
+        if [ "$1" = '--help' ]; then printf '%s\\n' '--set-variables-from-stdin'; exit 0; fi
+        if [ "$1" != '--set-variables-from-stdin' ] || [ "$2" != '--verbose' ]; then exit 91; fi
+        printf '%s' "$$" > '\(temporaryDirectory.appendingPathComponent("ack-child.pid").path)'
+        IFS= read -r payload
+        \(reply)
+        """
+        try script.write(to: helper, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: helper.path)
+        return helper
     }
 
     func testLeaseDiscardsQueuedRenewalsAndCalculatesFreshExpiry() throws {
