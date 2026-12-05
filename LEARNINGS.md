@@ -3987,7 +3987,10 @@ invalidate and requalify the same host more than once. The observer must retain
 those invalidations; production deduplication would hide real receipt changes.
 The integration test's admission expectations therefore permit over-fulfilment,
 just like its existing initial-read and revocation expectations. Each phase
-still must complete before its deadline and assert the gate's resulting state.
-An explicit second write in the replacement directory reproduced the previous
-XCTest over-fulfilment crash locally before the fixture correction. Preserve
-that repeat-write coverage rather than retrying a failed hosted run unchanged.
+still must complete before its deadline. Assert admission inside the observer's
+status callback, after the gate has enabled, rather than after an async wait:
+a later valid directory event may revoke proof before the test resumes. Keep
+the lock/revocation checks, and exercise a second receipt write followed by
+explicit invalidation before the waiting test resumes. Local red/green probes
+reproduced both the over-fulfilment crash and this later-state sampling failure.
+Preserve this coverage rather than retrying failed hosted runs unchanged.

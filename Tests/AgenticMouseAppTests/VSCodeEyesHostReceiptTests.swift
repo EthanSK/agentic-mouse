@@ -298,51 +298,62 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
                 guard FileManager.default.fileExists(atPath: marker.path) else { firstRead.fulfill(); return .failure(.unqualified) }
                 return .success(proof)
             }, observeCode: { _, _, _ in {} })
+        // Inspect the state that was reported, before another valid directory
+        // event can revoke it while XCTest resumes. Found and fixed by GPT-6.1 Sol.
+        func expectAdmission(_ description: String) -> XCTestExpectation {
+            let admitted = expectation(description: description)
+            admitted.assertForOverFulfill = false
+            status = { enabled in
+                guard enabled else { return }
+                XCTAssertTrue(gate.isEnabled)
+                admitted.fulfill()
+            }
+            return admitted
+        }
         defer { observer.stop() }
         observer.start()
         await fulfillment(of: [firstRead], timeout: 3)
-        let initial = expectation(description: "directory event enables qualified hosts")
-        initial.assertForOverFulfill = false
-        lease.onActivate = { initial.fulfill() }
+        let initial = expectAdmission("directory event enables qualified hosts")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data().write(to: marker, options: .atomic)
         await fulfillment(of: [initial], timeout: 3)
-        XCTAssertTrue(gate.isEnabled)
-        let fork = expectation(description: "same supported hosts requalify after unrelated fork")
-        fork.assertForOverFulfill = false
-        lease.onActivate = { fork.fulfill() }
+        let fork = expectAdmission("same supported hosts requalify after unrelated fork")
         callbacks[222]?()
         await fulfillment(of: [fork], timeout: 3)
-        XCTAssertTrue(gate.isEnabled)
         allowed = false; observer.invalidate()
         XCTAssertFalse(gate.isEnabled)
-        let unlock = expectation(description: "unlock restores fresh proof")
-        unlock.assertForOverFulfill = false
-        lease.onActivate = { unlock.fulfill() }
+        let unlock = expectAdmission("unlock restores fresh proof")
         allowed = true; observer.refresh()
         await fulfillment(of: [unlock], timeout: 3)
-        XCTAssertTrue(gate.isEnabled)
-        lease.onActivate = nil
         let replacement = expectation(description: "directory replacement revokes obsolete proof")
         replacement.assertForOverFulfill = false
-        status = { if !$0 { replacement.fulfill() } }
+        status = { enabled in
+            if !enabled {
+                XCTAssertFalse(gate.isEnabled)
+                replacement.fulfill()
+            }
+        }
         try FileManager.default.moveItem(at: directory, to: root.appendingPathComponent("old-hosts"))
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         await fulfillment(of: [replacement], timeout: 3)
         XCTAssertFalse(gate.isEnabled)
-        let restored = expectation(description: "replacement directory is watched for a fresh receipt")
-        restored.assertForOverFulfill = false
-        lease.onActivate = { restored.fulfill() }
+        let restored = expectAdmission("replacement directory is watched for a fresh receipt")
         try Data().write(to: marker, options: .atomic)
         await fulfillment(of: [restored], timeout: 3)
-        XCTAssertTrue(gate.isEnabled)
         let refreshed = expectation(description: "another fresh receipt requalifies the replacement directory")
         refreshed.assertForOverFulfill = false
-        status = { if $0 { refreshed.fulfill() } }
+        status = {
+            if $0 {
+                XCTAssertTrue(gate.isEnabled)
+                refreshed.fulfill()
+                observer.invalidate()
+                XCTAssertFalse(gate.isEnabled)
+            }
+        }
         try Data().write(to: marker, options: .atomic)
         await fulfillment(of: [refreshed], timeout: 3)
-        XCTAssertTrue(gate.isEnabled)
-        lease.onActivate = nil; status = nil
+        XCTAssertFalse(gate.isEnabled)
+        status = nil
     }
 }
 
