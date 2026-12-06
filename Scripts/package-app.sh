@@ -167,6 +167,10 @@ cp "${BIN_PATH}/agentic-mouse-doctor" "${APP_DIR}/Contents/MacOS/agentic-mouse-d
 cp "${BIN_PATH}/agentic-mouse-supervisor" \
   "${SUPERVISOR_APP_DIR}/Contents/MacOS/AgenticMouseSupervisor"
 cp "${INFO_PLIST}" "${APP_DIR}/Contents/Info.plist"
+# Derive distributed legal notices from their canonical source files. — GPT-6.1 Sol
+cp "${REPO_ROOT}/LICENSE" "${APP_DIR}/Contents/Resources/LICENSE"
+cp "${REPO_ROOT}/LICENSING.md" "${APP_DIR}/Contents/Resources/LICENSING.md"
+ditto "${REPO_ROOT}/LICENSES" "${APP_DIR}/Contents/Resources/LICENSES"
 cp "${REPO_ROOT}/Resources/AppIcon.icns" "${APP_DIR}/Contents/Resources/AppIcon.icns"
 cp "${REPO_ROOT}/Resources/StatusIconTemplate.png" "${APP_DIR}/Contents/Resources/StatusIconTemplate.png"
 ditto "${REPO_ROOT}/Resources/en.lproj" "${APP_DIR}/Contents/Resources/en.lproj"

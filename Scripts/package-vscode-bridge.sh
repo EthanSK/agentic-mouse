@@ -21,5 +21,7 @@ mkdir -p "$(dirname "${OUTPUT_PATH}")"
   "${VSCE}" package --out "${OUTPUT_PATH}"
 )
 unzip -tq "${OUTPUT_PATH}" >/dev/null
-unzip -p "${OUTPUT_PATH}" extension/LICENSE.txt | cmp - "${REPO_ROOT}/LICENSE" # Note: VSCE normalizes the linked project license to LICENSE.txt; verify the published archive carries the exact terms.
+# VSCE normalizes the extension's own license to LICENSE.txt. Its separate
+# terms are preserved by LICENSING.md; the root offer can change independently. — GPT-6.1 Sol
+unzip -p "${OUTPUT_PATH}" extension/LICENSE.txt | cmp - "${EXTENSION_DIR}/LICENSE"
 printf 'Packaged VS Code bridge %s at %s\n' "${VERSION}" "${OUTPUT_PATH}"
