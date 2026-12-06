@@ -26,8 +26,9 @@
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 
-	<!-- Normal Dock app; only its settings window activates. The separate HUD
-	     panels remain nonactivating and cannot become key or main windows. -->
+	<!-- Keep native foreground-launch intent. At runtime, idle support uses the
+	     accessory policy; only an explicit Controls window keeps a Dock entry.
+	     The separate HUD panels remain nonactivating. — GPT-6.1 Sol -->
 
 	<key>NSHumanReadableCopyright</key>
 	<string>Speech to text with VoiceInk++ and 12 thumb controls for custom superpowers.</string>

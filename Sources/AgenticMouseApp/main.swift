@@ -13,8 +13,9 @@ if CommandLine.arguments.count == 2 && CommandLine.arguments[1] == "--check-pack
     exit(0)
 }
 
-// Establish the normal Dock application before creating windows. HUDPanel's
-// nonactivating style and key-window refusal keep legends from stealing focus.
+// Preserve LaunchServices' foreground cold-launch intent until did-finish;
+// AppDelegate then switches background starts to accessory. Only explicit
+// Controls presentation keeps a Dock entry. HUDs remain nonactivating. — GPT-6.1 Sol
 let runtimeInstanceLock: RuntimeInstanceLock
 do {
     runtimeInstanceLock = try RuntimeInstanceLock.acquire(at: RuntimeInstanceLock.defaultURL())

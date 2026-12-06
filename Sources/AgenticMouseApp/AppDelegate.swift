@@ -424,8 +424,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         codexPinNotifications.start()
         log.info("Accessibility trusted: \(permission.isTrusted)")
         refreshStatus()
-        // Finder/Dock launches activate us; `open -g` and the supervisor don't.
-        if NSApp.isActive { controlWindow.openWindow() }
+        // Preserve foreground Finder launches; background starts and supervisor
+        // recovery must settle as menu-bar support without a Dock slot. — GPT-6.1 Sol
+        if NSApp.isActive {
+            controlWindow.openWindow()
+        } else {
+            NSApp.setActivationPolicy(.accessory)
+        }
     }
 
     // Ethan: the app "keeps coming to front". AppKit also sends reopen events

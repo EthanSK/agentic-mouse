@@ -1,3 +1,13 @@
+## 2026-12-06 — Background mouse support does not keep a Dock slot
+
+Ethan wants ordinary Agentic Mouse use in the menu bar. Keep native regular
+startup long enough to preserve foreground Finder-launch intent, then make
+background starts and supervisor recovery accessory. The existing Controls
+window owns the temporary regular policy: explicit open restores it and close
+returns to accessory without quitting the runtime. Hide closes only Controls
+and unhides the nonactivating legends. Do not add an activation callback that
+opens Settings on every focus change or change Dock preferences/bookmarks.
+
 ## 2026-12-05 — Public setup pages share the packaged guides
 
 Render the website's setup, agent and reproduction pages from the canonical

@@ -4,8 +4,8 @@ import ScimitarKit
 import ScimitarUI
 import SwiftUI
 
-/// The normal app window is intentionally separate from the nonactivating HUD
-/// panels. A Dock tile must not turn a mouse legend into a focus-stealing window.
+/// Only an explicitly opened Controls window uses a normal Dock entry; closing
+/// it returns to menu-bar support without changing the nonactivating HUDs. — GPT-6.1 Sol
 @MainActor
 final class AgenticMouseWindowController: NSWindowController, NSWindowDelegate {
     var onRefresh: () -> Void = {}
@@ -35,6 +35,7 @@ final class AgenticMouseWindowController: NSWindowController, NSWindowDelegate {
 
     @objc func openWindow() {
         onRefresh()
+        NSApp.setActivationPolicy(.regular)
         NSApp.unhideWithoutActivation()
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
@@ -51,6 +52,7 @@ final class AgenticMouseWindowController: NSWindowController, NSWindowDelegate {
         // Restore the previous app so mouse text/navigation cannot target this
         // settings window just because the user closed it with Command-W.
         if NSApp.isActive { NSApp.deactivate() }
+        NSApp.setActivationPolicy(.accessory)
     }
 
     func restoreLegendsAfterHide() {
