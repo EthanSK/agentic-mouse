@@ -97,6 +97,7 @@ public struct AgenticMouseControlView: View {
                 }
                 hudSection
                 vsCodeSection
+                staySection
                 passwordSection
                 systemSection
                 configurationSection
@@ -152,6 +153,22 @@ public struct AgenticMouseControlView: View {
                 get: { snapshot.hasVSCodeTapNavigation },
                 set: { state.onSetVSCodeTapNavigation($0) }))
             Text("Off: Eyes starts on button-down. On: tap to navigate, or hold for 200 ms to review. Applies to both mice in Default and VS Code modes. Immediate Eyes requires current Better Git in every working VS Code window.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    private var staySection: some View {
+        Section("Window layout") {
+            HStack {
+                Text("Stay recovery")
+                Spacer()
+                Text(snapshot.stayRecovery).foregroundStyle(.secondary)
+                if !snapshot.hasStayRecoveryPermission {
+                    Button(snapshot.stayRecoverySetupTitle, action: state.onSetUpStayRecovery)
+                        .disabled(state.stayRecoverySetupBusy)
+                }
+            }
+            Text("Normal restore works without this access. Recovery after a display reconnect needs access to Stay and runs only when you choose Organize Windows.")
                 .font(.callout).foregroundStyle(.secondary)
         }
     }

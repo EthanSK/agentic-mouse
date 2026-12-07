@@ -20,9 +20,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.3.19</string>
+	<string>1.3.20</string>
 	<key>CFBundleVersion</key>
-	<string>433</string>
+	<string>434</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 
@@ -43,7 +43,7 @@
 	<string>Agentic Mouse needs Accessibility permission to type the characters you tap out on the mouse, and to check which text field has focus so a half-typed letter is never sent to the wrong app.</string>
 
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Agentic Mouse uses macOS System Events to send the exact keyboard shortcuts selected in app-specific mouse modes.</string>
+	<string>Agentic Mouse uses macOS System Events to send the exact keyboard shortcuts selected in app-specific mouse modes. It also uses Stay to recover the saved window layout when you choose Organize Windows.</string>
 
 	<key>NSHighResolutionCapable</key>
 	<true/>

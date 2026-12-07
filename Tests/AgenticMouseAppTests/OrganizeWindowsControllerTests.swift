@@ -4,6 +4,36 @@ import ScimitarKit
 
 @MainActor
 final class OrganizeWindowsControllerTests: XCTestCase {
+    func testAsyncRecoveryCancellationCannotCompleteTheOldMouseRequest() async throws {
+        let entered = expectation(description: "first recovery entered")
+        let finished = expectation(description: "next source completed")
+        var continuation: CheckedContinuation<Bool, Never>?
+        var attempts = 0
+        let controller = OrganizeWindowsController(operations: .init(
+            capture: { nil }, move: { _ in }, membership: { _ in [] },
+            destinationStillVisible: { _ in true }, restore: {
+                attempts += 1
+                if attempts == 1 {
+                    return await withCheckedContinuation { value in continuation = value; entered.fulfill() }
+                }
+                return true
+            }), inputAllowed: { true })
+        controller.onCompletion = { source, success in
+            XCTAssertEqual(source, .razer)
+            XCTAssertTrue(success)
+            finished.fulfill()
+        }
+        XCTAssertTrue(controller.start(source: .corsair))
+        await fulfillment(of: [entered], timeout: 2)
+        controller.cancel(source: .razer)
+        XCTAssertFalse(controller.start(source: .razer), "The other mouse cannot replace the active owner")
+        controller.cancel(source: .corsair)
+        try XCTUnwrap(continuation).resume(returning: true)
+        XCTAssertTrue(controller.start(source: .razer))
+        await fulfillment(of: [finished], timeout: 2)
+        XCTAssertEqual(attempts, 2)
+    }
+
     func testDestinationUsesWindowDisplayRatherThanFirstDisplay() throws {
         func space(_ id: Int, _ type: Int = 0) -> [String: Any] { ["ManagedSpaceID": id, "type": type] }
         let displays: [[String: Any]] = [
@@ -133,7 +163,7 @@ final class OrganizeWindowsControllerTests: XCTestCase {
         XCTAssertEqual(events.count, 4)
         XCTAssertEqual(events.first, "Organize Windows requested")
         XCTAssertTrue(events.contains { $0.contains("Multiple off-Space Chrome windows") })
-        XCTAssertEqual(Array(events.suffix(2)), ["restore", "Stay restore shortcut posted"])
+        XCTAssertEqual(Array(events.suffix(2)), ["restore", "Stay restore requested"])
     }
 
     func testUnavailableChromeInventoryDoesNotRequestStay() async {

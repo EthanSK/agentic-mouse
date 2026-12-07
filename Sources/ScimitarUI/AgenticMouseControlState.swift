@@ -19,6 +19,9 @@ public struct AgenticMouseControlSnapshot {
     public var icueInstalled = false
     public var passwordConfigured = false
     public var hasVSCodeTapNavigation = false
+    public var stayRecovery = "Checking…"
+    public var stayRecoverySetupTitle = "Set up…"
+    public var hasStayRecoveryPermission = false
     public var corsairLegend = false
     public var razerLegend = false
     public var corsairMode: String?
@@ -79,6 +82,7 @@ public final class AgenticMouseControlState: ObservableObject {
     @Published public var setupMessage: String?
     @Published public var setupTestSource: MouseSource?
     @Published public var setupTestPassed: MouseSource?
+    @Published public var stayRecoverySetupBusy = false
     private var setupTestStartedAt: TimeInterval = 0
     public var onCheckSetup: () -> Void = {}
     public var onOpenKarabiner: () -> Void = {}
@@ -92,6 +96,7 @@ public final class AgenticMouseControlState: ObservableObject {
     public var onSetPassword: () -> Void = {}
     public var onClearPassword: () -> Void = {}
     public var onSetVSCodeTapNavigation: (Bool) -> Void = { _ in }
+    public var onSetUpStayRecovery: () -> Void = {}
     public var onReload: () -> Void = {}
     public var onRetryRecovery: () -> Void = {}
     public var onLoginItems: () -> Void = {}

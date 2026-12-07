@@ -129,6 +129,8 @@ Window snapping moves windows left/right inside Agentic Mouse and needs its Acce
 
 Organize Windows additionally needs [Stay](https://cordlessdog.com/stay/), a saved layout for your displays, and Restore Windows assigned to Control–Option–Command–A. Save your own windows; do not import someone else's layout. The action is manual, never an automatic restore.
 
+For recovery after a display reconnect, name the intended saved configuration `Agentic Mouse Layout v1`. In Agentic Mouse's main window, find **Window layout** and choose **Set up…**, then allow access to Stay. Normal restore keeps working without this access. Recovery uses Stay's existing configuration only when the connected displays are a unique compatible match; unknown or ambiguous displays keep the normal shortcut. No saved window frames are overwritten. A timed-out native request is not repeated automatically.
+
 System overview actions use the enabled macOS Mission Control/Application Windows shortcuts. Check them in System Settings if their physical keyboard shortcut also fails. Other app modes use that app's ordinary shortcuts and context; install the target app and check the displayed action in a disposable document. In-game input capture can override app shortcuts; no game compatibility is implied by a successful desktop test.
 
 ## Recovery and remaining checks

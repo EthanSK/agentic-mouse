@@ -32,6 +32,16 @@ final class AgenticMouseControlStateTests: XCTestCase {
         XCTAssertEqual(snapshot.health, .attention)
     }
 
+    func testOptionalStayRecoveryDoesNotMakeWorkingMouseControlsUnavailable() {
+        var snapshot = working()
+        for state in ["Needs permission", "Open Stay", "Ready"] {
+            snapshot.stayRecovery = state
+            snapshot.hasStayRecoveryPermission = state == "Ready"
+            XCTAssertEqual(snapshot.health, .working)
+            XCTAssertNil(snapshot.issue)
+        }
+    }
+
     func testSessionGateAndPermissionTakePriority() {
         var snapshot = working()
         snapshot.accessibilityGranted = false

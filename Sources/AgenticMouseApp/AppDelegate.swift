@@ -211,6 +211,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         return controller
     }()
+    private let stayLayoutRecovery = StayLayoutRecoveryController()
+    private var stayRecoveryAuthorization: StayLayoutRecoveryController.Authorization?
     private lazy var organizeWindowsController: OrganizeWindowsController = {
         let spaces = ChromeSpaceRestorer()
         let controller = OrganizeWindowsController(
@@ -218,7 +220,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 capture: spaces.capture, move: spaces.move, membership: spaces.membership,
                 destinationStillVisible: spaces.destinationStillVisible,
                 restore: { [weak self] in
-                    guard let self else { return false }
+                    guard let self, self.mouseCommandsAllowed, self.permission.isTrusted else { return false }
+                    let outcome = await self.stayLayoutRecovery.recover(isAllowed: { [weak self] in
+                        await MainActor.run { self?.mouseCommandsAllowed == true && self?.permission.isTrusted == true }
+                    })
+                    guard !Task.isCancelled, self.mouseCommandsAllowed, self.permission.isTrusted else { return false }
+                    self.checkStayRecoveryAuthorization()
+                    switch outcome {
+                    case .requested:
+                        self.log.info("Stay recovery activation and restore accepted; individual window frames unverified")
+                        return true
+                    case .notConfirmed(let reason):
+                        self.log.notice("Stay recovery unconfirmed: \(reason)")
+                        return false
+                    case .shortcutOnly(let reason):
+                        self.log.info("Stay recovery retained ordinary shortcut: \(reason)")
+                    }
                     switch self.modeUtilityActionExecutor.perform(.organizeWindows) {
                     case .success:
                         return true
@@ -483,6 +500,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.vsCodeNavigationPreferences.hasTapNavigation = enabled
             self.refreshStatus()
         }
+        controlState.onSetUpStayRecovery = { [weak self] in self?.setUpStayRecovery() }
         controlState.onReload = { [weak self] in self?.reload() }
         controlState.onCheckSetup = { [weak self] in self?.refreshSetup(force: true) }
         controlState.onOpenKarabiner = {
@@ -529,6 +547,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         controlWindow.installApplicationMenu()
         refreshSetup(force: true)
+        checkStayRecoveryAuthorization()
+    }
+
+    // A status read cannot prompt, restore or change displays. Setup is a
+    // separate explicit user action, never a background permission request. — GPT-6.1 Sol
+    private func checkStayRecoveryAuthorization(request: Bool = false) {
+        guard !controlState.stayRecoverySetupBusy else { return }
+        controlState.stayRecoverySetupBusy = true
+        Task { [weak self] in
+            guard let self else { return }
+            self.stayRecoveryAuthorization = await self.stayLayoutRecovery.authorization(request: request)
+            self.log.info("Stay recovery Automation status: \(self.stayRecoveryAuthorization?.rawValue ?? "unknown")")
+            self.controlState.stayRecoverySetupBusy = false
+            self.refreshStatus()
+        }
+    }
+
+    private func setUpStayRecovery() {
+        guard !controlState.stayRecoverySetupBusy else { return }
+        switch stayRecoveryAuthorization {
+        case .permission: checkStayRecoveryAuthorization(request: true)
+        case .denied:
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+                NSWorkspace.shared.open(url)
+            }
+        case .unavailable:
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.cordlessdog.Stay") {
+                let options = NSWorkspace.OpenConfiguration()
+                options.activates = false
+                NSWorkspace.shared.openApplication(at: url, configuration: options) { [weak self] _, _ in
+                    Task { @MainActor [weak self] in self?.checkStayRecoveryAuthorization() }
+                }
+            } else if let url = URL(string: "https://cordlessdog.com/stay/") { NSWorkspace.shared.open(url) }
+        case .ready: break
+        case .busy: checkStayRecoveryAuthorization()
+        case nil: checkStayRecoveryAuthorization()
+        }
     }
 
     private func refreshSetup(force: Bool = false) {
@@ -3901,6 +3956,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         snapshot.passwordConfigured = StoredPasswordKeychain.isConfigured
         snapshot.hasVSCodeTapNavigation = vsCodeNavigationPreferences.hasTapNavigation
+        snapshot.stayRecovery = stayRecoveryAuthorization?.rawValue ?? "Checking…"
+        snapshot.hasStayRecoveryPermission = stayRecoveryAuthorization == .ready
+        switch stayRecoveryAuthorization {
+        case .denied: snapshot.stayRecoverySetupTitle = "Open Settings"
+        case .unavailable:
+            snapshot.stayRecoverySetupTitle = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.cordlessdog.Stay") == nil ? "Get Stay" : "Open Stay"
+        case .ready, .permission, .busy, nil: snapshot.stayRecoverySetupTitle = "Set up…"
+        }
         snapshot.corsairLegend = defaultMapHintCoordinators[.corsair]?.isShowingHint == true
         snapshot.razerLegend = defaultMapHintCoordinators[.razer]?.isShowingHint == true
         snapshot.corsairMode = modePickerCoordinators[.corsair]?.activeModeTitle

@@ -9,7 +9,7 @@ final class OrganizeWindowsController {
         var move: (ChromeSpaceRestorer.Target) throws -> Void
         var membership: (UInt32) throws -> [UInt64]
         var destinationStillVisible: (ChromeSpaceRestorer.Target) throws -> Bool
-        var restore: () -> Bool
+        var restore: () async -> Bool
     }
     private let operations: Operations
     private let inputAllowed: () -> Bool
@@ -58,8 +58,9 @@ final class OrganizeWindowsController {
                     guard arrived else { throw ChromeSpaceRestorer.Failure.moveFailed }
                 }
                 try self.check(token)
-                succeeded = self.operations.restore()
-                self.onDiagnostic?(succeeded ? "Stay restore shortcut posted" : "Stay shortcut could not be posted")
+                succeeded = await self.operations.restore()
+                try self.check(token)
+                self.onDiagnostic?(succeeded ? "Stay restore requested" : "Stay restore request was not confirmed")
             } catch {
                 self.onDiagnostic?("Organize Windows failed: \(String(describing: error))")
             }
