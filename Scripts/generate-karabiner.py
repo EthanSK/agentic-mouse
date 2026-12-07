@@ -87,93 +87,50 @@ VSCODE_EYES_BEGIN_V1_EXPIRY = "agentic_mouse_vscode_eyes_begin_expires_at"
 def vscode_hold_templates(
     binding: dict[str, Any], output_context: list[dict[str, Any]] | None = None
 ) -> list[dict[str, Any]]:
-    """Capture on press, choose navigation or staging on release, and keep Undo atomic."""
+    """Send owned edges; the existing native classifier owns timing. — GPT-6.1 Sol"""
     source = binding["id"].split("-", 1)[0]
     cell = 8 if "next" in binding["action"] else 5
     pending = f"agentic_mouse_{source}_vscode_hold_{cell}"
-    wheel_armed = f"{pending}_wheel_armed"
     frontmost = {"type": "frontmost_application_if", "bundle_identifiers": [r"^com\.microsoft\.VSCode(?:Insiders)?$"]}
     output_conditions = [frontmost] + (copy.deepcopy(output_context) if output_context is not None else [
         {"type": "expression_unless", "expression": _active_expression(f"agentic_mouse_mode_picker_{source}_expires_at")}
     ])
-    # Eyes release belongs to the manipulator selected on button-down, even
-    # after a page lease changes. Keep device, held/cancel state and Code focus;
-    # _secure_rules still rechecks the unlocked-session lease. — GPT-6.1 Sol
-    release_conditions = [frontmost] + [
-        copy.deepcopy(condition) for condition in (output_context or [])
-        if condition["type"] == "device_if"
-    ]
+    # Keep the selected down's terminal edge across page/lease changes. The
+    # global secure adapter rechecks the unlocked lease at every output.
+    # Found by GPT-6.1 Sol. Fixed by GPT-6.1 Sol.
+    release_conditions = [frontmost] + [copy.deepcopy(c) for c in (output_context or []) if c["type"] == "device_if"]
     enabled = [frontmost, {"type": "variable_unless", "name": VSCODE_LEGACY_STAGE_FLAG, "value": 1}]
-    feedback_modifiers = ["left_command", "left_shift"] if source == "razer" else ["left_control", "left_option", "left_command"]
-    navigation_modifiers = ["left_command", "left_shift"] if source == "razer" else ["left_control", "left_command"]
-    cancel_origin = {"key_code": "f14", "modifiers": navigation_modifiers, "repeat": False, "conditions": copy.deepcopy(output_conditions)}
-    clear_feedback = {"key_code": "f15", "modifiers": feedback_modifiers, "repeat": False, "conditions": copy.deepcopy(output_conditions)}
-    def wheel_command(phase: str, conditions: list[dict[str, Any]]) -> dict[str, Any]:
-        return {
-            "send_user_command": {"payload": {
-                "command": "agentic_mouse_wheel_chord",
-                "control": "vsCodeStageRange",
-                "source": source,
-                "phase": phase,
-            }},
-            "repeat": False,
-            "conditions": copy.deepcopy(conditions),
-        }
-    not_cancelled = {"type": "variable_unless", "name": pending, "value": 3}
+    scope = "enteredVSCode" if output_context is not None else "defaultLayer"
+
+    def edge(event: str, eyes: bool, conditions: list[dict[str, Any]]) -> dict[str, Any]:
+        return {"send_user_command": {"payload": {
+            "command": "agentic_mouse_vscode_navigation", "source": source,
+            "direction": "next" if cell == 8 else "previous", "event": event,
+            "scope": scope, "initialEyes": eyes,
+        }}, "repeat": False, "conditions": copy.deepcopy(conditions)}
+
     if "-while-" in binding["action"]:
-        return [{
-            "conditions": enabled + [{"type": "expression_if", "expression": f"{pending} == 1 or {pending} == 2 or {pending} == 3"}],
-            "to": [
-                wheel_command("release", []),
-                {"set_variable": {"name": wheel_armed, "value": 0}},
-                copy.deepcopy(cancel_origin),
-                {"key_code": "f16", "repeat": False, "conditions": [{"type": "variable_unless", "name": pending, "value": 3}] + copy.deepcopy(output_conditions)},
-                {"set_variable": {"name": pending, "value": 3}},
-                copy.deepcopy(clear_feedback),
-            ],
-        }]
-    short = {"type": "variable_if", "name": pending, "value": 1}
-    held = {"type": "variable_if", "name": pending, "value": 2}
-    legacy = {
-        "conditions": enabled,
-        "parameters": {"basic.to_if_held_down_threshold_milliseconds": 200, "basic.to_if_alone_timeout_milliseconds": 200},
-        "to": [
-            {"set_variable": {"name": pending, "value": 1}},
-            {"set_variable": {"name": wheel_armed, "value": 0}},
-            {"key_code": "f13" if cell == 8 else "f17", "modifiers": navigation_modifiers, "repeat": False, "conditions": copy.deepcopy(output_conditions)},
-        ],
-        "to_if_held_down": [
-            {"set_variable": {"name": pending, "value": 2}, "conditions": [short]},
-            {"key_code": "f20", "modifiers": feedback_modifiers, "repeat": False, "conditions": [not_cancelled] + copy.deepcopy(output_conditions)},
-            wheel_command("press", [not_cancelled] + output_conditions),
-            {"set_variable": {"name": wheel_armed, "value": 1}, "conditions": [not_cancelled] + copy.deepcopy(output_conditions)},
-        ],  # Better Git needs an explicit readiness event to change fire to explosion before release; this command never stages. (Codex task: 01a039f7-873c-7c30-b3dc-af8a6724ace5)
-        "to_if_alone": [{"set_variable": {"name": pending, "value": 1}, "conditions": [{"type": "expression_if", "expression": f"{pending} == 1 or {pending} == 2"}]}],  # Karabiner checks original event duration before after-key-up output; a delayed hold timer must not stage a fast click. (Codex task: 01a039f7-873c-7c30-b3dc-af8a6724ace5)
-        "to_after_key_up": [
-            wheel_command("release", []),
-            {"set_variable": {"name": wheel_armed, "value": 0}},
-            {**copy.deepcopy(cancel_origin), "conditions": [short] + copy.deepcopy(release_conditions)},
-            {"key_code": "f18" if cell == 8 else "f19", "modifiers": navigation_modifiers, "repeat": False, "conditions": [held] + copy.deepcopy(release_conditions)},
-            {"set_variable": {"name": pending, "value": 0}},
-            {**copy.deepcopy(clear_feedback), "conditions": copy.deepcopy(release_conditions)},
-        ],  # Every hold stages independently. Undo is only the held adjacent-button chord; never restore double-hold undo. (Codex task: 01a039f7-873c-7c30-b3dc-af8a6724ace5)
-    }
-    # Ethan's fresh Default hold starts in Eyes. Enable only after the running
-    # Better Git hosts are qualified; installed extension files are not proof.
-    # Karabiner selects one complete lifecycle on down, so expiry during a hold
-    # cannot change its finish/cancel/release path or its bootstrap identity.
-    modern = copy.deepcopy(legacy)
+        return [{"conditions": enabled + [{"type": "expression_if", "expression": f"{pending} == 1 or {pending} == 3"}],
+                 "to": [edge("cancel", False, output_conditions),
+                        {"set_variable": {"name": pending, "value": 3}}]}]
+
+    # This bit routes only physical partners/releases. It never represents a
+    # readiness deadline. No CLI write can race a release and rearm a new hold.
+    # Native immediate Eyes has no timer; legacy tap opts into its existing one.
+    # Found by Claude Opus 5.5 + GPT-6.1 Sol. Fixed by GPT-6.1 Sol.
+    lifecycle = {"conditions": enabled,
+        "to": [{"set_variable": {"name": pending, "value": 1}}, edge("press", False, output_conditions)],
+        "to_after_key_up": [edge("release", False, release_conditions),
+                            {"set_variable": {"name": pending, "value": 0}}]}
+    modern = copy.deepcopy(lifecycle)
     gate = _active_expression(VSCODE_EYES_BEGIN_EXPIRY)
-    # Corsair's wire stayed the same. Razer side 5/8 must wait for the new
-    # receiver so only the lower button on top can trigger Agent Flow dictation.
     if source == "corsair":
         gate = f"({gate}) or ({_active_expression(VSCODE_EYES_BEGIN_V1_EXPIRY)})"
-    legacy["conditions"].append({"type": "expression_unless", "expression": gate})
+    lifecycle["conditions"].append({"type": "expression_unless", "expression": gate})
     modern["conditions"].append({"type": "expression_if", "expression": gate})
-    modern["to"][2]["modifiers"] = (["left_control", "left_option"]
-        if source == "razer" else ["left_control", "left_command", "left_shift"])
-    modern["to_if_held_down"][2]["send_user_command"]["payload"]["initialPreview"] = True
-    return [legacy, modern]
+    modern["to"][1]["send_user_command"]["payload"]["initialEyes"] = True
+    modern["to_after_key_up"][0]["send_user_command"]["payload"]["initialEyes"] = True
+    return [lifecycle, modern]
 
 
 def vscode_preview_partner_template(binding: dict[str, Any]) -> dict[str, Any] | None:
@@ -777,30 +734,32 @@ def youtube_wheel_click_routes(
 
 
 def vscode_stage_play_wheel_routes(wheel: dict[str, Any]) -> list[dict[str, Any]]:
-    """Wheel-click Play borrows only an already-ready same-source review hold. — GPT-6.1 Sol"""
+    """Route clicks to the native owner; readiness never mirrors through CLI. — GPT-6.1 Sol"""
     source = wheel["id"].split("-", 1)[0]
     if source not in ("corsair", "razer"):
         return []
-    armed = [f"agentic_mouse_{source}_vscode_hold_{cell}_wheel_armed" for cell in (5, 8)]
+    held = [f"agentic_mouse_{source}_vscode_hold_{cell}" for cell in (5, 8)]
     other = "razer" if source == "corsair" else "corsair"
-    sole_owner = [{"type": "expression_if", "expression": f"{name} == 0"}
-                  for name in [f"agentic_mouse_{other}_vscode_hold_{cell}_wheel_armed" for cell in (5, 8)]]
+    sole_owner = {"type": "expression_unless", "expression":
+        f"agentic_mouse_{other}_vscode_hold_5 == 1 or agentic_mouse_{other}_vscode_hold_8 == 1"}
     frontmost = {"type": "frontmost_application_if", "bundle_identifiers": [r"^com\.microsoft\.VSCode$"]}
     result = []
-    for index, variable in enumerate(armed):
+    for index, variable in enumerate(held):
         result.append({
             "type": "basic", "from": copy.deepcopy(wheel["from"]),
             "conditions": copy.deepcopy(wheel["conditions"]) + [frontmost,
                 {"type": "variable_if", "name": variable, "value": 1},
-                {"type": "variable_if", "name": armed[1-index], "value": 0}, *sole_owner],
+                {"type": "variable_if", "name": held[1-index], "value": 0}, sole_owner],
             "to": [{"send_user_command": {"payload": {
                 "command": "agentic_mouse_vscode_stage_preview_play", "source": source,
             }}, "repeat": False}],
         })
-    # A held review click without a usable direction must not toggle global media. — GPT-6.1 Sol
+    # Simultaneous owners are ambiguous. Neither click may reach global media.
+    # Native readiness handles the optional legacy pre-ready media click.
+    # — GPT-6.1 Sol
     result.append({"type": "basic", "from": copy.deepcopy(wheel["from"]),
                    "conditions": copy.deepcopy(wheel["conditions"]) + [frontmost,
-                       {"type": "expression_if", "expression": f"{armed[0]} != 0 or {armed[1]} != 0"}], "to": []})
+                       {"type": "expression_if", "expression": f"{held[0]} == 1 or {held[1]} == 1"}], "to": []})
     return result
 
 

@@ -221,7 +221,8 @@ final class ApplicationShortcutDispatcher {
     func perform(
         _ shortcut: Shortcut,
         targetBundleIdentifier: String,
-        targetDisplayName: String
+        targetDisplayName: String,
+        targetProcessIdentifier: pid_t? = nil
     ) -> Result<Void, DispatchError> {
         guard inputAllowed() else {
             return .failure(DispatchError(
@@ -233,8 +234,11 @@ final class ApplicationShortcutDispatcher {
                 description: "Accessibility permission is required for \(targetDisplayName) shortcuts"
             ))
         }
-        guard let pid = targetProcessResolver(targetBundleIdentifier) else {
+        guard let pid = targetProcessIdentifier ?? targetProcessResolver(targetBundleIdentifier) else {
             return .failure(DispatchError(description: "\(targetDisplayName) is not running"))
+        }
+        if targetProcessIdentifier != nil, !targetProcessIsActive(pid) {
+            return .failure(DispatchError(description: "\(targetDisplayName) must be frontmost for this shortcut"))
         }
 
         if shortcut.character != nil {
@@ -483,6 +487,26 @@ enum VSCodeModeShortcutResolver {
                 .cancelNavigationHold: 107,
             ]
             return .init(keyCode: codes[command]!, flags: flags)
+        case .beginNextEyesHold, .beginPreviousEyesHold:
+            // Capture atomic Eyes at BEGIN. Its untouched preview is excluded
+            // on release even if the separate mode URI arrives out of order.
+            // — GPT-6.1 Sol
+            guard source.isPhysicalAdapter else { return nil }
+            let flags: CGEventFlags = source == .razer
+                ? [.maskControl, .maskAlternate]
+                : [.maskControl, .maskCommand, .maskShift]
+            return .init(keyCode: command == .beginNextEyesHold ? 105 : 64, flags: flags)
+        case .cancelMouseHoldAndUndo:
+            // One strict source-owned receiver action; never retry a bare F16.
+            guard source.isPhysicalAdapter else { return nil }
+            return .init(keyCode: 106, flags: source == .razer
+                ? [.maskControl, .maskAlternate] : [.maskControl, .maskAlternate, .maskCommand])
+        case .cancelMouseHold:
+            // Source-owned cancellation only, never bare F16 or a recorder's
+            // Control-Shift-Option chord. Better Git owns all Git/Undo effects.
+            guard source.isPhysicalAdapter else { return nil }
+            return .init(keyCode: 107, flags: source == .razer
+                ? [.maskControl, .maskAlternate] : [.maskControl, .maskAlternate, .maskCommand])
         case .stageHoldReady, .stageHoldClear:
             let flags: CGEventFlags = source == .razer
                 ? [.maskCommand, .maskShift]

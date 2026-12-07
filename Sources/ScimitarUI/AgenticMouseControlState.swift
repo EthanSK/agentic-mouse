@@ -18,6 +18,7 @@ public struct AgenticMouseControlSnapshot {
     public var icue = "unknown"
     public var icueInstalled = false
     public var passwordConfigured = false
+    public var hasVSCodeTapNavigation = false
     public var corsairLegend = false
     public var razerLegend = false
     public var corsairMode: String?
@@ -90,6 +91,7 @@ public final class AgenticMouseControlState: ObservableObject {
     public var onExitMode: (MouseSource) -> Void = { _ in }
     public var onSetPassword: () -> Void = {}
     public var onClearPassword: () -> Void = {}
+    public var onSetVSCodeTapNavigation: (Bool) -> Void = { _ in }
     public var onReload: () -> Void = {}
     public var onRetryRecovery: () -> Void = {}
     public var onLoginItems: () -> Void = {}

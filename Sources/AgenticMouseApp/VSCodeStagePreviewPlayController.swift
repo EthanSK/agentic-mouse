@@ -122,5 +122,5 @@ final class VSCodeStagePreviewPlayController {
     }
 
     private static let renewalInterval: TimeInterval = 0.25
-    private static let leaseDuration: TimeInterval = 0.75
+    static let leaseDuration: TimeInterval = 0.75
 }

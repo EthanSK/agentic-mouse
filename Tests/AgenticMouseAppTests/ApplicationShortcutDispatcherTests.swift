@@ -268,10 +268,46 @@ final class ApplicationShortcutDispatcherTests: XCTestCase {
         }
     }
 
+    func testAtomicEyesBeginKeepsItsExactSourceAndDirectionChords() {
+        for source in [MouseSource.corsair, .razer] {
+            let flags: CGEventFlags = source == .corsair
+                ? [.maskControl, .maskCommand, .maskShift] : [.maskControl, .maskAlternate]
+            XCTAssertEqual(VSCodeModeShortcutResolver.shortcut(for: .beginNextEyesHold, source: source),
+                           .init(keyCode: 105, flags: flags))
+            XCTAssertEqual(VSCodeModeShortcutResolver.shortcut(for: .beginPreviousEyesHold, source: source),
+                           .init(keyCode: 64, flags: flags))
+            XCTAssertEqual(VSCodeModeShortcutResolver.shortcut(for: .cancelMouseHoldAndUndo, source: source),
+                           .init(keyCode: 106, flags: source == .razer
+                            ? [.maskControl, .maskAlternate] : [.maskControl, .maskAlternate, .maskCommand]))
+            XCTAssertEqual(VSCodeModeShortcutResolver.shortcut(for: .cancelMouseHold, source: source),
+                           .init(keyCode: 107, flags: source == .razer
+                            ? [.maskControl, .maskAlternate] : [.maskControl, .maskAlternate, .maskCommand]))
+        }
+        XCTAssertNil(VSCodeModeShortcutResolver.shortcut(for: .cancelMouseHoldAndUndo, source: .wand))
+        XCTAssertNil(VSCodeModeShortcutResolver.shortcut(for: .cancelMouseHold, source: .wand))
+    }
+
+    func testCapturedHoldPIDDoesNotResolveAReplacementCodeAndMustStayFrontmost() {
+        var foreground: pid_t = 73
+        var events: [pid_t] = []
+        let dispatcher = ApplicationShortcutDispatcher(targetProcessResolver: { _ in
+            XCTFail("A captured physical hold cannot resolve another Code process"); return 99
+        }, postEvent: { pid, _, _, _ in events.append(pid); return true },
+        targetProcessIsActive: { $0 == foreground }, accessibilityTrusted: { true }, inputAllowed: { true })
+        let shortcut = ApplicationShortcutDispatcher.Shortcut(keyCode: 105, flags: [.maskControl, .maskCommand, .maskShift])
+        guard case .success = dispatcher.perform(shortcut, targetBundleIdentifier: "com.microsoft.VSCode",
+            targetDisplayName: "VS Code", targetProcessIdentifier: 73) else { return XCTFail("Exact frontmost owner") }
+        XCTAssertEqual(events, [73, 73])
+        foreground = 99
+        guard case .failure = dispatcher.perform(shortcut, targetBundleIdentifier: "com.microsoft.VSCode",
+            targetDisplayName: "VS Code", targetProcessIdentifier: 73) else { return XCTFail("Old owner lost foreground") }
+        XCTAssertEqual(events, [73, 73])
+    }
+
     func testStageFeedbackCannotContainVoiceInkModifierOnlyChord() throws {
         let voiceInk: CGEventFlags = [.maskControl, .maskShift, .maskAlternate]
         for source in MouseSource.allCases {
-            for command in [VSCodeModeCommand.stageHoldReady, .stageHoldClear, .beginNextChangeHold, .beginPreviousChangeHold, .finishNextChangeHold, .finishPreviousChangeHold, .cancelNavigationHold] {
+            for command in [VSCodeModeCommand.stageHoldReady, .stageHoldClear, .beginNextChangeHold, .beginPreviousChangeHold, .beginNextEyesHold, .beginPreviousEyesHold, .cancelMouseHoldAndUndo, .cancelMouseHold, .finishNextChangeHold, .finishPreviousChangeHold, .cancelNavigationHold] {
                 let shortcut = try XCTUnwrap(VSCodeModeShortcutResolver.shortcut(for: command, source: source))
                 XCTAssertNotEqual(shortcut.flags.intersection(voiceInk), voiceInk)
             }

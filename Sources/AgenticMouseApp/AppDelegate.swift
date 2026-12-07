@@ -102,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let wandVirtualWheel = WandVirtualWheel()
     private var wandRejectedPayloadCount = 0
     private var vsCodeModeGestureClassifiers: [MouseSource: VSCodeModeGestureClassifier] = [:]
+    private let vsCodeNavigationPreferences = VSCodeNavigationPreferences()
     private var stageWheelInFlight: [MouseSource: UUID] = [:]
     private let vsCodeStagePreviewModifier = VSCodeStagePreviewModifierState()
     private var vsCodeInitialPreviewSources = Set<MouseSource>()
@@ -475,6 +476,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         controlState.onSetPassword = { [weak self] in self?.promptToStoreKeysPassword() }
         controlState.onClearPassword = { [weak self] in self?.confirmClearKeysPassword() }
+        controlState.onSetVSCodeTapNavigation = { [weak self] enabled in
+            guard let self else { return }
+            // Ethan: single-tap navigation is an old, opt-in setting. A changed
+            // preference never reclassifies an already captured physical hold.
+            self.vsCodeNavigationPreferences.hasTapNavigation = enabled
+            self.refreshStatus()
+        }
         controlState.onReload = { [weak self] in self?.reload() }
         controlState.onCheckSetup = { [weak self] in self?.refreshSetup(force: true) }
         controlState.onOpenKarabiner = {
@@ -751,6 +759,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func handleSessionLocked() {
+        vsCodeModeGestureClassifiers.values.forEach { $0.cancel() }
         vsCodeEyesReceiptObserver.invalidate()
         vsCodeEyesBeginGate.reset()
         wandNewChatService.reset()
@@ -1383,6 +1392,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.colorProofCoordinator?.handleDeviceLost(.razer)
                 self?.modePickerCoordinators[.razer]?.handleDeviceLost(.razer)
                 self?.defaultMapHintCoordinators[.razer]?.cancel()
+                self?.vsCodeModeGestureClassifiers[.razer]?.cancel()
+                self?.wheelChordMonitor?.clear(source: .razer)
                 self?.refreshStatus()
             },
             onRecovered: { [weak self] in
@@ -1466,13 +1477,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 scheduler: DispatchTickScheduler()
             )
             vsCodeModeGestureClassifiers[source] = vsCodeGestures
-            vsCodeGestures.onStageHoldReadyChange = { [weak self] ready in
-                guard let self, self.mouseCommandsAllowed else { return }
+            vsCodeGestures.onStageHoldReadyChange = { [weak self, weak vsCodeGestures] ready in
+                guard let self, let vsCodeGestures, self.mouseCommandsAllowed else { return }
+                if let hold = vsCodeGestures.physicalHoldContext {
+                    if ready, !self.matchesVSCodeNavigationScope(hold.press) { return }
+                    if !vsCodeGestures.emitPhysicalCommand(ready ? .stageHoldReady : .stageHoldClear), ready {
+                        vsCodeGestures.cancel()
+                    }
+                    return
+                }
+                guard !source.isPhysicalAdapter else { return }
                 self.performVSCodeModeCommand(ready ? .stageHoldReady : .stageHoldClear, source: source)
             }
-            vsCodeGestures.onStageRangeWheelReadyChange = { [weak self] ready in
+            vsCodeGestures.onStageRangeWheelReadyChange = { [weak self, weak vsCodeGestures] ready in
                 // Never arm the shared Quartz wheel tap for the wand.
-                guard let self, self.mouseCommandsAllowed, source.isPhysicalAdapter else { return }
+                guard let self, let vsCodeGestures, source.isPhysicalAdapter else { return }
+                if ready {
+                    guard self.mouseCommandsAllowed else { return }
+                    guard let hold = vsCodeGestures.physicalHoldContext else { return }
+                    guard vsCodeGestures.canDeliverPhysicalHold else { vsCodeGestures.cancel(); return }
+                    guard self.matchesVSCodeNavigationScope(hold.press) else { return }
+                    if hold.startsInEyes { self.vsCodeInitialPreviewSources.insert(source) }
+                    else { self.vsCodeInitialPreviewSources.remove(source) }
+                }
                 self.wheelChordMonitor?.handle(
                     WheelChordCommand(
                         control: .vsCodeStageRange,
@@ -1518,11 +1545,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     // can reroute button-up, so selected files never keep their bombs.
                     // The wand never holds a Better Git transaction and must not
                     // clear the Corsair-tagged one it shares transport flags with.
-                    if source.isPhysicalAdapter,
+                    if source.isPhysicalAdapter, vsCodeGestures.physicalHoldContext == nil,
                        self.currentFrontmostAppModeContext().target == .vsCode {
                         self.performVSCodeModeCommand(.stageHoldClear, source: source)
                     }
-                    self.vsCodeModeGestureClassifiers[source]?.cancel()
+                    if vsCodeGestures.physicalHoldContext == nil || !vsCodeGestures.canDeliverPhysicalHold {
+                        vsCodeGestures.cancel()
+                    } else {
+                        vsCodeGestures.cancelPendingPress()
+                    }
                     if self.defaultMapHintCoordinators[source]?.suspendForMode() != nil {
                         self.suspendedDefaultMapSources.insert(source)
                     }
@@ -1536,7 +1567,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     // sleep, device loss, or lease failure. Drop any bounded
                     // click still awaiting classification so a teardown can
                     // never emit a late Better Git command.
-                    self.vsCodeModeGestureClassifiers[source]?.cancel()
+                    if vsCodeGestures.physicalHoldContext == nil || !vsCodeGestures.canDeliverPhysicalHold {
+                        vsCodeGestures.cancel()
+                    } else {
+                        vsCodeGestures.cancelPendingPress()
+                    }
                     self.multiTapCoordinators[source]?.exit(reason: .userRequested)
                     if self.mouseCommandsAllowed,
                        self.suspendedDefaultMapSources.remove(source) != nil {
@@ -1656,7 +1691,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     guard let classifier = self.vsCodeModeGestureClassifiers[source] else {
                         return false
                     }
-                    let preview = classifier.handleAdjacentPreviewChord(cell: cell, phase: phase)
+                    let preview = source.isPhysicalAdapter ? (handled: false, direction: nil as VSCodeStagePreviewDirection?)
+                        : classifier.handleAdjacentPreviewChord(cell: cell, phase: phase)
                     if preview.handled {
                         if let direction = preview.direction {
                             self.performVSCodeStagePreviewPress(direction, source: source)
@@ -1664,17 +1700,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         return true
                     }
                     guard let action = VSCodeModeAction.action(for: cell) else { return false }
-                    if classifier.handleStageRangeNavigationChord(
+                    if !source.isPhysicalAdapter, classifier.handleStageRangeNavigationChord(
                         action: action,
                         phase: phase
                     ) { return true }
-                    if phase == .press, classifier.handleUndoChord(cell: cell, emit: { [weak self] command in
+                    if !source.isPhysicalAdapter, phase == .press, classifier.handleUndoChord(cell: cell, emit: { [weak self] command in
                         guard let self, self.mouseCommandsAllowed else { return }
                         self.performVSCodeModeCommand(command, source: source)
                     }) { return true }
                     if action == .nextChange || action == .previousChange {
-                        // Physical mice use the top-level Karabiner action
-                        // even in this page. Only the wand needs a classifier.
+                        // Physical mice already reached this same classifier
+                        // through the typed exact-device navigation edge.
                         guard !source.isPhysicalAdapter else { return true }
                         classifier.handleNavigation(action: action, phase: phase, inputTime: inputTime) { [weak self] command in
                             guard let self, self.mouseCommandsAllowed else { return }
@@ -2115,6 +2151,111 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    /// Physical down keeps the exact Code application and qualified host set;
+    /// page changes do not choose a new release owner. Modern Eyes is mandatory
+    /// for immediate review, so a quick up cannot fall back to staging a legacy
+    /// captured file. — GPT-6.1 Sol
+    private func handleVSCodeNavigation(_ command: VSCodeNavigationCommand, inputTime: TimeInterval) {
+        guard let classifier = vsCodeModeGestureClassifiers[command.source] else { return }
+        if command.event != .press {
+            _ = classifier.handlePhysicalNavigation(command, inputTime: inputTime,
+                hasTapNavigation: vsCodeNavigationPreferences.hasTapNavigation,
+                allowed: { false }, emit: { _, _ in })
+            return
+        }
+        guard mouseCommandsAllowed, permission.isTrusted, matchesVSCodeNavigationScope(command),
+              let application = NSWorkspace.shared.frontmostApplication,
+              ["com.microsoft.VSCode", "com.microsoft.VSCodeInsiders"].contains(application.bundleIdentifier ?? "")
+        else { return }
+        let hasTapNavigation = vsCodeNavigationPreferences.hasTapNavigation
+        // A clear/enable write to Karabiner may lag this already-qualified
+        // native proof. Keep raw metadata for release pairing, never as the
+        // default-off behavior selector. Found by GPT-6.1 Sol (Better Git owner).
+        // Fixed by GPT-6.1 Sol.
+        let startsInEyes = command.startsInEyes(hasTapNavigation: hasTapNavigation)
+        let owners = VSCodeEyesHostProof.captureOwners(startsInEyes: startsInEyes,
+            applicationPID: application.processIdentifier, available: vsCodeEyesReceiptObserver.atomicNavigationOwner)
+        let host = owners.input
+        guard !startsInEyes || host?.code.pid == application.processIdentifier else {
+            log.notice("VS Code navigation rejected: atomic Eyes host is not qualified")
+            modeHUDPresenters[command.source]?.flashProblem("Better Git isn't ready. Release, then press again.")
+            return
+        }
+        guard hasTapNavigation || (VSCodeNavigationCommand.immediateEyesCapabilities.isSubset(of: host?.capabilities ?? [])
+            && host?.hasCurrentNativeProcesses == true) else {
+            log.notice("VS Code navigation rejected: explicit Undo/cancel host is not qualified")
+            modeHUDPresenters[command.source]?.flashProblem("Better Git isn't ready. Release, then press again.")
+            return
+        }
+        let originalTargetAdmission = { [weak self, application] in
+            let present: Bool
+            switch command.source {
+            case .corsair: present = self?.corsairHardwarePresent == true
+            case .razer: present = self?.razerRecoveryMonitor?.isPresent == true
+            case .wand: present = false
+            }
+            return VSCodePhysicalHoldAdmission(hasSessionAccess: self?.mouseCommandsAllowed == true,
+                hasAccessibility: self?.permission.isTrusted == true,
+                hasOriginalForegroundTarget: !application.isTerminated
+                    && NSWorkspace.shared.frontmostApplication?.processIdentifier == application.processIdentifier,
+                hasSourceDevice: present)
+        }
+        _ = classifier.handlePhysicalNavigation(command, inputTime: inputTime,
+            hasTapNavigation: hasTapNavigation,
+            allowed: { [weak self] in
+                guard let self, originalTargetAdmission().allowsInput else { return false }
+                return !startsInEyes || self.vsCodeEyesReceiptObserver.atomicNavigationOwner == host
+            }, cancel: { [weak self, weak classifier, application] context in
+                guard let self, let classifier,
+                      classifier.physicalHoldContext?.generation == context.generation,
+                      originalTargetAdmission().allowsCapturedCancellation,
+                      owners.cleanup?.canCancelCapturedHold() == true,
+                      let shortcut = VSCodeModeShortcutResolver.shortcut(for: .cancelMouseHold, source: command.source)
+                else {
+                    self?.log.notice("VS Code hold cleanup unconfirmed: original target/activation is not provable")
+                    return
+                }
+                // This can only cancel the captured receiver hold. FINISH and
+                // Undo retain full live proof; a replacement host is never used.
+                // Found by Claude Opus 5.5; fixed by GPT-6.1 Sol.
+                let result = self.applicationShortcutDispatcher.perform(shortcut,
+                    targetBundleIdentifier: application.bundleIdentifier ?? "com.microsoft.VSCode",
+                    targetDisplayName: AppSpecificTarget.vsCode.displayName,
+                    targetProcessIdentifier: application.processIdentifier)
+                if case .failure(let error) = result {
+                    self.log.notice("VS Code hold cleanup unconfirmed: \(error.description)")
+                } else {
+                    self.log.info("VS Code \(command.source.rawValue) cancel-only sent; hold=\(context.generation); receiver unconfirmed")
+                }
+            }, emit: { [weak self, weak classifier, application] output, context in
+                guard let self, let classifier,
+                      classifier.physicalHoldContext?.generation == context.generation,
+                      classifier.canDeliverPhysicalHold,
+                      let shortcut = VSCodeModeShortcutResolver.shortcut(for: output, source: command.source)
+                else { classifier?.cancel(); return }
+                let result = self.applicationShortcutDispatcher.perform(shortcut,
+                    targetBundleIdentifier: application.bundleIdentifier ?? "com.microsoft.VSCode",
+                    targetDisplayName: AppSpecificTarget.vsCode.displayName,
+                    targetProcessIdentifier: application.processIdentifier)
+                if case .failure(let error) = result {
+                    self.log.notice("VS Code navigation output rejected: \(error.description)")
+                    classifier.cancel()
+                } else {
+                    self.log.info("VS Code \(command.source.rawValue) \(output.rawValue) sent; hold=\(context.generation)")
+                }
+            })
+    }
+
+    private func matchesVSCodeNavigationScope(_ command: VSCodeNavigationCommand) -> Bool {
+        let coordinator = modePickerCoordinators[command.source]
+        switch command.scope {
+        case .defaultLayer: return coordinator?.isActive != true
+        case .enteredVSCode:
+            return coordinator?.isActive == true && coordinator?.page == .appSpecific
+                && coordinator?.appSpecificTarget == .vsCode
+        }
+    }
+
     private func performVSCodeModeCommand(
         _ command: VSCodeModeCommand,
         source: MouseSource
@@ -2195,6 +2336,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         monitor.onStep = { [weak self] step, eventTime in
             guard let self else { return false }
             if let direction = step.control.vsCodeStageSelectionDirection(for: step.direction) {
+                if let classifier = self.vsCodeModeGestureClassifiers[step.source],
+                   classifier.physicalHoldContext != nil {
+                    let inputTime = eventTime.map { Double($0) / 1_000_000_000 }
+                        ?? ProcessInfo.processInfo.systemUptime
+                    guard classifier.acceptsPhysicalInput(at: inputTime, maxAge: .infinity) else { return true }
+                    guard classifier.canDeliverPhysicalHold else { classifier.cancel(); return false }
+                }
                 let preview = self.isVSCodeStagePreviewNavigationActive(for: step.source)
                     ? step.control.vsCodeStagePreviewDirection(for: step.direction) : nil
                 self.scheduleStageWheel(step, eventTime: eventTime, selection: direction, preview: preview)
@@ -2763,6 +2911,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         selection: VSCodeStageSelectionDirection, preview: VSCodeStagePreviewDirection?
     ) {
         let source = step.source
+        let ownerGeneration = vsCodeModeGestureClassifiers[source]?.physicalHoldContext?.generation
         // Remember the newest input even when its navigation delivery is coalesced.
         // Found by GPT-6.2 Sol; fixed by GPT-6.1 Sol.
         if let preview {
@@ -2783,6 +2932,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.stageWheelInFlight[source] == delivery else { return }
+            if let ownerGeneration {
+                guard let classifier = self.vsCodeModeGestureClassifiers[source],
+                      classifier.physicalHoldContext?.generation == ownerGeneration,
+                      classifier.canDeliverPhysicalHold else {
+                    self.stageWheelInFlight[source] = nil
+                    return
+                }
+            }
             guard self.mouseCommandsAllowed, self.activeWheelControl(for: source) == .vsCodeStageRange else {
                 self.stageWheelInFlight[source] = nil
                 return
@@ -3165,6 +3322,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.wandChatCreationStatus.handle(command)
                     return
                 }
+                if let command = try? VSCodeNavigationCommand.decode(data) {
+                    self.handleVSCodeNavigation(command, inputTime: inputTime)
+                    return
+                }
                 if let command = try? ModePickerCommand.decode(data) {
                     self.modePickerCoordinators[command.source]?.handle(command, inputTime: inputTime)
                     return
@@ -3200,6 +3361,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     return
                 }
                 if let command = try? VSCodeStagePreviewPlayCommand.decode(data) {
+                    if let classifier = self.vsCodeModeGestureClassifiers[command.source],
+                       classifier.physicalHoldContext != nil {
+                        // Stale queued input has no authority over a current hold.
+                        // Found by Claude Opus 5.5; fixed by GPT-6.1 Sol.
+                        guard classifier.acceptsPhysicalInput(at: inputTime,
+                            maxAge: VSCodeStagePreviewPlayController.leaseDuration) else { return }
+                        guard classifier.canDeliverPhysicalHold else { classifier.cancel(); return }
+                        if !classifier.isStageHoldReady {
+                            _ = self.keysModeActionExecutor.performPlayPause()
+                            return
+                        }
+                    }
                     let hostReady = self.vsCodeEyesReceiptObserver.supportsContinuousStagePreview
                     let holdActive = self.activeWheelControl(for: command.source) == .vsCodeStageRange
                     let ageMs = Int((ProcessInfo.processInfo.systemUptime - inputTime) * 1000)
@@ -3397,7 +3570,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let corsairPresent = CorsairDevicePresence.isPresent()
             if corsairPresent != self.corsairHardwarePresent {
                 self.corsairHardwarePresent = corsairPresent
-                if !corsairPresent { self.defaultMapHintCoordinators[.corsair]?.cancel() }
+                if !corsairPresent {
+                    self.defaultMapHintCoordinators[.corsair]?.cancel()
+                    self.vsCodeModeGestureClassifiers[.corsair]?.cancel()
+                    self.wheelChordMonitor?.clear(source: .corsair)
+                }
                 self.refreshStatus()
             }
         }
@@ -3723,6 +3900,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .connectionLost: snapshot.icue = "Disconnected"
         }
         snapshot.passwordConfigured = StoredPasswordKeychain.isConfigured
+        snapshot.hasVSCodeTapNavigation = vsCodeNavigationPreferences.hasTapNavigation
         snapshot.corsairLegend = defaultMapHintCoordinators[.corsair]?.isShowingHint == true
         snapshot.razerLegend = defaultMapHintCoordinators[.razer]?.isShowingHint == true
         snapshot.corsairMode = modePickerCoordinators[.corsair]?.activeModeTitle

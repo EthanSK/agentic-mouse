@@ -18,8 +18,11 @@ My personal macOS setup, made public so you can explore it and build your own. â
 
 My current setup uses **button 5 for Previous** and **button 8 for Next**, on either mouse:
 
-- **Quick press:** release to jump to the change.
-- **Hold, then release:** hold for at least 300 ms to stage the current file and jump in that direction.
+- **Press:** open Eyes review immediately, with no tap delay.
+- **Scroll while held:** review changes and mark the files to stage.
+- **Release:** stage the marked files, leaving the current untouched preview unstaged.
+
+Single-tap Next/Previous is available as a legacy opt-in in Agentic Mouse Controls â†’ VS Code. It is off by default. Turning it on restores the tap/200 ms hold distinction; unrelated typing does not cancel its timer.
 
 The [personal setup walkthrough](https://ethansk.github.io/agentic-mouse/#engineers) describes this workflow. Its interactive mouse map follows the published app source; unpublished local controls can differ.
 

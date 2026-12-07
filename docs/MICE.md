@@ -52,17 +52,27 @@ accepted this hold-open behavior on the exact Corsair and Razer rules on
 the switcher and open App Exposé for the current app. A quick button 11 tap
 switches apps on release, and a wheel click on its own plays or pauses media.
 
-In VS Code only, top-level physical cell 5 begins Better Git Previous Change on button-down,
-and physical cell 8 begins Next Change on button-down. Holding either for 200 ms emits readiness and
-restores the exact pre-down view; releasing then stages that origin and advances. A short release cancels
-the captured origin. While same-source cell 5 is held, physical cell 4 cancels the hold instead of arming
-Copy / Paste; while same-source cell 8 is held, physical cell 7 cancels instead of Enter. The adjacent
-chord consumes the later release and never changes the index. Top-level navigation has no double-click delay.
+In VS Code only, physical cell 5 owns Previous and physical cell 8 owns Next,
+both in Default and the entered VS Code page. Agentic Mouse starts modern Eyes
+immediately on button-down, without a timer. Scroll while held to review and mark
+files. Release stages the marked set and excludes the untouched current preview;
+a quick untouched press/release does not stage or Undo. Current atomic Eyes and explicit quick-Undo proof
+is required from every actual Better Git host (`explicit-mouse-undo-v1`). Missing, old or ambiguous proof
+keeps immediate review unavailable rather than falling back to legacy file staging.
+
+Controls → VS Code offers Single-tap Next/Previous (legacy), off by default.
+Opting in restores the short-tap/200 ms hold distinction using the existing native
+classifier. It captures the policy and modern/legacy begin variant on down;
+unrelated typing does not cancel its timer. There is no second input listener or
+Karabiner readiness timer. Karabiner still supplies exact-device press/release and
+explicit adjacent cancel edges, with the existing session/focus gates. While
+same-source cell 5 is held, cell 4 cancels instead of Copy / Paste; while cell 8 is
+held, cell 7 cancels instead of Enter. A deliberate adjacent chord within 200 ms cancels and performs the latest exact staging Undo; after that it cancels only the pending review. This check runs only on the second button press and adds no default timer. Quick Undo uses one source-tagged, capability-gated receiver action, never a second bare F16. Both paths consume the later release.
 Physical cell 6 remains YouTube Scrub + Wheel. Inside the VS Code child page, cell 9 sends
 F18 Stage + Next on a single press or F16 exact Undo on a rapid double. Hold
 cell 6 and ratchet down for cursor-history Back or up for Forward; delivery uses
 the current VS Code keybindings without changing them. Cells 5 and 8 retain
-the exact top-level 200 ms navigation gestures, including Eyes review and the adjacent cancel/toggle buttons. Cell 1 opens Find with Command-F, cell 3 closes
+the exact same native navigation lifecycle, including immediate Eyes and the adjacent cancel/toggle buttons. Cell 1 opens Find with Command-F, cell 3 closes
 the current editor tab with Command-W, cell 7 opens the Command Palette with
 Command-Shift-P, and cell 11 sends native Option-F12 for inline Peek Definition.
 The companion's source-preserving private chord is implemented but remains behind

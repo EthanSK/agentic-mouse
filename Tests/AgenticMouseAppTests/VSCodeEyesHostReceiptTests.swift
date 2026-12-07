@@ -89,6 +89,29 @@ final class VSCodeEyesHostReceiptTests: XCTestCase {
             "A read-only CLI must not inherit credentials or another app's bootstrap environment")
     }
 
+    func testExplicitQuickUndoRequiresTheCapabilityInEveryCurrentHost() throws {
+        let code = VSCodeEyesHostProof.ProcessIdentity(pid: 111, startTime: codeStart, path: app.path + "/Contents/MacOS/Code")
+        let first = VSCodeEyesHostProof.ProcessIdentity(pid: 222, startTime: hostStart, path: app.path + "/Contents/Frameworks/Code Helper (Plugin)")
+        let second = VSCodeEyesHostProof.ProcessIdentity(pid: 333, startTime: hostStart, path: first.path)
+        let target = VSCodeEyesHostReceipts.Target(pid: 111, appURL: app)
+        var modern = payload(); modern["capabilities"] = Array(VSCodeNavigationCommand.immediateEyesCapabilities)
+        let mixed = try XCTUnwrap(VSCodeEyesHostReceipts.qualify(target: target, hosts: [222,333],
+            processes: [111:code,222:first,333:second], receipts: [try XCTUnwrap(decode(modern)), try XCTUnwrap(decode(payload(host:333)))]))
+        XCTAssertFalse(mixed.capabilities.contains(VSCodeNavigationCommand.immediateEyesUndoCapability), "A modern first window cannot qualify an old second host")
+        XCTAssertFalse(VSCodeNavigationCommand.immediateEyesCapabilities.isSubset(of: mixed.capabilities))
+        modern["hostPid"] = 333
+        var primary = modern; primary["hostPid"] = 222
+        let ready = try XCTUnwrap(VSCodeEyesHostReceipts.qualify(target: target, hosts: [222,333],
+            processes: [111:code,222:first,333:second], receipts: [try XCTUnwrap(decode(primary)), try XCTUnwrap(decode(modern))]))
+        XCTAssertTrue(ready.capabilities.contains(VSCodeNavigationCommand.immediateEyesUndoCapability))
+        XCTAssertTrue(VSCodeNavigationCommand.immediateEyesCapabilities.isSubset(of: ready.capabilities))
+        modern["capabilities"] = ["atomic-default-eyes-begin-v2", VSCodeNavigationCommand.immediateEyesUndoCapability]
+        let missingCancel = try XCTUnwrap(VSCodeEyesHostReceipts.qualify(target: target, hosts: [222,333],
+            processes: [111:code,222:first,333:second], receipts: [try XCTUnwrap(decode(primary)), try XCTUnwrap(decode(modern))]))
+        XCTAssertFalse(VSCodeNavigationCommand.immediateEyesCapabilities.isSubset(of: missingCancel.capabilities),
+            "Atomic Eyes and Undo without safe cancellation is still insufficient in one window")
+    }
+
     func testPIDWrapRecoversOmittedHostsButNeverAnOmittedRenderer() throws {
         let target = VSCodeEyesHostReceipts.Target(pid: 900, appURL: app)
         let graph = try XCTUnwrap(VSCodeEyesHostReceipts.parents("100 900\n200 900\n900 1\n950 900\n960 900"))
@@ -187,6 +210,7 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
             observeCode: { _, _, _ in {} })
         defer { observer.stop() }
         observer.start(); await fulfillment(of: [admitted], timeout: 3)
+        XCTAssertNil(observer.atomicNavigationOwner, "Missing atomic capability cannot bootstrap immediate Eyes")
         observer.refresh(); await fulfillment(of: [revoked], timeout: 3)
         XCTAssertFalse(gate.isEnabled)
         XCTAssertFalse(observer.supportsContinuousStagePreview)
@@ -210,8 +234,10 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         defer { observer.stop() }
         observer.start()
         await fulfillment(of: [admitted], timeout: 3)
+        XCTAssertEqual(observer.atomicNavigationOwner, proof)
         XCTAssertTrue(observer.supportsContinuousStagePreview)
         observer.refresh()
+        XCTAssertEqual(observer.atomicNavigationOwner, proof, "A soft refresh retains exactly the watched owner")
         XCTAssertTrue(gate.isEnabled)
         XCTAssertTrue(observer.supportsContinuousStagePreview,
             "A routine refresh cannot swallow a click while the exact admitted processes remain watched")
@@ -243,6 +269,7 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         observer.refresh(); await fulfillment(of: [retained], timeout: 3)
         XCTAssertTrue(observer.supportsContinuousStagePreviewClicks)
         observer.invalidate()
+        XCTAssertNil(observer.atomicNavigationOwner, "Explicit invalidation cannot reuse an old hold owner")
         XCTAssertFalse(observer.supportsContinuousStagePreviewClicks)
         observer.refresh(); await fulfillment(of: [revoked], timeout: 3)
         XCTAssertFalse(gate.isEnabled)

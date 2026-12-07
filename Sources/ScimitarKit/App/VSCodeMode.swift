@@ -1,3 +1,5 @@
+// Shared VS Code actions and source-owned gesture classification. Karabiner
+// supplies exact-device edges; Better Git owns review and Git effects. — GPT-6.1 Sol
 import Foundation
 
 public enum VSCodeModeAction: String, CaseIterable, Equatable, Sendable {
@@ -29,8 +31,8 @@ public enum VSCodeModeAction: String, CaseIterable, Equatable, Sendable {
         switch self {
         case .closeTab: return "Close tab"
         case .find: return "Find"
-        case .previousChange: return "Prev / Hold stage"
-        case .nextChange: return "Next / Hold stage"
+        case .previousChange: return "Previous · Eyes"
+        case .nextChange: return "Next · Eyes"
         case .stageAndNext: return "Stage + Next / Undo Stage ×2"
         case .toggleTerminal: return "Toggle Terminal"
         case .commandPalette: return "Command Palette"
@@ -99,9 +101,13 @@ public enum VSCodeModeAction: String, CaseIterable, Equatable, Sendable {
 public enum VSCodeModeCommand: String, Equatable, Sendable {
     case beginNextChangeHold
     case beginPreviousChangeHold
+    case beginNextEyesHold
+    case beginPreviousEyesHold
     case finishNextChangeHold
     case finishPreviousChangeHold
     case cancelNavigationHold
+    case cancelMouseHoldAndUndo
+    case cancelMouseHold
     case stageHoldReady
     case stageHoldClear
     case closeTab
@@ -119,10 +125,111 @@ public enum VSCodeModeCommand: String, Equatable, Sendable {
     case navigateForward
 }
 
-/// Owns runtime-page holds and the separate Stage button's existing double click.
-/// Physical mice compose the top-level Karabiner holds in the VS Code page.
-/// The wand and source-only callers use this classifier. Both share the
-/// 200 ms release-based hold contract. Better Git owns all undo data.
+/// Exact-device navigation edges on the existing user-command socket. The
+/// down-selected route is repeated on release, not reselected from a new page
+/// or capability lease. No dynamic timestamp is claimed to be raw HID time.
+/// — GPT-6.1 Sol
+public struct VSCodeNavigationCommand: Codable, Equatable, Sendable {
+    public enum Event: String, Codable, Sendable { case press, release, cancel }
+    public enum Scope: String, Codable, Sendable { case defaultLayer, enteredVSCode }
+    public static let commandName = "agentic_mouse_vscode_navigation"
+    public static let immediateEyesUndoCapability = "explicit-mouse-undo-v1"
+    public static let immediateEyesCancelCapability = "explicit-mouse-cancel-v1"
+    public static let immediateEyesCapabilities: Set<String> = [
+        "atomic-default-eyes-begin-v2", immediateEyesUndoCapability, immediateEyesCancelCapability,
+    ]
+    public let command: String
+    public let source: MouseSource
+    public let direction: VSCodeStagePreviewDirection
+    public let event: Event
+    public let scope: Scope
+    public let initialEyes: Bool
+
+    public init(source: MouseSource, direction: VSCodeStagePreviewDirection,
+                event: Event, scope: Scope, initialEyes: Bool) {
+        command = Self.commandName
+        self.source = source; self.direction = direction; self.event = event
+        self.scope = scope; self.initialEyes = initialEyes
+    }
+
+    public static func decode(_ data: Data) throws -> Self {
+        let decoded = try JSONDecoder().decode(Self.self, from: data)
+        guard decoded.command == commandName, decoded.source.isPhysicalAdapter else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [],
+                debugDescription: "unexpected physical navigation command"))
+        }
+        return decoded
+    }
+
+    public var action: VSCodeModeAction {
+        direction == .next ? .nextChange : .previousChange
+    }
+
+    /// The native preference owns behavior; the raw Karabiner variant is only
+    /// release-pairing evidence when its asynchronous route flag is behind.
+    public func startsInEyes(hasTapNavigation: Bool) -> Bool { initialEyes || !hasTapNavigation }
+}
+
+/// Persists the legacy single-tap option, off for new and migrated users unless
+/// explicitly enabled. Both mice and both VS Code journeys read this one value.
+/// — GPT-6.1 Sol
+public final class VSCodeNavigationPreferences {
+    public static let tapNavigationKey = "hasVSCodeTapNavigation"
+    private let defaults: UserDefaults
+    public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    public var hasTapNavigation: Bool {
+        get { defaults.bool(forKey: Self.tapNavigationKey) }
+        set { defaults.set(newValue, forKey: Self.tapNavigationKey) }
+    }
+}
+
+/// Captures routing identity without duplicating the classifier's timer or
+/// stage/Undo state. The generation is local to the receiving owner. — GPT-6.1 Sol
+public struct VSCodePhysicalHoldContext: Equatable, Sendable {
+    public let generation: UInt64
+    public let press: VSCodeNavigationCommand
+    public let inputTime: TimeInterval
+    public let startsInEyes: Bool
+
+    public func matches(_ command: VSCodeNavigationCommand) -> Bool {
+        press.source == command.source && press.direction == command.direction
+            // Cancel comes from a second physical button in the current page;
+            // it must still cancel the captured owner after Default↔VS Code.
+            // Release instead echoes the down-selected route and begin variant.
+            // Found and fixed by GPT-6.1 Sol.
+            && (command.event == .cancel
+                || (press.scope == command.scope && press.initialEyes == command.initialEyes))
+    }
+}
+
+/// The shell's current input boundary, kept pure so device-loss ordering can
+/// be replayed without disconnecting a real mouse or touching a Git index.
+public struct VSCodePhysicalHoldAdmission {
+    public let hasSessionAccess: Bool
+    public let hasAccessibility: Bool
+    public let hasOriginalForegroundTarget: Bool
+    public let hasSourceDevice: Bool
+    public init(hasSessionAccess: Bool, hasAccessibility: Bool,
+                hasOriginalForegroundTarget: Bool, hasSourceDevice: Bool) {
+        self.hasSessionAccess = hasSessionAccess; self.hasAccessibility = hasAccessibility
+        self.hasOriginalForegroundTarget = hasOriginalForegroundTarget; self.hasSourceDevice = hasSourceDevice
+    }
+    public var allowsInput: Bool {
+        hasSessionAccess && hasAccessibility && hasOriginalForegroundTarget && hasSourceDevice
+    }
+    /// Unplugging must not orphan an already accepted review. The shell still
+    /// proves the original receiver activation/kernel identity for cancel-only;
+    /// an absent device can never begin, finish, Undo or move the wheel.
+    /// Found by Claude Opus 5.5; fixed by GPT-6.1 Sol.
+    public var allowsCapturedCancellation: Bool {
+        hasSessionAccess && hasAccessibility && hasOriginalForegroundTarget
+    }
+}
+
+/// Owns navigation holds and the separate Stage button's existing double click.
+/// Physical Eyes begins immediately by default; the old tap/200 ms distinction
+/// is optional. The wand retains its existing timed contract. Better Git owns
+/// all selection, staging and Undo data. — GPT-6.1 Sol
 public final class VSCodeModeGestureClassifier {
     private struct PendingPress {
         let action: VSCodeModeAction
@@ -134,7 +241,8 @@ public final class VSCodeModeGestureClassifier {
     private let scheduler: TickScheduler
     private let doubleClickInterval: TimeInterval
     private var pending: PendingPress?
-    private var heldNavigation: (action: VSCodeModeAction, pressedAt: TimeInterval)?
+    private var heldNavigation: (action: VSCodeModeAction, pressedAt: TimeInterval,
+                                 hasTapNavigation: Bool)?
     private var undoChordConsumed = false
     private var stageHoldReady = false
     private var stageRangeWheelArmed = false
@@ -144,7 +252,40 @@ public final class VSCodeModeGestureClassifier {
     public var onStageHoldReadyChange: ((Bool) -> Void)?
     public var onStageRangeWheelReadyChange: ((Bool) -> Void)?
     public var onStageRangeNavigationChange: ((Bool) -> Void)?
+    // Legacy opt-in keeps only tap/hold classification. Unrelated typing does
+    // not cancel this native timer; no global keyboard observation is added.
+    // Ethan retired this delay from the default path. — GPT-6.1 Sol
     public static let stageHoldThreshold: TimeInterval = 0.20
+    private var navigationGeneration: UInt64 = 0
+    private var physicalInputFloor: TimeInterval = 0
+    private var lastPhysicalTerminalTime: TimeInterval?
+    private var isCancelling = false
+    private var scheduleGeneration: UInt64 = 0
+    private var physicalAdmission: (() -> Bool)?
+    private var physicalEmitter: ((VSCodeModeCommand, VSCodePhysicalHoldContext) -> Void)?
+    private var physicalCancellation: ((VSCodePhysicalHoldContext) -> Void)?
+    private var hasCancelledReceiver = false
+    public private(set) var physicalHoldContext: VSCodePhysicalHoldContext?
+
+    public var isStageHoldReady: Bool { stageHoldReady }
+    public var canDeliverPhysicalHold: Bool {
+        physicalHoldContext != nil && physicalAdmission?() == true
+    }
+
+    /// Old queued wheel/Play input cannot retire or act on a newer hold.
+    public func acceptsPhysicalInput(at inputTime: TimeInterval, maxAge: TimeInterval) -> Bool {
+        guard let context = physicalHoldContext, inputTime.isFinite else { return false }
+        let age = clock.now - inputTime
+        return inputTime >= context.inputTime && age >= 0 && age < maxAge
+    }
+
+    @discardableResult
+    public func emitPhysicalCommand(_ command: VSCodeModeCommand) -> Bool {
+        guard let context = physicalHoldContext, canDeliverPhysicalHold,
+              let physicalEmitter else { return false }
+        physicalEmitter(command, context)
+        return true
+    }
 
     public var isStageRangeNavigationActive: Bool {
         stageRangeWheelArmed && stageRangeNavigationChordDown
@@ -162,13 +303,89 @@ public final class VSCodeModeGestureClassifier {
         self.stageRangePreviewNavigationEnabled = stageRangePreviewNavigationEnabled
     }
 
+    /// Refactor of the existing handleNavigation owner for physical Default and
+    /// entered VS Code edges. Capture admission on down; terminal edges retain
+    /// that owner across benign page changes, while the live target/session
+    /// closure and input epoch reject stale releases. — GPT-6.1 Sol
+    @discardableResult
+    public func handlePhysicalNavigation(
+        _ command: VSCodeNavigationCommand, inputTime: TimeInterval,
+        hasTapNavigation: Bool, allowed: @escaping () -> Bool,
+        cancel receiverCancel: ((VSCodePhysicalHoldContext) -> Void)? = nil,
+        emit: @escaping (VSCodeModeCommand, VSCodePhysicalHoldContext) -> Void
+    ) -> Bool {
+        guard command.source.isPhysicalAdapter, inputTime.isFinite,
+              inputTime >= physicalInputFloor, inputTime <= clock.now else { return false }
+        switch command.event {
+        case .press:
+            guard allowed() else { return false }
+            if let terminal = lastPhysicalTerminalTime, inputTime <= terminal { return false }
+            if let previous = physicalHoldContext {
+                // A repeated down is not evidence of another physical press,
+                // even after a page or capability variant changed.
+                if previous.press.source == command.source && previous.press.direction == command.direction { return true }
+                // Close the replaced transaction before capturing another one.
+                // A late release for its other direction cannot finish this hold.
+                let wasReady = stageHoldReady
+                cancelCapturedReceiverHold()
+                clearStageHoldFeedback()
+                heldNavigation = nil
+                if !wasReady { onStageHoldReadyChange?(false) }
+            }
+            let context = VSCodePhysicalHoldContext(
+                generation: navigationGeneration &+ 1, press: command, inputTime: inputTime,
+                startsInEyes: command.startsInEyes(hasTapNavigation: hasTapNavigation))
+            physicalHoldContext = context
+            physicalAdmission = allowed
+            physicalEmitter = emit
+            physicalCancellation = receiverCancel
+            hasCancelledReceiver = false
+            handleNavigation(action: command.action, phase: .press, inputTime: inputTime,
+                             hasTapNavigation: hasTapNavigation, initialEyes: context.startsInEyes) {
+                emit($0, context)
+            }
+            return true
+        case .release, .cancel:
+            guard let context = physicalHoldContext, context.matches(command),
+                  inputTime >= context.inputTime else { return false }
+            guard canDeliverPhysicalHold else { cancel(); return false }
+            if command.event == .cancel {
+                let cell = PhysicalCell(rawValue: command.direction == .next ? 7 : 4)!
+                // Keep the old deliberate quick Undo without scheduling a
+                // default timer. Inspect elapsed time only on this second input;
+                // the ordinary quick owner release never requests Undo.
+                // Better Git's explicit source-owned adapter is required at BEGIN.
+                // Found by GPT-6.1 Sol (Better Git owner). Fixed by GPT-6.1 Sol.
+                let explicitUndo = heldNavigation?.hasTapNavigation == false
+                    && inputTime - context.inputTime < Self.stageHoldThreshold
+                return handleUndoChord(cell: cell, explicitQuickUndo: explicitUndo) {
+                    _ = self.emitPhysicalCommand($0)
+                }
+            }
+            handleNavigation(action: command.action, phase: .release, inputTime: inputTime) {
+                _ = self.emitPhysicalCommand($0)
+            }
+            lastPhysicalTerminalTime = inputTime
+            physicalHoldContext = nil
+            physicalAdmission = nil
+            physicalEmitter = nil
+            physicalCancellation = nil
+            return true
+        }
+    }
+
     public func handlePress(
         action: VSCodeModeAction,
         emit: @escaping (VSCodeModeCommand) -> Void
     ) {
-        clearStageHoldFeedback()
-        heldNavigation = nil
-        undoChordConsumed = false
+        // Unrelated entered-page actions are independent of the held physical
+        // owner. Its partner/cancel inputs have already been consumed upstream.
+        // Found by Claude Opus 5.5; fixed by GPT-6.1 Sol.
+        if physicalHoldContext == nil {
+            heldNavigation = nil
+            undoChordConsumed = false
+            clearStageHoldFeedback()
+        }
         guard let doubleCommand = action.doublePressCommand else {
             commitPendingSinglePress()
             emit(action.singlePressCommand)
@@ -179,8 +396,8 @@ public final class VSCodeModeGestureClassifier {
             let isSameGesture = pending.action == action
                 && clock.now - pending.pressedAt <= doubleClickInterval
             if isSameGesture {
-                scheduler.stop()
                 self.pending = nil
+                reschedule()
                 emit(doubleCommand)
                 return
             }
@@ -188,9 +405,7 @@ public final class VSCodeModeGestureClassifier {
         }
 
         pending = PendingPress(action: action, pressedAt: clock.now, emit: emit)
-        scheduler.start(interval: doubleClickInterval) { [weak self] in
-            self?.commitPendingSinglePress()
-        }
+        reschedule()
     }
 
     /// Decide on release using socket-ingress timing, never the delayed main-thread clock.
@@ -198,6 +413,8 @@ public final class VSCodeModeGestureClassifier {
         action: VSCodeModeAction,
         phase: ModePickerCommand.Phase,
         inputTime: TimeInterval,
+        hasTapNavigation: Bool = true,
+        initialEyes: Bool = false,
         emit: @escaping (VSCodeModeCommand) -> Void
     ) {
         guard action == .nextChange || action == .previousChange else { return }
@@ -206,22 +423,27 @@ public final class VSCodeModeGestureClassifier {
             guard heldNavigation?.action != action else { return }
             commitPendingSinglePress()
             clearStageHoldFeedback()
-            heldNavigation = (action, inputTime)
+            navigationGeneration &+= 1
+            let generation = navigationGeneration
+            heldNavigation = (action, inputTime, hasTapNavigation)
             undoChordConsumed = false
-            emit(action == .nextChange ? .beginNextChangeHold : .beginPreviousChangeHold)
-            scheduler.start(interval: max(0.001, Self.stageHoldThreshold - (clock.now - inputTime))) { [weak self] in
-                guard let self, self.heldNavigation?.action == action,
-                      self.heldNavigation?.pressedAt == inputTime, !self.undoChordConsumed else { return }
-                self.scheduler.stop()
-                self.stageHoldReady = true // A delayed timer may show readiness, but must never stage; only the original ingress duration on release decides. (Codex task: 01a039f7-873c-7c30-b3dc-af8a6724ace5)
-                self.onStageHoldReadyChange?(true)
-                self.stageRangeWheelArmed = true
-                self.onStageRangeWheelReadyChange?(true)
+            emit(initialEyes
+                ? (action == .nextChange ? .beginNextEyesHold : .beginPreviousEyesHold)
+                : (action == .nextChange ? .beginNextChangeHold : .beginPreviousChangeHold))
+            guard heldNavigation != nil, navigationGeneration == generation else { return }
+            // Ethan retired the tap delay by default: start Eyes on down and
+            // never start a timer in this branch. Modern receiver finish excludes
+            // the untouched preview, so even a quick release cannot stage it.
+            // Found by Claude Opus 5.5 + GPT-6.1 Sol. Fixed by GPT-6.1 Sol.
+            if !hasTapNavigation {
+                markStageHoldReady()
+                return
             }
+            reschedule()
         case .release:
             guard let held = heldNavigation, held.action == action else { return }
-            scheduler.stop()
             heldNavigation = nil
+            reschedule()
             setStageRangeNavigationMode(false)
             adjacentPreviewChordDown = nil
             let consumed = undoChordConsumed
@@ -235,7 +457,8 @@ public final class VSCodeModeGestureClassifier {
                 finishStageHoldTransaction()
                 return
             }
-            let isHold = inputTime - held.pressedAt >= Self.stageHoldThreshold
+            let isHold = !held.hasTapNavigation
+                || inputTime - held.pressedAt >= Self.stageHoldThreshold
             disarmStageRangeWheel()
             emit(isHold
                 ? (action == .nextChange ? .finishNextChangeHold : .finishPreviousChangeHold)
@@ -244,18 +467,37 @@ public final class VSCodeModeGestureClassifier {
         }
     }
 
+    private func markStageHoldReady() {
+        guard let held = heldNavigation, !undoChordConsumed else { return }
+        let generation = navigationGeneration
+        stageHoldReady = true
+        reschedule()
+        onStageHoldReadyChange?(true)
+        guard navigationGeneration == generation,
+              heldNavigation?.pressedAt == held.pressedAt,
+              heldNavigation?.action == held.action, stageHoldReady,
+              !undoChordConsumed else { return }
+        stageRangeWheelArmed = true
+        onStageRangeWheelReadyChange?(true)
+    }
+
     /// Holding Next + Enter, or Previous + Copy, consumes both buttons and undoes once.
-    public func handleUndoChord(cell: PhysicalCell, emit: (VSCodeModeCommand) -> Void) -> Bool {
+    public func handleUndoChord(cell: PhysicalCell, explicitQuickUndo: Bool = false,
+                                emit: (VSCodeModeCommand) -> Void) -> Bool {
         guard let held = heldNavigation,
               (held.action == .nextChange && cell.rawValue == 7)
                 || (held.action == .previousChange && cell.rawValue == 4)
         else { return false }
         guard !undoChordConsumed else { return true }
-        scheduler.stop()
         undoChordConsumed = true // Waiting until release to stage lets Undo consume even an already-long hold. Repeated long holds must stage independently, never undo. (Codex task: 01a039f7-873c-7c30-b3dc-af8a6724ace5)
+        reschedule()
         disarmStageRangeWheel()
-        emit(.cancelNavigationHold)
-        emit(.undoLastStageAndAdvance)
+        if explicitQuickUndo {
+            emit(.cancelMouseHoldAndUndo)
+        } else {
+            emit(.cancelNavigationHold)
+            emit(.undoLastStageAndAdvance)
+        }
         finishStageHoldTransaction()
         return true
     }
@@ -301,40 +543,102 @@ public final class VSCodeModeGestureClassifier {
     }
 
     public func commitPendingSinglePress() {
-        scheduler.stop()
-        guard let pending else { return }
+        guard let pending else { reschedule(); return }
         self.pending = nil
+        reschedule()
         pending.emit(pending.action.singlePressCommand)
     }
 
+    public func cancelPendingPress() {
+        pending = nil
+        reschedule()
+    }
+
+    // The existing Stage-button double click and optional hold threshold share
+    // one scheduler. Neither input can replace the other's pending deadline.
+    private func reschedule() {
+        scheduleGeneration &+= 1
+        let token = scheduleGeneration
+        scheduler.stop()
+        let navigationDeadline = heldNavigation.flatMap {
+            $0.hasTapNavigation && !stageHoldReady && !undoChordConsumed
+                ? $0.pressedAt + Self.stageHoldThreshold : nil
+        }
+        let clickDeadline = pending.map { $0.pressedAt + doubleClickInterval }
+        guard let deadline = [navigationDeadline, clickDeadline].compactMap({ $0 }).min() else { return }
+        scheduler.start(interval: max(0.001, deadline - clock.now)) { [weak self] in
+            guard let self, self.scheduleGeneration == token else { return }
+            // A ManualTickScheduler firing represents arrival at that deadline;
+            // DispatchTickScheduler cannot deliver before its scheduled deadline.
+            let firedAt = max(self.clock.now, deadline)
+            if let due = navigationDeadline, due <= firedAt {
+                if self.physicalHoldContext != nil && !self.canDeliverPhysicalHold {
+                    self.cancel()
+                    return
+                }
+                self.markStageHoldReady()
+            }
+            guard self.physicalHoldContext == nil || self.canDeliverPhysicalHold else {
+                self.cancel()
+                return
+            }
+            if let due = clickDeadline, due <= firedAt { self.commitPendingSinglePress() }
+            else { self.reschedule() }
+        }
+    }
+
+    private func cancelCapturedReceiverHold() {
+        guard let context = physicalHoldContext, !undoChordConsumed,
+              !hasCancelledReceiver else { return }
+        hasCancelledReceiver = true
+        physicalCancellation?(context)
+    }
+
     public func cancel() {
+        guard !isCancelling else { return }
+        isCancelling = true
+        defer { isCancelling = false }
+        // F15 is a release boundary, not a general receiver cancellation. A
+        // captured shell callback independently admits only non-Git cleanup.
+        // Found by Claude Opus 5.5; fixed by GPT-6.1 Sol.
+        cancelCapturedReceiverHold()
+        navigationGeneration &+= 1
+        physicalInputFloor = max(physicalInputFloor, clock.now)
+        let hadPhysicalHold = physicalHoldContext != nil
+        let wasReady = stageHoldReady
         clearStageHoldFeedback()
+        if hadPhysicalHold && !wasReady { onStageHoldReadyChange?(false) }
         pending = nil
         heldNavigation = nil
         undoChordConsumed = false
         stageRangeNavigationChordDown = false
         adjacentPreviewChordDown = nil
+        physicalHoldContext = nil
+        physicalAdmission = nil
+        physicalEmitter = nil
+        physicalCancellation = nil
+        reschedule()
     }
 
     private func clearStageHoldFeedback() {
-        scheduler.stop()
         setStageRangeNavigationMode(false)
         adjacentPreviewChordDown = nil
         disarmStageRangeWheel()
-        guard stageHoldReady else { return }
+        guard stageHoldReady else { reschedule(); return }
         stageHoldReady = false
         onStageHoldReadyChange?(false)
+        reschedule()
     }
 
     /// F15 is the release transaction boundary Better Git uses to distinguish
     /// a short F14 from the adjacent-cancel F14/F16 sequence. Emit it after the
     /// final release command even when the hold never reached readiness.
     private func finishStageHoldTransaction() {
-        scheduler.stop()
         disarmStageRangeWheel()
         stageHoldReady = false
         stageRangeNavigationChordDown = false
         onStageHoldReadyChange?(false)
+        reschedule()
     }
 
     private func disarmStageRangeWheel() {

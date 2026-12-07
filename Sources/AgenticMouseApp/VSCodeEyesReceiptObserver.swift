@@ -26,6 +26,7 @@ final class VSCodeEyesReceiptObserver {
     private var pending = false
     private var generation = 0
     private var admitted: VSCodeEyesHostProof?
+    private var unchangedReceiptCandidate: VSCodeEyesHostProof?
     private var watcherID = UUID()
     private var codePID: Int32?
     private var cancelCodeWatch: (() -> Void)?
@@ -47,6 +48,15 @@ final class VSCodeEyesReceiptObserver {
         }
     }
 
+    /// The exact watched host set for a native physical hold. A soft refresh
+    /// retains this owner; missing/revoked proof cannot bootstrap Eyes or finish
+    /// against a newly activated host. — GPT-6.1 Sol
+    var atomicNavigationOwner: VSCodeEyesHostProof? {
+        guard started, gate.isEnabled, targetProvider()?.pid == admitted?.code.pid,
+              admitted?.capabilities.contains("atomic-default-eyes-begin-v2") == true else { return nil }
+        return admitted
+    }
+
     var supportsContinuousStagePreview: Bool {
         started && gate.isEnabled && targetProvider()?.pid == admitted?.code.pid
             && admitted?.capabilities.contains("continuous-eyes-review-v1") == true
@@ -61,6 +71,7 @@ final class VSCodeEyesReceiptObserver {
         started = true
         gate.onProcessInvalidation = { [weak self] in
             self?.diagnostic("admitted process changed; proof revoked")
+            self?.invalidate()
             self?.refresh()
         }
         let center = NSWorkspace.shared.notificationCenter
@@ -92,6 +103,7 @@ final class VSCodeEyesReceiptObserver {
         generation &+= 1
         pending = false
         admitted = nil
+        unchangedReceiptCandidate = nil
         reader.cancel()
         gate.reset()
         if wasEnabled { onStatus(false) }
@@ -135,14 +147,21 @@ final class VSCodeEyesReceiptObserver {
         }
         guard cancelCodeWatch != nil else { gate.reset(); onStatus(false); return }
         let token = generation, directory = directory, readProof = readProof
+        let candidate = unchangedReceiptCandidate
+        let reader = reader
         busy = true; pending = false
         queue.async { [weak self] in
-            let result = readProof(target, directory)
+            let unchanged = candidate.flatMap {
+                VSCodeEyesHostReceipts.unchangedProof($0, target: target, directory: directory, run: reader.run)
+            }
+            let result = unchanged.map { Result<VSCodeEyesHostProof, VSCodeEyesHostReceipts.ReadFailure>.success($0) }
+                ?? readProof(target, directory)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.busy = false
                 guard self.started else { return }
                 if token == self.generation, self.allowed() {
+                    self.unchangedReceiptCandidate = nil
                     if case .success(let proof) = result, self.targetProvider()?.pid == target.pid {
                         // An unrelated worker fork may leave the qualified host set
                         // unchanged. Restore automatically; do not require a human.
@@ -216,8 +235,13 @@ final class VSCodeEyesReceiptObserver {
                 guard let self, self.started, self.watcherID == token else { return }
                 // A replaced directory needs a new descriptor even at the same path.
                 if let flags = self.filesystem?.data, !flags.intersection([.rename, .delete]).isEmpty { self.watchedDirectory = nil }
+                let candidate = self.watchedDirectory == self.directory
+                    ? (self.admitted ?? self.unchangedReceiptCandidate) : nil
                 self.diagnostic("receipt directory changed; proof revoked")
                 self.invalidate()
+                // Admission is already closed. Only a complete unchanged-byte,
+                // child-set and kernel-lifetime comparison can skip Code --status.
+                self.unchangedReceiptCandidate = candidate
                 self.refresh()
             }
         }

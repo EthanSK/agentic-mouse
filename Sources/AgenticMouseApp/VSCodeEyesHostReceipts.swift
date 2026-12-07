@@ -14,6 +14,58 @@ struct VSCodeEyesHostProof: Equatable {
     let code: ProcessIdentity
     let hosts: [ProcessIdentity]
     var capabilities: Set<String> = []
+    var receiptSnapshot: VSCodeEyesHostReceipts.Snapshot?
+    var nativeProcesses: [NativeProcess] = []
+    var codeChildren: Set<Int32> = []
+
+    static func captureOwners(startsInEyes: Bool, applicationPID: Int32,
+                              available: Self?) -> (input: Self?, cleanup: Self?) {
+        let input = startsInEyes && available?.code.pid == applicationPID ? available : nil
+        // Compatible current hosts may clean up a legacy BEGIN too. Capturing
+        // this optional proof does not become a new legacy input requirement.
+        // Found by GPT-6.1 Sol (Better Git owner); fixed by GPT-6.1 Sol.
+        let cleanup = available?.code.pid == applicationPID ? available : nil
+        return (input, cleanup)
+    }
+
+    /// Seconds+microseconds and exact executable/parent bind cleanup to the
+    /// original kernel processes, independently of a revoked capability gate.
+    struct NativeProcess: Equatable {
+        let pid: Int32
+        let parent: Int32
+        let seconds: UInt64
+        let microseconds: UInt64
+        let path: String
+
+        static func read(_ pid: Int32) -> Self? {
+            var info = proc_bsdinfo()
+            let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+            guard pid > 1, proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size,
+                  info.pbi_pid == UInt32(pid), info.pbi_start_tvsec > 0 else { return nil }
+            var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+            guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return nil }
+            return .init(pid: pid, parent: Int32(info.pbi_ppid), seconds: info.pbi_start_tvsec,
+                         microseconds: info.pbi_start_tvusec, path: String(cString: path))
+        }
+    }
+
+    var hasCurrentNativeProcesses: Bool {
+        let identities = [code] + hosts
+        return nativeProcesses.count == identities.count && !hosts.isEmpty
+            && zip(nativeProcesses, identities).allSatisfy { captured, identity in
+                captured.pid == identity.pid && captured.path == identity.path
+                    && (captured.pid == code.pid || captured.parent == code.pid)
+                    && NativeProcess.read(captured.pid) == captured
+            }
+    }
+
+    /// Only the explicit non-Git cancel may use this evidence. Ordinary hold
+    /// actions still require the currently admitted full all-host proof.
+    func canCancelCapturedHold(in directory: URL = VSCodeEyesHostReceipts.directory) -> Bool {
+        guard capabilities.contains(VSCodeNavigationCommand.immediateEyesCancelCapability),
+              let receiptSnapshot, hasCurrentNativeProcesses else { return false }
+        return VSCodeEyesHostReceipts.snapshot(directory) == receiptSnapshot && hasCurrentNativeProcesses
+    }
 }
 
 enum VSCodeEyesHostReceipts {
@@ -48,6 +100,83 @@ enum VSCodeEyesHostReceipts {
                   normalize(value.codeStartTime).count <= 64, !normalize(value.codeStartTime).isEmpty else { return nil }
             return value
         }
+    }
+
+    struct FileStamp: Equatable {
+        let device: dev_t
+        let inode: ino_t
+        let owner: uid_t
+        let mode: mode_t
+        let size: off_t
+        let modifiedSeconds: Int
+        let modifiedNanoseconds: Int
+        let changedSeconds: Int
+        let changedNanoseconds: Int
+
+        init(_ value: stat) {
+            device = value.st_dev; inode = value.st_ino; owner = value.st_uid
+            mode = value.st_mode; size = value.st_size
+            modifiedSeconds = value.st_mtimespec.tv_sec; modifiedNanoseconds = value.st_mtimespec.tv_nsec
+            changedSeconds = value.st_ctimespec.tv_sec; changedNanoseconds = value.st_ctimespec.tv_nsec
+        }
+        static func read(_ path: String) -> Self? {
+            var value = stat()
+            return lstat(path, &value) == 0 ? Self(value) : nil
+        }
+    }
+
+    struct Snapshot: Equatable {
+        struct Entry: Equatable { let stamp: FileStamp; let data: Data? }
+        let directoryDevice: dev_t
+        let directoryInode: ino_t
+        let entries: [String: Entry]
+        var receipts: [Receipt] {
+            entries.compactMap { name, entry in entry.data.flatMap { Receipt.decode($0, filename: name) } }
+        }
+    }
+
+    /// One bounded, descriptor-checked snapshot of the complete JSON set.
+    /// At most512 entries×8192 bytes; no subprocess, input or private editor text.
+    /// Unsafe/stale files remain in identity evidence but never qualify a host.
+    static func snapshot(_ directory: URL) -> Snapshot? {
+        guard let before = FileStamp.read(directory.path), before.owner == getuid(),
+              before.mode & mode_t(S_IFMT) == mode_t(S_IFDIR), before.mode & 0o777 == 0o700,
+              let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil),
+              files.count <= 512 else { return nil }
+        var entries: [String: Snapshot.Entry] = [:]
+        for file in files where file.pathExtension == "json" {
+            guard let stamp = FileStamp.read(file.path) else { return nil }
+            var data: Data?
+            if stamp.owner == getuid(), stamp.mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+               stamp.mode & 0o777 == 0o600, stamp.size >= 0, stamp.size <= 8192 {
+                let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+                guard fd >= 0 else { return nil }
+                defer { close(fd) }
+                var info = stat()
+                guard fstat(fd, &info) == 0, FileStamp(info) == stamp else { return nil }
+                let bytes = FileHandle(fileDescriptor: fd, closeOnDealloc: false).readData(ofLength: 8193)
+                guard bytes.count == Int(stamp.size), fstat(fd, &info) == 0,
+                      FileStamp(info) == stamp else { return nil }
+                data = bytes
+            }
+            guard FileStamp.read(file.path) == stamp else { return nil }
+            entries[file.lastPathComponent] = .init(stamp: stamp, data: data)
+        }
+        guard FileStamp.read(directory.path) == before else { return nil }
+        return .init(directoryDevice: before.device, directoryInode: before.inode, entries: entries)
+    }
+
+    /// A duplicate directory event may requalify the same proof without Code's
+    /// expensive status helper, only when ALL receipt bytes/identities, children
+    /// and original process lifetimes are unchanged. Unknown/change stays closed.
+    static func unchangedProof(_ proof: VSCodeEyesHostProof, target: Target, directory: URL,
+                               run: (URL, [String]) throws -> String) -> VSCodeEyesHostProof? {
+        guard proof.code.pid == target.pid, let previous = proof.receiptSnapshot,
+              proof.hasCurrentNativeProcesses, snapshot(directory) == previous,
+              let graph = try? parents(run(URL(fileURLWithPath: "/bin/ps"), ["-axo", "pid=,ppid="])),
+              Set(graph.compactMap { $0.value == target.pid ? $0.key : nil }) == proof.codeChildren,
+              proof.hasCurrentNativeProcesses, snapshot(directory) == previous else { return nil }
+        return proof
     }
 
     static let directory = FileManager.default.homeDirectoryForCurrentUser
@@ -159,6 +288,7 @@ enum VSCodeEyesHostReceipts {
             catch { diagnostic("finite Code status read failed"); return .failure(.processUnavailable) }
             let identities: [Int32: VSCodeEyesHostProof.ProcessIdentity]
             let hosts: [Int32]
+            let codeChildren: Set<Int32>
             let ps = URL(fileURLWithPath: "/bin/ps")
             do {
                 // Check every renderer even when Code's partial tree appears
@@ -166,6 +296,7 @@ enum VSCodeEyesHostReceipts {
                 guard let graph = parents(try run(ps, ["-axo", "pid=,ppid="])) else { return .failure(.unqualified) }
                 let children = graph.compactMap { $0.value == target.pid ? $0.key : nil }
                 guard !children.isEmpty, children.count <= 256 else { return .failure(.unqualified) }
+                codeChildren = Set(children)
                 let pids = ([target.pid] + children.sorted()).map(String.init).joined(separator: ",")
                 identities = processes(try run(ps, ["-p", pids, "-o", "pid=,lstart=,comm="]))
                 guard let native = nativeHostPIDs(target: target, status: status, parents: graph, processes: identities),
@@ -176,25 +307,19 @@ enum VSCodeEyesHostReceipts {
                 }
                 hosts = native
             } catch { diagnostic("finite process identity read failed"); return .failure(.processUnavailable) }
-            var receipts: [Receipt] = []
-            for file in files where file.pathExtension == "json" {
-                // Inspect/read the same descriptor: an atomic replacement or
-                // symlink swap must not bypass ownership and bounded reads.
-                let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
-                guard fd >= 0 else { continue }
-                defer { close(fd) }
-                var info = stat()
-                guard fstat(fd, &info) == 0, info.st_uid == getuid(),
-                      info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
-                      info.st_mode & 0o777 == 0o600, info.st_size <= 8192 else { continue }
-                let data = FileHandle(fileDescriptor: fd, closeOnDealloc: false).readData(ofLength: 8193)
-                guard let receipt = Receipt.decode(data, filename: file.lastPathComponent) else { continue }
-                receipts.append(receipt)
-            }
-            guard let proof = qualify(target: target, hosts: hosts, processes: identities, receipts: receipts) else {
+            guard let snapshot = snapshot(directory),
+                  var proof = qualify(target: target, hosts: hosts, processes: identities, receipts: snapshot.receipts) else {
                 diagnostic("running host identity or capability receipt mismatch")
                 return .failure(.unqualified)
             }
+            proof.receiptSnapshot = snapshot
+            proof.codeChildren = codeChildren
+            let native = ([proof.code] + proof.hosts).compactMap { identity -> VSCodeEyesHostProof.NativeProcess? in
+                guard let value = VSCodeEyesHostProof.NativeProcess.read(identity.pid), value.path == identity.path,
+                      identity.pid == proof.code.pid || value.parent == proof.code.pid else { return nil }
+                return value
+            }
+            if native.count == proof.hosts.count + 1 { proof.nativeProcesses = native }
             return .success(proof)
         } catch { diagnostic("receipt metadata read failed"); return .failure(.unqualified) }
     }
