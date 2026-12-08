@@ -1,13 +1,13 @@
-// Emergency Corsair fallback: taps VoiceInk++ as soon as the neutral source key goes down.
+// Emergency Corsair fallback: taps Agent Flow as soon as the neutral source key goes down.
 {
   "id": "toggle-voiceink-speech-to-text-on-press",
-  "title": "Toggle VoiceInk++ speech-to-text on press",
-  "description": "Toggle VoiceInk++ on physical button press using its existing Control-Option-Shift shortcut.",
+  "title": "Toggle Agent Flow recording on press",
+  "description": "Toggle Agent Flow recording on physical button press using Control-Option-Shift-F.",
   "manipulator": {
     "to": [
       {
-        "key_code": "left_shift",
-        "modifiers": ["left_control", "left_option"],
+        "key_code": "f",
+        "modifiers": ["left_control", "left_option", "left_shift"],
         "repeat": false
       }
     ]

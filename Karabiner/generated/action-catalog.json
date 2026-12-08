@@ -677,16 +677,17 @@
     },
     {
       "id": "toggle-voiceink-speech-to-text",
-      "title": "Toggle VoiceInk++ speech-to-text",
-      "description": "Toggle VoiceInk++ on physical button release using its existing Control-Option-Shift shortcut.",
+      "title": "Toggle Agent Flow recording",
+      "description": "Toggle Agent Flow recording on physical button release using Control-Option-Shift-F.",
       "source": "productivity/toggle-voiceink-speech-to-text.jsonc",
       "manipulator": {
         "to_after_key_up": [
           {
-            "key_code": "left_shift",
+            "key_code": "f",
             "modifiers": [
               "left_control",
-              "left_option"
+              "left_option",
+              "left_shift"
             ],
             "repeat": false
           }
@@ -695,16 +696,17 @@
     },
     {
       "id": "toggle-voiceink-speech-to-text-on-press",
-      "title": "Toggle VoiceInk++ speech-to-text on press",
-      "description": "Toggle VoiceInk++ on physical button press using its existing Control-Option-Shift shortcut.",
+      "title": "Toggle Agent Flow recording on press",
+      "description": "Toggle Agent Flow recording on physical button press using Control-Option-Shift-F.",
       "source": "productivity/toggle-voiceink-speech-to-text-on-press.jsonc",
       "manipulator": {
         "to": [
           {
-            "key_code": "left_shift",
+            "key_code": "f",
             "modifiers": [
               "left_control",
-              "left_option"
+              "left_option",
+              "left_shift"
             ],
             "repeat": false
           }

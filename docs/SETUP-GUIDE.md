@@ -67,9 +67,9 @@ Run the physical button test. Then use the current map below to check every butt
 
 ## Speech: Agent Flow
 
-The enabled top button sends Control–Option–Shift on release. Configure [Agent Flow](https://ethansk.github.io/AgentFlow/) to receive that shortcut and complete its microphone, transcription and destination setup. Ordinary VoiceInk is not a verified substitute for this route.
+The enabled top button sends Control–Option–Shift–F on release. Configure [Agent Flow](https://ethansk.github.io/AgentFlow/) to receive that shortcut and complete its microphone, transcription and destination setup. Ordinary VoiceInk is not a verified substitute for this route.
 
-Follow [Agent Flow's installation and configuration guide](https://github.com/EthanSK/AgentFlow/blob/main/SETUP.md). In its shortcut settings, record Control–Option–Shift for dictation, choose your microphone and transcription service, and finish that service's sign-in or credential setup. Keep credentials in Agent Flow; the mouse rules contain none.
+Follow [Agent Flow's installation and configuration guide](https://github.com/EthanSK/AgentFlow/blob/main/SETUP.md). In its shortcut settings, record Control–Option–Shift–F for dictation, choose your microphone and transcription service, and finish that service's sign-in or credential setup. Keep credentials in Agent Flow; the mouse rules contain none.
 
 On the Naga, upper F21 is deliberately consumed without an action; lower F22 is the speech control. On Corsair, F19 is the speech control. Test a short dictated phrase and its delivery in a disposable field. Keyboard layout and receiver settings belong to the user; do not import another person's private settings.
 

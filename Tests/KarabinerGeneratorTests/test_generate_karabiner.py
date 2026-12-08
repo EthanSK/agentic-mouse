@@ -784,12 +784,44 @@ class KarabinerGeneratorTests(unittest.TestCase):
             manipulator["to_after_key_up"],
             [
                 {
-                    "key_code": "left_shift",
-                    "modifiers": ["left_control", "left_option"],
+                    "key_code": "f",
+                    "modifiers": ["left_control", "left_option", "left_shift"],
                     "repeat": False,
                 }
             ],
         )
+
+    def test_recording_f_chord_preserves_both_exact_device_release_and_lock_gates(self):
+        # Ethan's paired recording controls fire once on release; F is part of
+        # the shortcut, so modifier-only Voice/End chords cannot trigger it.
+        for filename in ("agentic-mouse.json", "agentic-mouse-runtime.json"):
+            document = json.loads((ROOT / "Karabiner/generated" / filename).read_text())
+            sink = document["rules"][0]
+            for layer, key, device in (
+                ("Corsair", "f19", exact_corsair_keyboard_condition()),
+                ("Razer", "f22", exact_test_device_condition()),
+            ):
+                base = next(r for r in document["rules"] if r["description"] == f"Agentic Mouse — {layer} base layer")
+                routes = [m for m in base["manipulators"] if m.get("from", {}).get("key_code") == key and device in m.get("conditions", [])]
+                self.assertEqual(len(routes), 1, (filename, layer))
+                route = routes[0]
+                for phase in ("to", "to_if_alone", "to_if_held_down"):
+                    self.assertNotIn(phase, route)
+                outputs = route["to_after_key_up"]
+                self.assertEqual(len(outputs), 1)
+                output = outputs[0]
+                self.assertEqual({k:v for k,v in output.items() if k != "conditions"}, {
+                    "key_code":"f", "modifiers":["left_control", "left_option", "left_shift"], "repeat":False,
+                })
+                lease = [c for c in route["conditions"] if "agentic_mouse_session_unlocked_expires_at" in c.get("expression", "")]
+                self.assertEqual(len(lease), 1)
+                self.assertEqual(lease[0]["type"], "expression_if")
+                self.assertEqual(output["conditions"], lease)
+                blocked = [m for m in sink["manipulators"] if m.get("from", {}).get("key_code") == key and device in m.get("conditions", [])]
+                self.assertEqual(len(blocked), 1)
+                self.assertEqual(blocked[0]["to"], [{"key_code":"vk_none"}])
+                self.assertNotIn("to_after_key_up", blocked[0])
+                self.assertIn({"type":"expression_unless", "expression":lease[0]["expression"]}, blocked[0]["conditions"])
 
     def test_voiceink_press_fallback_fires_immediately_without_repeat(self):
         action_path = ACTIONS / "productivity/toggle-voiceink-speech-to-text-on-press.jsonc"
@@ -806,8 +838,8 @@ class KarabinerGeneratorTests(unittest.TestCase):
             manipulator["to"],
             [
                 {
-                    "key_code": "left_shift",
-                    "modifiers": ["left_control", "left_option"],
+                    "key_code": "f",
+                    "modifiers": ["left_control", "left_option", "left_shift"],
                     "repeat": False,
                 }
             ],
@@ -1101,8 +1133,8 @@ class KarabinerGeneratorTests(unittest.TestCase):
         self.assertNotIn("to", dpi["f22"])
         self.assertEqual(len(dpi["f22"]["to_after_key_up"]), 1)
         lower = dpi["f22"]["to_after_key_up"][0]
-        self.assertEqual(lower["key_code"], "left_shift")
-        self.assertEqual(lower["modifiers"], ["left_control", "left_option"])
+        self.assertEqual(lower["key_code"], "f")
+        self.assertEqual(lower["modifiers"], ["left_control", "left_option", "left_shift"])
         self.assertIs(lower["repeat"], False)
         self.assertIn(exact_test_device_condition(), dpi["f21"]["conditions"])
         self.assertIn(exact_test_device_condition(), dpi["f22"]["conditions"])

@@ -2000,10 +2000,11 @@
           },
           "to_after_key_up": [
             {
-              "key_code": "left_shift",
+              "key_code": "f",
               "modifiers": [
                 "left_control",
-                "left_option"
+                "left_option",
+                "left_shift"
               ],
               "repeat": false,
               "conditions": [
@@ -4377,10 +4378,11 @@
           },
           "to_after_key_up": [
             {
-              "key_code": "left_shift",
+              "key_code": "f",
               "modifiers": [
                 "left_control",
-                "left_option"
+                "left_option",
+                "left_shift"
               ],
               "repeat": false,
               "conditions": [

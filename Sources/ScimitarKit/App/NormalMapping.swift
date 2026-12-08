@@ -130,7 +130,7 @@ public struct ScimitarNormalMapping: Equatable, Sendable {
     /// intercepted, in any mode.
     ///
     /// The DPI Toggle control stays outside the side-grid interception. iCUE
-    /// emits one neutral transport; Karabiner triggers VoiceInk++ on release
+    /// emits one neutral transport; Karabiner triggers Agent Flow recording with Control–Option–Shift–F on release
     /// without changing sensor DPI.
     public static let untouchedControls: [String] = [
         "Left click",
@@ -138,7 +138,7 @@ public struct ScimitarNormalMapping: Equatable, Sendable {
         "Wheel scroll (vertical; temporarily captured only while a wheel chord is held)",
         "Wheel press — neutral middle click; exact-device Karabiner Play/Pause",
         "Pointer movement",
-        "DPI Toggle button — neutral exact-device F19 transport; Karabiner triggers VoiceInk++ speech-to-text on physical release; does not change DPI"
+        "DPI Toggle button — neutral exact-device F19 transport; Karabiner triggers Agent Flow recording with Control–Option–Shift–F on physical release; does not change DPI"
     ]
 
     /// A human-readable table, used by `agentic-mouse-doctor mapping`.

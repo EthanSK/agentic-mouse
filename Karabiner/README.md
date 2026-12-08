@@ -165,7 +165,7 @@ not printed numbers: `C3↔R1`, `C2↔R2`, `C1↔R3`; `C6↔R4`, `C5↔R5`, `C4�
 `C9↔R7`, `C8↔R8`, `C7↔R9`; `C12↔R10`, `C11↔R11`, `C10↔R12`. Keep private
 serials out of Git and recapture the exact device before installing the Razer
 rules on a Mac. The Corsair top DPI transport `F19` and lower Razer top button
-`F22` toggle VoiceInk++ on physical release. Upper Razer `F21` is consumed with
+`F22` toggle Agent Flow recording with Control–Option–Shift–F on physical release. Upper Razer `F21` is consumed with
 `vk_none` and has no press, hold or release action. Preserve this Razer-specific
 resting-finger choice; deliberate VoiceInk double/triple gestures stay available
 through the lower button.

@@ -13,7 +13,7 @@ temporary lighting, but it does not write iCUE settings.
 | Control | Assignment |
 |---|---|
 | Wheel press | Default middle-click source → exact-device Karabiner Play / Pause |
-| Top DPI button | iCUE F19 neutral transport → exact-device Karabiner VoiceInk++ on release; all DPI stages remain 2,750 |
+| Top DPI button | iCUE F19 neutral transport → exact-device Karabiner Agent Flow recording (Control–Option–Shift–F) on release; all DPI stages remain 2,750 |
 | Button 3 | Screenshot outside modes; rapid double-press pastes its last saved result; mode-specific action inside modes |
 | Button 1 | Hold + wheel for at most one macOS Space; first sign wins until release |
 | Button 2 | Open the current frontmost app mode |
@@ -151,7 +151,7 @@ and the returned mouse physically produced F21/F22 plus its ordered main-row
 side-grid namespace; its global semantics still need acceptance.
 The upper Razer top button (`F21`) does nothing on press, hold or release;
 Karabiner consumes it with `vk_none` so Ethan can rest his finger on it.
-Only the lower top button (`F22`) retains VoiceInk++ on release. Deliberate
+Only the lower top button (`F22`) triggers Agent Flow recording (Control–Option–Shift–F) on release. Deliberate
 VoiceInk double and triple gestures remain available through that lower button.
 
 ## Ownership rule

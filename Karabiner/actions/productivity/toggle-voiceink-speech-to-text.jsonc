@@ -1,13 +1,13 @@
-// Taps the VoiceInk++ shortcut only after the mouse's source key is released.
+// Taps the Agent Flow shortcut only after the mouse's source key is released.
 {
   "id": "toggle-voiceink-speech-to-text",
-  "title": "Toggle VoiceInk++ speech-to-text",
-  "description": "Toggle VoiceInk++ on physical button release using its existing Control-Option-Shift shortcut.",
+  "title": "Toggle Agent Flow recording",
+  "description": "Toggle Agent Flow recording on physical button release using Control-Option-Shift-F.",
   "manipulator": {
     "to_after_key_up": [
       {
-        "key_code": "left_shift",
-        "modifiers": ["left_control", "left_option"],
+        "key_code": "f",
+        "modifiers": ["left_control", "left_option", "left_shift"],
         "repeat": false
       }
     ]
