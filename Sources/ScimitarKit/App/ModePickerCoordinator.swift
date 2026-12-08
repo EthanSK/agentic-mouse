@@ -98,12 +98,12 @@ public final class ModePickerCoordinator {
     public static let accent = RGBColor(red: 160, green: 32, blue: 240)
     public static let keypadAccent = RGBColor(red: 255, green: 0, blue: 174)
     public static let appSpecificAccent = RGBColor(red: 0, green: 132, blue: 255)
-    /// Keyboard (the internal Keys mode) takes Extra Utilities' former turquoise;
-    /// orange remains the separate connection/setup warning signal. — GPT-6.1 Sol
-    public static let keysAccent = RGBColor(red: 0, green: 229, blue: 168)
-    /// Ethan's softer yellow for Extra Utilities, mixed with neutral grey so it
-    /// stays distinct from turquoise Keyboard and orange connection warnings. — GPT-6.1 Sol
-    public static let extraUtilitiesAccent = RGBColor(red: 214, green: 195, blue: 107)
+    /// Ethan asked for less green across Default and submenus. Keyboard now has a sky-blue
+    /// identity; orange remains the separate connection/setup warning signal. — GPT-6.1 Sol
+    public static let keysAccent = RGBColor(red: 56, green: 196, blue: 250)
+    /// Softer honey stays below the former yellow's luminance, avoids an olive tint, and
+    /// separates Extra Utilities from grape Utility and sky Keyboard. — GPT-6.1 Sol
+    public static let extraUtilitiesAccent = RGBColor(red: 222, green: 184, blue: 96)
 
     public private(set) var isWandHome = false
     public private(set) var isActive = false

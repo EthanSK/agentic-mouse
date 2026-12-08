@@ -399,23 +399,26 @@ public enum ModeHUDLayoutMetrics {
 /// modes should reuse an existing family or add one explicit family rather
 /// than choosing per-button colours independently.
 public enum ModeHUDActionFamilyPalette {
-    public static let horizontalScroll = RGBColor(red: 42, green: 201, blue: 224)
+    // Ethan's “a lot of greens” correction: pan/zoom share rose; Clipboard is periwinkle,
+    // media orchid and Legend apricot. Keep semantic pairs and actual app branding intact.
+    // Palette advice: Claude Opus 5.5; implementation: GPT-6.1 Sol. — GPT-6.1 Sol
+    public static let horizontalScroll = RGBColor(red: 240, green: 104, blue: 156)
     public static let historyNavigation = RGBColor(red: 78, green: 151, blue: 255)
-    public static let brightness = RGBColor(red: 255, green: 196, blue: 45)
-    public static let applicationZoom = RGBColor(red: 35, green: 218, blue: 177)
-    public static let desktopSpaces = RGBColor(red: 66, green: 132, blue: 255)
+    public static let brightness = RGBColor(red: 248, green: 182, blue: 58)
+    public static let applicationZoom = RGBColor(red: 240, green: 104, blue: 156)
+    public static let desktopSpaces = RGBColor(red: 52, green: 164, blue: 250)
     public static let browserTabs = RGBColor(red: 66, green: 133, blue: 244)
     public static let systemOverview = RGBColor(red: 72, green: 118, blue: 255)
     public static let arrowKeys = RGBColor(red: 255, green: 170, blue: 28)
-    public static let clipboard = RGBColor(red: 52, green: 210, blue: 184)
+    public static let clipboard = RGBColor(red: 128, green: 134, blue: 255)
     public static let windowManagement = RGBColor(red: 255, green: 116, blue: 74)
     public static let enter = RGBColor(red: 48, green: 218, blue: 126)
-    public static let legendToggle = RGBColor(red: 0, green: 205, blue: 255)
+    public static let legendToggle = RGBColor(red: 255, green: 150, blue: 96)
     public static let space = RGBColor(red: 55, green: 150, blue: 255)
     public static let backspace = RGBColor(red: 255, green: 70, blue: 92)
     public static let save = RGBColor(red: 45, green: 184, blue: 113)
     public static let storedPassword = RGBColor(red: 190, green: 86, blue: 255)
-    public static let media = RGBColor(red: 82, green: 214, blue: 132)
+    public static let media = RGBColor(red: 226, green: 102, blue: 230)
     public static let reasoningEffort = RGBColor(red: 174, green: 112, blue: 255)
 }
 

@@ -1842,11 +1842,11 @@ final class ModePickerTests: XCTestCase {
         )
         XCTAssertEqual(
             ModePickerCoordinator.keysAccent,
-            ScimitarKit.RGBColor(red: 0, green: 229, blue: 168)
+            ScimitarKit.RGBColor(red: 56, green: 196, blue: 250)
         )
         XCTAssertEqual(
             ModePickerCoordinator.extraUtilitiesAccent,
-            ScimitarKit.RGBColor(red: 214, green: 195, blue: 107)
+            ScimitarKit.RGBColor(red: 222, green: 184, blue: 96)
         )
         XCTAssertEqual(ModeHUDPresentationStyle.boldOpaque.panelAccentOpacity, 0.48)
         XCTAssertEqual(ModeHUDPresentationStyle.neutral.panelAccentOpacity, 0)
