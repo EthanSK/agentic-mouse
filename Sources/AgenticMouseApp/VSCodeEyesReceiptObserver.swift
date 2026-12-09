@@ -66,6 +66,19 @@ final class VSCodeEyesReceiptObserver {
         supportsContinuousStagePreview && admitted?.capabilities.contains("continuous-eyes-review-click-v2") == true
     }
 
+    /// A refused physical press requests one fresh proof, never a deferred BEGIN.
+    /// A transient incomplete snapshot otherwise stays refused until an unrelated
+    /// app/filesystem event, so release/repress alone cannot recover. In-flight
+    /// reads keep their generation and are never duplicated by repeated presses.
+    /// Both missing-owner and incomplete-native-evidence refusals use this route;
+    /// the caller has already rejected the press before requesting another read.
+    /// Found and fixed by GPT-6.1 Sol.
+    func requestNavigationReadiness() {
+        guard started, !busy, allowed() else { return }
+        diagnostic("navigation press requested a fresh running-host proof")
+        refresh()
+    }
+
     func start() {
         guard !started else { return }
         started = true

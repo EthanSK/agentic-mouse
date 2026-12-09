@@ -193,6 +193,104 @@ final class VSCodeEyesHostReceiptTests: XCTestCase {
 
 @MainActor
 final class VSCodeEyesReceiptObserverTests: XCTestCase {
+    func testRejectedPressCanRequalifyAfterATransientFailureWithoutAnotherAppEvent() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("eyes-press-recovery-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let failed = expectation(description: "initial snapshot is incomplete")
+        let recovered = expectation(description: "a fresh refused press requalifies the current hosts")
+        let reads = ReceiptReadCounter()
+        var allowed = true
+        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), allowed: { allowed },
+            validate: { _, _ in true }, watch: { _, _, _ in {} })
+        let proof = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"),
+            hosts: [.init(pid: 222, startTime: "host", path: "host")],
+            capabilities: VSCodeNavigationCommand.immediateEyesCapabilities)
+        let observer = VSCodeEyesReceiptObserver(gate: gate, directory: directory, allowed: { allowed },
+            onStatus: { if $0 { recovered.fulfill() } },
+            targetProvider: { .init(pid: 111, appURL: URL(fileURLWithPath: "/test/Code.app")) },
+            readProof: { _, _ in
+                reads.increment()
+                return reads.value == 1 ? .failure(.unqualified) : .success(proof)
+            }, observeCode: { _, _, _ in {} }, diagnostic: {
+                if $0 == "no complete running-host proof" { failed.fulfill() }
+            })
+        defer { observer.stop() }
+        observer.start(); await fulfillment(of: [failed], timeout: 3)
+        XCTAssertNil(observer.atomicNavigationOwner)
+        allowed = false
+        observer.requestNavigationReadiness()
+        XCTAssertEqual(reads.value, 1, "A locked/session-denied press cannot start another read")
+        allowed = true
+        observer.requestNavigationReadiness()
+        XCTAssertNil(observer.atomicNavigationOwner, "The rejected press does not inherit future proof or emit a delayed BEGIN")
+        await fulfillment(of: [recovered], timeout: 3)
+        XCTAssertEqual(observer.atomicNavigationOwner, proof)
+        XCTAssertEqual(reads.value, 2)
+        observer.stop()
+        observer.requestNavigationReadiness()
+        XCTAssertNil(observer.atomicNavigationOwner)
+        XCTAssertEqual(reads.value, 2, "A stopped observer cannot recover admission")
+    }
+
+    func testRejectedPressRechecksAnExistingOwnerWithIncompleteNativeEvidence() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("eyes-incomplete-native-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let admitted = expectation(description: "receipt proof exists without complete native capture")
+        let rechecked = expectation(description: "a rejected press requests another full read")
+        let reads = ReceiptReadCounter()
+        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), allowed: { true },
+            validate: { _, _ in true }, watch: { _, _, _ in {} })
+        let proof = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"),
+            hosts: [.init(pid: 222, startTime: "host", path: "host")],
+            capabilities: VSCodeNavigationCommand.immediateEyesCapabilities)
+        let observer = VSCodeEyesReceiptObserver(gate: gate, directory: directory, allowed: { true },
+            onStatus: { if $0 { admitted.fulfill() } },
+            targetProvider: { .init(pid: 111, appURL: URL(fileURLWithPath: "/test/Code.app")) },
+            readProof: { _, _ in
+                reads.increment()
+                if reads.value == 2 { rechecked.fulfill() }
+                return .success(proof)
+            }, observeCode: { _, _, _ in {} })
+        defer { observer.stop() }
+        observer.start(); await fulfillment(of: [admitted], timeout: 3)
+        XCTAssertNotNil(observer.atomicNavigationOwner)
+        XCTAssertFalse(proof.hasCurrentNativeProcesses, "This is the second AppDelegate refusal, despite the existing atomic owner")
+        observer.requestNavigationReadiness()
+        await fulfillment(of: [rechecked], timeout: 3)
+        XCTAssertEqual(reads.value, 2)
+        XCTAssertFalse(proof.hasCurrentNativeProcesses, "A new read request itself grants no native proof or input")
+    }
+
+    func testRepeatedRejectedPressesCannotStarveOrDuplicateAnInFlightProofRead() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("eyes-press-busy-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let recovered = expectation(description: "the original read completes without being invalidated")
+        let reads = ReceiptReadCounter(), releaseRead = DispatchSemaphore(value: 0)
+        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), allowed: { true },
+            validate: { _, _ in true }, watch: { _, _, _ in {} })
+        let proof = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"),
+            hosts: [.init(pid: 222, startTime: "host", path: "host")],
+            capabilities: VSCodeNavigationCommand.immediateEyesCapabilities)
+        let observer = VSCodeEyesReceiptObserver(gate: gate, directory: directory, allowed: { true },
+            onStatus: { if $0 { recovered.fulfill() } },
+            targetProvider: { .init(pid: 111, appURL: URL(fileURLWithPath: "/test/Code.app")) },
+            readProof: { _, _ in
+                reads.increment()
+                guard releaseRead.wait(timeout: .now() + 3) == .success else { return .failure(.processUnavailable) }
+                return .success(proof)
+            }, observeCode: { _, _, _ in {} })
+        defer { observer.stop() }
+        observer.start()
+        for _ in 0..<20 { observer.requestNavigationReadiness() }
+        releaseRead.signal()
+        await fulfillment(of: [recovered], timeout: 3)
+        XCTAssertEqual(observer.atomicNavigationOwner, proof)
+        XCTAssertEqual(reads.value, 1, "Repeated physical downs must not cancel or queue another read")
+    }
+
     func testRejectedReceiptRevokesEvenWhenTheKnownProcessesAreStillAlive() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("eyes-rejected-proof-\(UUID())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

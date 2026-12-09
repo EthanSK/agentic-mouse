@@ -2233,12 +2233,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let host = owners.input
         guard !startsInEyes || host?.code.pid == application.processIdentifier else {
             log.notice("VS Code navigation rejected: atomic Eyes host is not qualified")
+            vsCodeEyesReceiptObserver.requestNavigationReadiness()
             modeHUDPresenters[command.source]?.flashProblem("Better Git isn't ready. Release, then press again.")
             return
         }
         guard hasTapNavigation || (VSCodeNavigationCommand.immediateEyesCapabilities.isSubset(of: host?.capabilities ?? [])
             && host?.hasCurrentNativeProcesses == true) else {
             log.notice("VS Code navigation rejected: explicit Undo/cancel host is not qualified")
+            vsCodeEyesReceiptObserver.requestNavigationReadiness()
             modeHUDPresenters[command.source]?.flashProblem("Better Git isn't ready. Release, then press again.")
             return
         }
