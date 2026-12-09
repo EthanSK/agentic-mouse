@@ -2609,6 +2609,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.scheduleUtilityWheelAction(action, step: step)
             return true
         }
+        monitor.onYouTubeScrubWheelInput = { [weak self] source in
+            self?.youtubeScrubHoldController.inhibitSpeed(source: source)
+            self?.youtubeClickController.inhibitLongPressSequence(source: source)
+        }
         monitor.onControlChange = { [weak self] source, control, inputTime in
             self?.vsCodeStagePreviewPlay.cancelAll()
             if control == .vsCodeStageRange {
@@ -2642,8 +2646,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard control == .youtubeScrub else { return }
             let volumeModifierActive = self?.wheelChordMonitor?.isYouTubeVolumeModifierActive(for: source) == true
             guard let isVolumeHold = self?.youtubeClickController.press(source: source, time: inputTime,
-                canGroupClicks: !volumeModifierActive) else { return }
-            self?.wheelChordMonitor?.setYouTubeDoubleClickVolumeActive(isVolumeHold, for: source)
+                canArmLongPress: !volumeModifierActive) else { return }
+            self?.wheelChordMonitor?.setYouTubeFollowupVolumeActive(isVolumeHold, for: source)
             if isVolumeHold {
                 self?.defaultMapHintCoordinators[source]?.flashActionFeedback(source: source,
                     feedback: ModeHUDFeedback(message: "YouTube Volume held", tone: .informational))
@@ -2743,7 +2747,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         monitor.onYouTubeVolumeModifierChange = { [weak self] source in
             if self?.wheelChordMonitor?.isYouTubeVolumeModifierActive(for: source) == true {
                 self?.youtubeScrubHoldController.inhibitSpeed(source: source)
-                self?.youtubeClickController.cancelPendingClick(source: source)
+                self?.youtubeClickController.inhibitLongPressSequence(source: source)
             }
             self?.defaultMapHintCoordinators[source]?.refresh()
         }

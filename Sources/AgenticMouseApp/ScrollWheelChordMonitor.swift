@@ -32,6 +32,7 @@ final class ScrollWheelChordMonitor {
     private let diagnosticThrottle: WheelChordDiagnosticThrottle
 
     var onStep: StepHandler?
+    var onYouTubeScrubWheelInput: ((MouseSource) -> Void)?
     var onRelease: ReleaseHandler?
     var onYouTubeVolumeModifierRelease: YouTubeVolumeModifierReleaseHandler?
     var onYouTubeVolumeModifierChange: YouTubeVolumeModifierChangeHandler?
@@ -204,12 +205,12 @@ final class ScrollWheelChordMonitor {
         state.isYouTubeForwardVolumeModifierActive(for: source)
     }
 
-    func setYouTubeDoubleClickVolumeActive(_ active: Bool, for source: MouseSource) {
-        state.setYouTubeDoubleClickVolumeActive(active, for: source)
+    func setYouTubeFollowupVolumeActive(_ active: Bool, for source: MouseSource) {
+        state.setYouTubeFollowupVolumeActive(active, for: source)
         onYouTubeVolumeModifierChange?(source)
     }
 
-    private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+    func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             log.notice("wheel-chord event tap was disabled by macOS; re-enabled")
@@ -240,6 +241,13 @@ final class ScrollWheelChordMonitor {
             momentumPhase: momentumPhase,
             stagePreviewSource: stagePreviewSource
         )
+        // Ethan: 2× is only for holding without scrolling. Reuse the wheel-use
+        // truth before dispatch, including filtered and ambiguous input, so no
+        // later timer can boost this same hold. — GPT-6.1 Sol
+        for source in MouseSource.allCases where source.isPhysicalAdapter
+            && state.didObserveWheelInput(.youtubeScrub, for: source) {
+            onYouTubeScrubWheelInput?(source)
+        }
         switch routing {
         case .passThrough:
             if let active = state.soleActiveChord,

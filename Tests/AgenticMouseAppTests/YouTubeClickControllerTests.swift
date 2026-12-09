@@ -1,34 +1,53 @@
-// Verifies the restored click window, second-held volume and wheel-click playback without live media. — GPT-6.1 Sol
+// Covers instant rewind, long-then-short forward, volume and held-wheel playback without live media. — GPT-6.1 Sol
 @testable import AgenticMouseApp
 import ScimitarKit
 import XCTest
 
 @MainActor
 final class YouTubeClickControllerTests: XCTestCase {
-    func testSingleClickUsesThePreviouslyAcceptedWindowOnBothMice() {
+    func testEveryRapidOrdinaryReleaseRewindsImmediatelyOnBothMice() {
         for source in [MouseSource.corsair, .razer] {
-            let clock = ManualClock(); let scheduler = ManualTickScheduler()
             var actions: [YouTubeClickController.Action] = []
-            let c = YouTubeClickController(clock: clock, scheduler: scheduler) { actions.append($0); return true }
-            c.press(source: source, time: 1)
-            c.release(source: source, time: 1.04, isShortClick: true, didObserveWheelInput: false)
-            clock.advance(by: 0.299); scheduler.fire(); XCTAssertTrue(actions.isEmpty)
-            clock.advance(by: 0.002); scheduler.fire(); XCTAssertEqual(actions, [.rewind])
-            scheduler.fire(); XCTAssertEqual(actions, [.rewind])
+            let c = YouTubeClickController { actions.append($0); return true }
+            for index in 0..<8 {
+                let time = 1 + Double(index) * 0.08
+                XCTAssertEqual(c.press(source: source, time: time), false)
+                c.release(source: source, time: time + 0.04, isShortClick: true, didObserveWheelInput: false)
+                XCTAssertEqual(actions, Array(repeating: .rewind, count: index + 1))
+            }
         }
     }
 
-    func testSecondHeldClickRoutesBothWheelDirectionsToVolumeWithoutSeekOrPlayback() {
+    func testLongThenShortGoesForwardExactlyOnceOnBothMice() {
         for source in [MouseSource.corsair, .razer] {
-            let clock = ManualClock(); let scheduler = ManualTickScheduler()
             var actions: [YouTubeClickController.Action] = []
-            let c = YouTubeClickController(clock: clock, scheduler: scheduler) { actions.append($0); return true }
+            let c = YouTubeClickController { actions.append($0); return true }
+            XCTAssertEqual(c.press(source: source, time: 1), false)
+            c.release(source: source, time: 1.4, isShortClick: false, didObserveWheelInput: false)
+            XCTAssertTrue(actions.isEmpty)
+            XCTAssertEqual(c.press(source: source, time: 1.5), true)
+            XCTAssertNil(c.press(source: source, time: 1.51))
+            c.release(source: source, time: 1.55, isShortClick: true, didObserveWheelInput: false)
+            c.release(source: source, time: 1.56, isShortClick: true, didObserveWheelInput: false)
+            XCTAssertEqual(actions, [.forward])
+            XCTAssertEqual(c.press(source: source, time: 1.6), false)
+            c.release(source: source, time: 1.65, isShortClick: true, didObserveWheelInput: false)
+            XCTAssertEqual(actions, [.forward, .rewind])
+        }
+    }
+
+    func testSecondHeldPressRoutesBothWheelDirectionsToVolumeWithoutAnySeekOrPlayback() {
+        for source in [MouseSource.corsair, .razer] {
+            let clock = ManualClock()
+            var actions: [YouTubeClickController.Action] = []
+            let c = YouTubeClickController { actions.append($0); return true }
             let wheel = WheelChordStateMachine(clock: clock)
             c.press(source: source, time: 1)
-            c.release(source: source, time: 1.04, isShortClick: true, didObserveWheelInput: false)
+            c.release(source: source, time: 1.4, isShortClick: false, didObserveWheelInput: false)
             wheel.setActive(.youtubeScrub, for: source)
-            XCTAssertEqual(c.press(source: source, time: 1.15), true)
-            wheel.setYouTubeDoubleClickVolumeActive(true, for: source)
+            XCTAssertEqual(c.press(source: source, time: 1.5), true)
+            wheel.setYouTubeFollowupVolumeActive(true, for: source)
+            c.inhibitLongPressSequence(source: source)
             for delta: Int64 in [-1, 1] {
                 guard case .consume(let step) = wheel.route(verticalDelta: delta, isContinuous: false)
                 else { return XCTFail("missing volume ratchet") }
@@ -36,120 +55,106 @@ final class YouTubeClickControllerTests: XCTestCase {
                 XCTAssertNotNil(step.control.youtubeVolumeAction(for: step.direction))
                 clock.advance(by: 0.1)
             }
-            clock.advance(by: 1); scheduler.fire(); XCTAssertTrue(actions.isEmpty)
             _ = wheel.release(.youtubeScrub, for: source)
             c.release(source: source, time: 2, isShortClick: false, didObserveWheelInput: true)
             XCTAssertFalse(wheel.isYouTubeVolumeModifierActive(for: source))
             guard case .passThrough = wheel.route(verticalDelta: 1, isContinuous: false) else { return XCTFail("release retained volume") }
-            scheduler.fire(); XCTAssertTrue(actions.isEmpty)
+            XCTAssertTrue(actions.isEmpty)
+            XCTAssertEqual(c.press(source: source, time: 2.1), false)
         }
     }
 
-    func testDoubleClickVolumeDoesNotBorrowAnotherMouseOrDuplicatePress() {
-        let clock = ManualClock(); let scheduler = ManualTickScheduler()
-        var actions: [YouTubeClickController.Action] = []
-        let c = YouTubeClickController(clock: clock, scheduler: scheduler) { actions.append($0); return true }
-        c.press(source: .corsair, time: 1)
-        c.release(source: .corsair, time: 1.04, isShortClick: true, didObserveWheelInput: false)
-        XCTAssertEqual(c.press(source: .razer, time: 1.1), false)
-        XCTAssertEqual(c.press(source: .corsair, time: 1.15), true)
-        XCTAssertNil(c.press(source: .corsair, time: 1.2))
-        c.release(source: .corsair, time: 1.23, isShortClick: true, didObserveWheelInput: false)
-        clock.advance(by: 1); scheduler.fire(); XCTAssertTrue(actions.isEmpty)
-    }
-
-    func testCanceledOrDeniedPendingClickCannotFireLaterAndWandStaysImmediate() {
-        let clock = ManualClock(); let scheduler = ManualTickScheduler(); var allowed = true
-        var actions: [YouTubeClickController.Action] = []
-        let c = YouTubeClickController(clock: clock, scheduler: scheduler, inputAllowed: { _ in allowed }) { actions.append($0); return true }
-        for cancel in [false, true] {
-            allowed = true; c.press(source: .corsair, time: 1)
-            c.release(source: .corsair, time: 1.04, isShortClick: true, didObserveWheelInput: false)
-            if cancel { c.cancelAll() } else { allowed = false }
-            clock.advance(by: 1); scheduler.fire(); XCTAssertTrue(actions.isEmpty)
-        }
-        allowed = true; c.press(source: .wand, time: 3)
-        c.release(source: .wand, time: 3.04, isShortClick: true, didObserveWheelInput: false)
-        XCTAssertEqual(actions, [.rewind])
-    }
-
-    func testWheelClickTogglesImmediatelyAndReleaseNeverAddsRewindForBothMice() {
-        for source in [MouseSource.corsair, .razer] {
-            for duration in [0.1, 0.5] {
-                var actions: [YouTubeClickController.Action] = []
-                let c = YouTubeClickController { actions.append($0); return true }
-                c.press(source: source, time: 1)
-                XCTAssertTrue(c.wheelClick(source: source))
-                XCTAssertEqual(actions, [.togglePlayback])
-                c.release(source: source, time: 1 + duration, isShortClick: duration < 0.35, didObserveWheelInput: false)
-                XCTAssertEqual(actions, [.togglePlayback])
-            }
-        }
-    }
-
-    func testEachWheelClickWhileHeldTogglesAndOtherMouseCannotUseTheHold() {
+    func testFollowupUsesOnlySameMouseAndOriginalWindow() {
         var actions: [YouTubeClickController.Action] = []
         let c = YouTubeClickController { actions.append($0); return true }
-        XCTAssertFalse(c.wheelClick(source: .corsair))
         c.press(source: .corsair, time: 1)
-        XCTAssertFalse(c.wheelClick(source: .razer))
-        XCTAssertTrue(c.wheelClick(source: .corsair))
-        XCTAssertTrue(c.wheelClick(source: .corsair))
-        c.release(source: .corsair, time: 1.2, isShortClick: true, didObserveWheelInput: false)
-        XCTAssertFalse(c.wheelClick(source: .corsair))
-        XCTAssertEqual(actions, [.togglePlayback, .togglePlayback])
+        c.release(source: .corsair, time: 1.4, isShortClick: false, didObserveWheelInput: false)
+        XCTAssertEqual(c.press(source: .razer, time: 1.5), false)
+        XCTAssertEqual(c.press(source: .corsair, time: 1.7), true)
+        c.release(source: .corsair, time: 2.1, isShortClick: false, didObserveWheelInput: false)
+        XCTAssertEqual(c.press(source: .corsair, time: 2.15), false, "A second long press must not chain another volume/forward gesture")
+        XCTAssertTrue(actions.isEmpty)
     }
 
-    func testWheelLongHoldAndCanceledGesturesDoNotRewindOrArmLaterToggle() {
-        for source in [MouseSource.corsair, .razer] {
-            let clock = ManualClock(); let scheduler = ManualTickScheduler()
+    func testExpiredOrOutOfOrderFollowupBecomesOrdinaryInstantRewind() {
+        for nextPress in [1.399, 1.701] {
             var actions: [YouTubeClickController.Action] = []
-            let c = YouTubeClickController(clock: clock, scheduler: scheduler) { actions.append($0); return true }
-            c.press(source: source, time: 1)
-            c.release(source: source, time: 1.1, isShortClick: true, didObserveWheelInput: true)
-            c.press(source: source, time: 2)
-            c.release(source: source, time: 2.5, isShortClick: false, didObserveWheelInput: false)
-            c.press(source: source, time: 3)
-            c.cancel(source: source)
-            XCTAssertFalse(c.wheelClick(source: source))
-            c.release(source: source, time: 3.1, isShortClick: true, didObserveWheelInput: false)
-            c.press(source: source, time: 4)
-            c.cancelAll()
-            XCTAssertFalse(c.wheelClick(source: source))
-            c.press(source: source, time: 5)
-            c.release(source: source, time: 5.1, isShortClick: true, didObserveWheelInput: false)
-            clock.advance(by: 0.31); scheduler.fire()
+            let c = YouTubeClickController { actions.append($0); return true }
+            c.press(source: .corsair, time: 1)
+            c.release(source: .corsair, time: 1.4, isShortClick: false, didObserveWheelInput: false)
+            XCTAssertEqual(c.press(source: .corsair, time: nextPress), false)
+            c.release(source: .corsair, time: nextPress + 0.05, isShortClick: true, didObserveWheelInput: false)
             XCTAssertEqual(actions, [.rewind])
         }
     }
 
-    func testSecurityGateAndRejectedToggleFailClosedWithoutRewindFallback() {
-        var allowed = true
-        var attempts: [YouTubeClickController.Action] = []
-        let c = YouTubeClickController(inputAllowed: { _ in allowed }, notify: { attempts.append($0); return false })
-        c.press(source: .corsair, time: 1)
-        allowed = false
-        XCTAssertFalse(c.wheelClick(source: .corsair))
-        c.release(source: .corsair, time: 1.1, isShortClick: true, didObserveWheelInput: false)
-        XCTAssertTrue(attempts.isEmpty)
-        allowed = true
-        c.press(source: .corsair, time: 2)
-        XCTAssertFalse(c.wheelClick(source: .corsair))
-        c.release(source: .corsair, time: 2.1, isShortClick: true, didObserveWheelInput: false)
-        XCTAssertEqual(attempts, [.togglePlayback])
+    func testWheelVolumeAndCanceledFirstHoldsCannotArmFollowup() {
+        for source in [MouseSource.corsair, .razer] {
+            for kind in 0..<5 {
+                var actions: [YouTubeClickController.Action] = []
+                let c = YouTubeClickController { actions.append($0); return true }
+                c.press(source: source, time: 1, canArmLongPress: kind != 0)
+                if kind == 1 { c.inhibitLongPressSequence(source: source) }
+                if kind == 2 { _ = c.wheelClick(source: source) }
+                if kind == 3 { c.cancel(source: source) }
+                c.release(source: source, time: 1.4, isShortClick: false, didObserveWheelInput: kind == 4)
+                XCTAssertEqual(c.press(source: source, time: 1.5), false)
+                c.release(source: source, time: 1.55, isShortClick: true, didObserveWheelInput: false)
+                XCTAssertEqual(actions.last, .rewind)
+                XCTAssertFalse(actions.contains(.forward))
+            }
+        }
     }
 
-    func testMalformedDuplicateAndWandPressesCannotToggleOrChangeHoldThreshold() {
+    func testSecurityTeardownCancelsArmedSequenceAndWandStaysIndependent() {
+        var allowed = true
         var actions: [YouTubeClickController.Action] = []
-        let c = YouTubeClickController { actions.append($0); return true }
+        let c = YouTubeClickController(inputAllowed: { _ in allowed }) { actions.append($0); return true }
         c.press(source: .corsair, time: 1)
-        c.press(source: .corsair, time: 1.2)
-        c.release(source: .corsair, time: 1.4, isShortClick: true, didObserveWheelInput: false)
+        c.release(source: .corsair, time: 1.4, isShortClick: false, didObserveWheelInput: false)
+        c.cancelAll()
+        XCTAssertEqual(c.press(source: .corsair, time: 1.5), false)
+        allowed = false
+        c.release(source: .corsair, time: 1.55, isShortClick: true, didObserveWheelInput: false)
+        XCTAssertTrue(actions.isEmpty)
+        allowed = true
+        c.press(source: .wand, time: 2)
+        c.release(source: .wand, time: 2.4, isShortClick: false, didObserveWheelInput: false)
+        XCTAssertEqual(c.press(source: .wand, time: 2.5), false)
+        c.release(source: .wand, time: 2.55, isShortClick: true, didObserveWheelInput: false)
+        XCTAssertEqual(actions, [.rewind])
+    }
+
+    func testWheelClickTogglesImmediatelyAndReleaseNeverAddsSeekForBothMice() {
+        for source in [MouseSource.corsair, .razer] {
+            for followsLong in [false, true] {
+                var actions: [YouTubeClickController.Action] = []
+                let c = YouTubeClickController { actions.append($0); return true }
+                if followsLong {
+                    c.press(source: source, time: 1)
+                    c.release(source: source, time: 1.4, isShortClick: false, didObserveWheelInput: false)
+                }
+                c.press(source: source, time: 1.5)
+                XCTAssertTrue(c.wheelClick(source: source))
+                XCTAssertTrue(c.wheelClick(source: source))
+                c.release(source: source, time: 1.55, isShortClick: true, didObserveWheelInput: false)
+                XCTAssertEqual(actions, [.togglePlayback, .togglePlayback])
+            }
+        }
+    }
+
+    func testOtherMouseMalformedAndRejectedOutputHaveNoFallback() {
+        var attempts: [YouTubeClickController.Action] = []
+        let c = YouTubeClickController { attempts.append($0); return false }
+        XCTAssertNil(c.press(source: .corsair, time: .nan))
+        c.press(source: .corsair, time: 1)
+        XCTAssertFalse(c.wheelClick(source: .razer))
+        XCTAssertFalse(c.wheelClick(source: .wand))
+        XCTAssertFalse(c.wheelClick(source: .corsair))
+        c.release(source: .corsair, time: 1.1, isShortClick: true, didObserveWheelInput: false)
         c.press(source: .corsair, time: 2)
         c.release(source: .corsair, time: 1.9, isShortClick: true, didObserveWheelInput: false)
-        c.press(source: .wand, time: 3)
-        XCTAssertFalse(c.wheelClick(source: .wand))
-        XCTAssertTrue(actions.isEmpty)
+        XCTAssertEqual(attempts, [.togglePlayback])
     }
 
     func testWheelCommandDecoderRestrictsNamespaceSourceAndCell() throws {

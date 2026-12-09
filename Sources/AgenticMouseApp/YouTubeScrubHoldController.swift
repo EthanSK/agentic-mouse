@@ -43,7 +43,7 @@ final class YouTubeScrubHoldController {
         }
     }
 
-    /// The same-source volume modifier owns the rest of this hold, even after it releases.
+    /// Scrubbing or the same-source volume modifier inhibits speed until release. — GPT-6.1 Sol
     func inhibitSpeed(source: MouseSource) {
         guard var hold = holds[source] else { return }
         hold.speedEligible = false

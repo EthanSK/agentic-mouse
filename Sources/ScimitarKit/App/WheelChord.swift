@@ -828,7 +828,7 @@ public final class WheelChordStateMachine {
     private var didObserveWheelInputBySource: [MouseSource: Bool] = [:]
     private var lastActionBySource: [MouseSource: (WheelChordDirection, TimeInterval)] = [:]
     private var youtubeVolumeModifierSources: Set<MouseSource> = []
-    private var youtubeDoubleClickVolumeSources: Set<MouseSource> = []
+    private var youtubeFollowupVolumeSources: Set<MouseSource> = []
     private var didUseYouTubeVolumeBySource: [MouseSource: Bool] = [:]
 
     public init(clock: MonotonicClock = SystemMonotonicClock()) {
@@ -846,7 +846,7 @@ public final class WheelChordStateMachine {
         }
         // P2 fixed (Codex): switching controls retires the second-click hold;
         // the independently held physical Forward modifier keeps its owner.
-        if control != .youtubeScrub { youtubeDoubleClickVolumeSources.remove(source) }
+        if control != .youtubeScrub { youtubeFollowupVolumeSources.remove(source) }
         activeBySource[source] = control
         if previous != control || acceptedDetentCountBySource[source] == nil {
             acceptedDetentCountBySource[source] = 0
@@ -886,11 +886,11 @@ public final class WheelChordStateMachine {
 
     /// The second YouTube press is independent of the physical Forward modifier.
     /// Releasing either owner must not erase the other one's still-held volume route.
-    public func setYouTubeDoubleClickVolumeActive(_ active: Bool, for source: MouseSource) {
+    public func setYouTubeFollowupVolumeActive(_ active: Bool, for source: MouseSource) {
         if active, source.isPhysicalAdapter, activeBySource[source] == .youtubeScrub {
-            youtubeDoubleClickVolumeSources.insert(source)
+            youtubeFollowupVolumeSources.insert(source)
         } else {
-            youtubeDoubleClickVolumeSources.remove(source)
+            youtubeFollowupVolumeSources.remove(source)
         }
     }
 
@@ -925,7 +925,7 @@ public final class WheelChordStateMachine {
     }
 
     private func clearActiveControl(source: MouseSource) {
-        youtubeDoubleClickVolumeSources.remove(source)
+        youtubeFollowupVolumeSources.remove(source)
         activeBySource[source] = nil
         acceptedDetentCountBySource[source] = nil
         didActBySource[source] = nil
@@ -940,7 +940,7 @@ public final class WheelChordStateMachine {
         didObserveWheelInputBySource.removeAll()
         lastActionBySource.removeAll()
         youtubeVolumeModifierSources.removeAll()
-        youtubeDoubleClickVolumeSources.removeAll()
+        youtubeFollowupVolumeSources.removeAll()
         didUseYouTubeVolumeBySource.removeAll()
     }
 
@@ -955,7 +955,7 @@ public final class WheelChordStateMachine {
     }
 
     public func isYouTubeVolumeModifierActive(for source: MouseSource) -> Bool {
-        youtubeVolumeModifierSources.contains(source) || youtubeDoubleClickVolumeSources.contains(source)
+        youtubeVolumeModifierSources.contains(source) || youtubeFollowupVolumeSources.contains(source)
     }
 
     public var soleActiveChord: (source: MouseSource, control: WheelChordControl)? {

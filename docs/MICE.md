@@ -21,7 +21,7 @@ temporary lighting, but it does not write iCUE settings.
 | Button 5 | Forward; VS Code overrides it to Previous Change through F17 and arms button 4's Stage + Previous gesture |
 | Button 7 | Enter |
 | Button 8 | Back; VS Code overrides it to Next Change through F13 |
-| Button 6 | Click for YouTube −5 sec; double-click and hold the second press + wheel for Volume; hold + wheel click for YouTube Play/Pause; hold 350 ms for temporary 2× speed; hold + wheel for up +5 sec, down −5 sec |
+| Button 6 | Click for YouTube −5 sec; long press then short press for YouTube +5 sec; hold the second press + wheel for Volume; hold + wheel click for YouTube Play/Pause; hold 350 ms for temporary 2× speed; hold + wheel for up +5 sec, down −5 sec |
 | Button 9 | Open Keys mode |
 | Button 10 | Tap to toggle this mouse's Default legend; hold as Command with another control; universal Exit inside modes |
 | Button 11 | Switch App · Hold + wheel click for App Exposé |
@@ -33,7 +33,7 @@ behavior on 9 August 2026 after **Modify events** was enabled for its exact
 physical pointing interface. The equivalent Razer wheel remains separately
 unaccepted until that mouse is reconnected and tested.
 
-Button 6 rewinds the selected YouTube target by five seconds after the short click window, without focusing Chrome. Double-click and keep the second press held to adjust that video’s volume: wheel up is louder and down is quieter, in five-percentage-point steps through Agent Flow Bridge. Releasing ends volume control without rewinding. The click window reuses the earlier accepted timing: the macOS double-click interval, capped at 300 ms. Holding button 6 and clicking that same mouse's wheel toggles YouTube Play/Pause without seeking; release adds no rewind. Wheel click on its own keeps macOS Play/Pause. The wand keeps its separate ordinary rewind. Holding for 350 ms requests 2× speed; wheel scrubbing keeps that speed until release restores the exact prior speed without seeking again. Holding button 5 or the second click inhibits speed so the volume wheel retains priority. Long holds never add a rewind on release. Button 2 opens the current
+Button 6 rewinds the selected YouTube target by five seconds immediately on each ordinary short release, without focusing Chrome. Hold it for at least 350 ms, release, then press it again within the short follow-up window (the macOS double-click interval, capped at 300 ms): a short second release goes forward five seconds. Keep that second press held and scroll to adjust video volume instead: wheel up is louder and down is quieter, in five-percentage-point steps through Agent Flow Bridge. A wheel-used or long second release adds no seek. Ordinary repeated short clicks never become volume and never wait for that window. Holding button 6 and clicking that same mouse's wheel toggles YouTube Play/Pause without seeking; release adds no rewind. Wheel click on its own keeps macOS Play/Pause. The wand keeps its separate ordinary rewind. The first wheel-free hold requests 2× after 350 ms. The first scroll restores the exact prior speed and keeps five-second back-and-forth seeking; 2× stays off until a fresh hold. Holding button 5 or the follow-up press inhibits speed so volume keeps priority. A used hold cannot arm the follow-up gesture. Button 2 opens the current
 frontmost app's mode, and button 9 opens shared Keys mode.
 Inside Keys, cell 3 sends Undo, cell 6 enters Keypad, and holding cell 9 maps the first wheel ratchet to Next/Previous Track; release and hold it again for another track change.
 Normal behavior
