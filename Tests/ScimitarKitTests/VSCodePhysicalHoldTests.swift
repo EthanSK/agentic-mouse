@@ -94,6 +94,30 @@ final class VSCodePhysicalHoldTests: XCTestCase {
         }
     }
 
+    func testInterruptedUndoAlreadyOwnsItsSingleTerminalClear() {
+        for source: MouseSource in [.corsair, .razer] {
+            for replace in [false, true] {
+                let clock = ManualClock()
+                let subject = VSCodeModeGestureClassifier(clock: clock, scheduler: ManualTickScheduler())
+                var outputs: [VSCodeModeCommand] = []
+                subject.onStageHoldReadyChange = { _ = subject.emitPhysicalCommand($0 ? .stageHoldReady : .stageHoldClear) }
+                func edge(_ direction: VSCodeStagePreviewDirection, _ event: VSCodeNavigationCommand.Event) {
+                    let command = VSCodeNavigationCommand(source: source, direction: direction, event: event,
+                                                          scope: .defaultLayer, initialEyes: true)
+                    _ = subject.handlePhysicalNavigation(command, inputTime: clock.now, hasTapNavigation: false,
+                                                         allowed: { true }) { output, _ in outputs.append(output) }
+                    clock.advance(by: 0.03)
+                }
+                edge(.next, .press)
+                edge(.next, .cancel)
+                if replace { edge(.previous, .press) }
+                else { subject.cancel() }
+                XCTAssertEqual(outputs.filter { $0 == .stageHoldClear }.count, 1)
+                XCTAssertEqual(outputs.filter { $0 == .cancelMouseHoldAndUndo }.count, 1)
+            }
+        }
+    }
+
     func testSessionLossRejectsQueuedOldPressAndCannotRearmOnLateCallback() {
         let clock = ManualClock(), scheduler = ManualTickScheduler()
         let subject = VSCodeModeGestureClassifier(clock: clock, scheduler: scheduler)

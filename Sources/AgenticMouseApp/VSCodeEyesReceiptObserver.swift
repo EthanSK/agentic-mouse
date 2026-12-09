@@ -15,7 +15,7 @@ final class VSCodeEyesReceiptObserver {
     private let queue = DispatchQueue(label: "com.ethansk.agentic-mouse.eyes-host-proof", qos: .utility)
     private let reader: VSCodeEyesProcessReader
     private let targetProvider: TargetProvider
-    private let readProof: ReadProof
+    private let readProof: ReadProof?
     private let observeCode: VSCodeEyesBeginGate.WatchProcess
     private let diagnostic: @Sendable (String) -> Void
     private var filesystem: DispatchSourceFileSystemObject?
@@ -30,6 +30,7 @@ final class VSCodeEyesReceiptObserver {
     private var watcherID = UUID()
     private var codePID: Int32?
     private var cancelCodeWatch: (() -> Void)?
+    private var hasAttemptedRecovery = false
 
     init(gate: VSCodeEyesBeginGate, directory: URL = VSCodeEyesHostReceipts.directory,
          allowed: @escaping () -> Bool, onStatus: @escaping (Bool) -> Void,
@@ -41,11 +42,8 @@ final class VSCodeEyesReceiptObserver {
         self.targetProvider = targetProvider
         self.observeCode = observeCode
         self.diagnostic = diagnostic
-        let reader = VSCodeEyesProcessReader()
-        self.reader = reader
-        self.readProof = readProof ?? { target, directory in
-            VSCodeEyesHostReceipts.read(target: target, directory: directory, run: reader.run, diagnostic: diagnostic)
-        }
+        self.reader = VSCodeEyesProcessReader()
+        self.readProof = readProof
     }
 
     /// The exact watched host set for a native physical hold. A soft refresh
@@ -87,6 +85,9 @@ final class VSCodeEyesReceiptObserver {
             self?.invalidate()
             self?.refresh()
         }
+        gate.onReadinessLoss = { [weak self] reason in
+            self?.gateReadinessLost(reason)
+        }
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
                      NSWorkspace.didActivateApplicationNotification] {
@@ -109,6 +110,7 @@ final class VSCodeEyesReceiptObserver {
         cancelCodeWatch?(); cancelCodeWatch = nil; codePID = nil
         observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }; observers.removeAll()
         gate.onProcessInvalidation = nil
+        gate.onReadinessLoss = nil
     }
 
     func invalidate() {
@@ -133,6 +135,27 @@ final class VSCodeEyesReceiptObserver {
     }
 
     func refresh() {
+        hasAttemptedRecovery = false
+        readCurrentProof()
+    }
+
+    /// Recover once from an independently revoked gate, with no retained input
+    /// or stale proof. A second failure waits for a real app/file/process/session
+    /// event or fresh press; it cannot become a read/write retry loop. This fixes
+    /// silent gate loss, not the unretained trigger of a past physical failure.
+    /// Found and fixed by GPT-6.1 Sol. — GPT-6.1 Sol
+    private func gateReadinessLost(_ reason: VSCodeEyesBeginGate.ReadinessLoss) {
+        guard started else { return }
+        let canRecover = !hasAttemptedRecovery && allowed()
+        diagnostic("gate revoked: \(reason.rawValue); \(canRecover ? "one fresh proof requested" : "waiting for a fresh external event")")
+        invalidate()
+        onStatus(false)
+        guard canRecover else { return }
+        hasAttemptedRecovery = true
+        readCurrentProof()
+    }
+
+    private func readCurrentProof() {
         guard started else { return }
         configureWatcher()
         generation &+= 1
@@ -159,13 +182,17 @@ final class VSCodeEyesReceiptObserver {
             })
         }
         guard cancelCodeWatch != nil else { gate.reset(); onStatus(false); return }
-        let token = generation, directory = directory, readProof = readProof
+        let token = generation, directory = directory, diagnostic = diagnostic
         let candidate = unchangedReceiptCandidate
-        let reader = reader
+        // Both snapshot routes share the epoch captured before queuing any work. — GPT-6.2 Astra
+        let run = reader.scopedRun()
+        let readProof: ReadProof = self.readProof ?? { target, directory in
+            VSCodeEyesHostReceipts.read(target: target, directory: directory, run: run, diagnostic: diagnostic)
+        }
         busy = true; pending = false
         queue.async { [weak self] in
             let unchanged = candidate.flatMap {
-                VSCodeEyesHostReceipts.unchangedProof($0, target: target, directory: directory, run: reader.run)
+                VSCodeEyesHostReceipts.unchangedProof($0, target: target, directory: directory, run: run)
             }
             let result = unchanged.map { Result<VSCodeEyesHostProof, VSCodeEyesHostReceipts.ReadFailure>.success($0) }
                 ?? readProof(target, directory)
@@ -175,13 +202,14 @@ final class VSCodeEyesReceiptObserver {
                 guard self.started else { return }
                 if token == self.generation, self.allowed() {
                     self.unchangedReceiptCandidate = nil
-                    if case .success(let proof) = result, self.targetProvider()?.pid == target.pid {
+                    let currentPID = self.targetProvider()?.pid
+                    if case .success(let proof) = result, currentPID == target.pid {
                         // An unrelated worker fork may leave the qualified host set
                         // unchanged. Restore automatically; do not require a human.
                         if self.admitted != proof || !self.gate.isEnabled {
                             let command = VSCodeEyesBeginGate.Command(command: "agentic_mouse_vscode_eyes_begin_gate",
                                 enabled: true, codePID: proof.code.pid, hostPIDs: proof.hosts.map(\.pid))
-                            if self.gate.handle(command) { self.admitted = proof }
+                            if self.gate.handle(command, watchedCodePID: self.codePID) { self.admitted = proof }
                             else { self.admitted = nil }
                             self.onStatus(self.gate.isEnabled)
                         }
@@ -191,17 +219,34 @@ final class VSCodeEyesReceiptObserver {
                         // proof because a read-only CLI snapshot failed. Actual
                         // process/receipt/session events invalidate before reading.
                         // Found and fixed by GPT-6.1 Sol.
-                        if case .failure(.processUnavailable) = result,
-                           wasEnabled && self.admitted?.code.pid == target.pid {
+                        if case .success(let proof) = result, currentPID == nil, wasEnabled, self.admitted == proof {
+                            // The status helper may temporarily obscure the original
+                            // main. Keep only the same fully rechecked, watched proof.
+                            // Found by Gemini 4 Neon. Fixed by GPT-6.2 Astra. — GPT-6.2 Astra
+                            self.diagnostic("ambiguous completion; retained identical watched proof")
+                        } else if case .failure(.processUnavailable) = result, wasEnabled,
+                                  self.admitted?.code.pid == target.pid, currentPID == nil || currentPID == target.pid {
                             self.diagnostic("soft refresh incomplete; retained watched proof")
                         } else {
                             self.diagnostic("no complete running-host proof")
                             self.admitted = nil; self.gate.reset()
                             if wasEnabled { self.onStatus(false) }
+                            // A changing native snapshot still refuses every
+                            // input. Take at most one new complete snapshot,
+                            // rather than stranding readiness until a click.
+                            // Invalid receipts/capabilities never use this path.
+                            // Found and fixed by GPT-6.1 Sol.
+                            if case .failure(.incompleteNativeSet) = result, !self.hasAttemptedRecovery {
+                                self.hasAttemptedRecovery = true
+                                self.pending = true
+                                self.diagnostic("incomplete native set; one fresh proof requested")
+                            }
                         }
                     }
                 }
-                if self.pending || token != self.generation { self.refresh() }
+                // Invalidation discards the result. Only a newer explicitly
+                // requested read may start work again. Found by Gemini 4 Neon. Fixed by GPT-6.2 Astra. — GPT-6.2 Astra
+                if self.pending { self.readCurrentProof() }
             }
         }
     }

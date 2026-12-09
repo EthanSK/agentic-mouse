@@ -31,7 +31,7 @@ enum KarabinerModeBridgeError: Error, CustomStringConvertible {
 /// Renews the absolute Karabiner expiry while the proof HUD is alive.
 /// Spawning the CLI happens on a serialized background queue on a two-second
 /// heartbeat, never per button press or on the AppKit main thread.
-final class KarabinerCLIModeLease: ColorProofLeaseControlling {
+final class KarabinerCLIModeLease: SessionSecurityLease {
     static let defaultVariableName = "agentic_mouse_color_proof_expires_at"
     static var commandLinePath: String {
         resolveCommandLinePath(isExecutable: FileManager.default.isExecutableFile(atPath:))
@@ -75,12 +75,20 @@ final class KarabinerCLIModeLease: ColorProofLeaseControlling {
     }
 
     func activate() throws {
+        try beginActivation(whenWritten: nil)
+    }
+
+    func activate(whenWritten: @escaping @MainActor () -> Void) throws {
+        try beginActivation(whenWritten: whenWritten)
+    }
+
+    private func beginActivation(whenWritten: (@MainActor () -> Void)?) throws {
         let token = stateLock.withLock {
             generation &+= 1
             active = true
             return generation
         }
-        try enqueue(generation: token, reportsFailure: true)
+        try enqueue(generation: token, reportsFailure: true, whenWritten: whenWritten)
     }
 
     func renew() throws {
@@ -103,7 +111,8 @@ final class KarabinerCLIModeLease: ColorProofLeaseControlling {
 
     private func enqueue(
         generation: UInt64,
-        reportsFailure: Bool
+        reportsFailure: Bool,
+        whenWritten: (@MainActor () -> Void)? = nil
     ) throws {
         let commandLinePath = executablePath()
         guard FileManager.default.isExecutableFile(atPath: commandLinePath) else {
@@ -128,6 +137,20 @@ final class KarabinerCLIModeLease: ColorProofLeaseControlling {
             do {
                 let expiry = reportsFailure ? self.nextExpiry() : 0
                 try self.updateVariables(commandLinePath, [self.variableName: expiry])
+                if let whenWritten {
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, self.stateLock.withLock({
+                            self.active && self.generation == generation
+                        }) else { return }
+                        // The absolute expiry belongs to this write. A delayed main
+                        // queue must not reopen mouse input using an expired lease.
+                        guard Double(expiry) > Date().timeIntervalSince1970 * 1_000 else {
+                            self.onFailure?(KarabinerModeBridgeError.commandLineTimedOut)
+                            return
+                        }
+                        whenWritten()
+                    }
+                }
             } catch {
                 guard reportsFailure else { return }
                 let isCurrent = self.stateLock.withLock {

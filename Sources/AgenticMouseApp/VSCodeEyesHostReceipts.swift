@@ -69,7 +69,7 @@ struct VSCodeEyesHostProof: Equatable {
 }
 
 enum VSCodeEyesHostReceipts {
-    enum ReadFailure: Error, Equatable { case unqualified, processUnavailable }
+    enum ReadFailure: Error, Equatable { case unqualified, processUnavailable, incompleteNativeSet }
 
     struct Target {
         let pid: Int32
@@ -274,6 +274,7 @@ enum VSCodeEyesHostReceipts {
     /// Called only on the consumer's serial worker. Reject incomplete host sets
     /// and stale PID reuse rather than guessing which window currently matters.
     static func read(target: Target, directory: URL, run: (URL, [String]) throws -> String,
+                     nativeProcess: (Int32) -> VSCodeEyesHostProof.NativeProcess? = VSCodeEyesHostProof.NativeProcess.read,
                      diagnostic: (String) -> Void = { _ in }) -> Result<VSCodeEyesHostProof, ReadFailure> {
         do {
             let manager = FileManager.default
@@ -303,7 +304,7 @@ enum VSCodeEyesHostReceipts {
                       let rechecked = parents(try run(ps, ["-axo", "pid=,ppid="])),
                       rechecked.filter({ $0.key == target.pid || $0.value == target.pid })
                         == graph.filter({ $0.key == target.pid || $0.value == target.pid }) else {
-                    diagnostic("incomplete native Code window/host set"); return .failure(.unqualified)
+                    diagnostic("incomplete native Code window/host set"); return .failure(.incompleteNativeSet)
                 }
                 hosts = native
             } catch { diagnostic("finite process identity read failed"); return .failure(.processUnavailable) }
@@ -315,11 +316,17 @@ enum VSCodeEyesHostReceipts {
             proof.receiptSnapshot = snapshot
             proof.codeChildren = codeChildren
             let native = ([proof.code] + proof.hosts).compactMap { identity -> VSCodeEyesHostProof.NativeProcess? in
-                guard let value = VSCodeEyesHostProof.NativeProcess.read(identity.pid), value.path == identity.path,
+                guard let value = nativeProcess(identity.pid), value.pid == identity.pid, value.path == identity.path,
                       identity.pid == proof.code.pid || value.parent == proof.code.pid else { return nil }
                 return value
             }
-            if native.count == proof.hosts.count + 1 { proof.nativeProcesses = native }
+            // Partial native evidence cannot admit the global Eyes route when
+            // every actual physical press would refuse it. Found by Gemini 4 Neon. Fixed by GPT-6.2 Astra. — GPT-6.2 Astra
+            guard native.count == proof.hosts.count + 1 else {
+                diagnostic("incomplete native Code lifetime capture")
+                return .failure(.incompleteNativeSet)
+            }
+            proof.nativeProcesses = native
             return .success(proof)
         } catch { diagnostic("receipt metadata read failed"); return .failure(.unqualified) }
     }
@@ -329,36 +336,130 @@ enum VSCodeEyesHostReceipts {
 /// upper bound on actual work, not padding between input events.
 final class VSCodeEyesProcessReader {
     private let lock = NSLock()
-    private var current: Process?
+    private var cancelSignal: FileHandle?
+    private var generation: UInt64 = 0
+    private let timeout: TimeInterval
+
+    init(timeout: TimeInterval = 8) {
+        self.timeout = timeout
+    }
 
     func cancel() {
-        lock.lock(); let process = current; lock.unlock()
-        if let process, process.isRunning { process.terminate(); kill(process.processIdentifier, SIGKILL) }
+        lock.withLock {
+            generation &+= 1
+            try? cancelSignal?.close()
+            cancelSignal = nil
+        }
+    }
+
+    /// Cancellation between two status/ps children also retires the rest of that
+    /// proof. A new snapshot alone gets a fresh runner. Found by Gemini 4 Neon.
+    /// Fixed by GPT-6.2 Astra. — GPT-6.2 Astra
+    func scopedRun() -> (URL, [String]) throws -> String {
+        let token = lock.withLock { generation }
+        return { [self] executable, arguments in try run(executable, arguments, token: token) }
     }
 
     func run(_ executable: URL, _ arguments: [String]) throws -> String {
-        let process = Process(), pipe = Pipe()
-        process.executableURL = executable; process.arguments = arguments
-        // Code --status forwards its environment through macOS open. Keep
-        // ambient credentials and other apps' launch settings out of that CLI.
-        process.environment = ChildProcessEnvironment.minimal.merging(["VSCODE_CLI": "1"]) { _, value in value }
-        process.standardOutput = pipe; process.standardError = FileHandle.nullDevice
-        lock.lock(); current = process; lock.unlock()
-        let deadline = DispatchWorkItem { [weak process] in
-            if let process, process.isRunning { process.terminate(); kill(process.processIdentifier, SIGKILL) }
+        try scopedRun()(executable, arguments)
+    }
+
+    private func run(_ executable: URL, _ arguments: [String], token: UInt64) throws -> String {
+        let output = Pipe(), cancelled = Pipe(), exited = Pipe()
+        let fd = output.fileHandleForReading.fileDescriptor
+        let flags = fcntl(fd, F_GETFL)
+        guard flags >= 0, fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0 else { throw CocoaError(.fileReadUnknown) }
+
+        let signal = cancelled.fileHandleForWriting
+        try lock.withLock {
+            guard token == generation else { throw CancellationError() }
+            cancelSignal = signal
         }
-        defer { deadline.cancel(); lock.lock(); current = nil; lock.unlock() }
-        try process.run()
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 8, execute: deadline)
-        var data = Data()
-        while true {
-            let next = pipe.fileHandleForReading.readData(ofLength: 4096)
-            if next.isEmpty { break }
-            data.append(next)
-            if data.count > 256 * 1024 { cancel(); throw CocoaError(.fileReadTooLarge) }
+        defer { lock.withLock { if cancelSignal === signal { cancelSignal = nil } } }
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        let pid = try spawn(executable, arguments, stdout: output.fileHandleForWriting.fileDescriptor)
+        var childReaped = false
+        defer {
+            // Keep ownership of the waitable child until cleanup. Its PID cannot
+            // be reused between the timeout decision and this single signal.
+            if !childReaped {
+                var status: Int32 = 0
+                var result: pid_t
+                repeat { result = waitpid(pid, &status, WNOHANG) } while result < 0 && errno == EINTR
+                if result == 0 {
+                    kill(pid, SIGKILL)
+                    repeat { result = waitpid(pid, &status, 0) } while result < 0 && errno == EINTR
+                }
+            }
         }
-        process.waitUntilExit()
-        guard process.terminationStatus == 0, let text = String(data: data, encoding: .utf8) else { throw CocoaError(.fileReadUnknown) }
+        guard lock.withLock({ token == generation }) else { throw CancellationError() }
+        DispatchQueue.global(qos: .utility).async { [writer = exited.fileHandleForWriting] in
+            var info = siginfo_t()
+            // Observe exit without reaping: only the reader may release this PID.
+            while waitid(P_PID, UInt32(pid), &info, WEXITED | WNOWAIT) < 0 && errno == EINTR {}
+            try? writer.close()
+        }
+        try output.fileHandleForWriting.close()
+
+        // Parent exit does not imply EOF: a CLI descendant can still own stdout.
+        // Wait for complete output AND the owned child within one deadline; an
+        // invalidation wakes this same wait immediately. Found by GPT-6.2 Astra. Fixed by GPT-6.2 Astra. — GPT-6.2 Astra
+        var events = [fd, exited.fileHandleForReading.fileDescriptor, cancelled.fileHandleForReading.fileDescriptor]
+            .map { pollfd(fd: $0, events: Int16(POLLIN | POLLHUP), revents: 0) }
+        var data = Data(), buffer = [UInt8](repeating: 0, count: 4096)
+        while events[0].fd >= 0 || events[1].fd >= 0 {
+            let remaining = deadline - ProcessInfo.processInfo.systemUptime
+            guard remaining > 0 else { throw CocoaError(.fileReadUnknown) }
+            let count = poll(&events, nfds_t(events.count), Int32(ceil(remaining * 1000)))
+            if count < 0, errno == EINTR { continue }
+            guard count > 0, events[2].revents == 0, ProcessInfo.processInfo.systemUptime < deadline else {
+                throw CocoaError(.fileReadUnknown)
+            }
+            if events[1].revents != 0 { events[1].fd = -1 }
+            if events[0].revents != 0 {
+                let n = Darwin.read(fd, &buffer, buffer.count)
+                if n == 0 { events[0].fd = -1 }
+                else if n > 0 {
+                    guard data.count + n <= 256 * 1024 else { throw CocoaError(.fileReadTooLarge) }
+                    data.append(contentsOf: buffer.prefix(n))
+                } else if errno != EAGAIN && errno != EINTR { throw CocoaError(.fileReadUnknown) }
+            }
+        }
+        var status: Int32 = 0
+        var result: pid_t
+        repeat { result = waitpid(pid, &status, WNOHANG) } while result < 0 && errno == EINTR
+        childReaped = result == pid
+        guard childReaped, status == 0, let text = String(data: data, encoding: .utf8) else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        guard lock.withLock({ token == generation }) else { throw CancellationError() }
         return text
+    }
+
+    private func spawn(_ executable: URL, _ arguments: [String], stdout: Int32) throws -> pid_t {
+        // Code --status forwards its environment. Pass only the existing limited
+        // environment and its own standard streams; inherit no unrelated handles.
+        let environment = ChildProcessEnvironment.minimal.merging(["VSCODE_CLI": "1"]) { _, value in value }
+        var argv = ([executable.path] + arguments).map { strdup($0) }
+        var envp = environment.map { strdup("\($0.key)=\($0.value)") }
+        defer { argv.forEach { free($0) }; envp.forEach { free($0) } }
+        guard !argv.contains(nil), !envp.contains(nil) else { throw POSIXError(.ENOMEM) }
+        argv.append(nil); envp.append(nil)
+        func checked(_ value: Int32) throws {
+            if value != 0 { throw NSError(domain: NSPOSIXErrorDomain, code: Int(value)) }
+        }
+        var files: posix_spawn_file_actions_t?
+        try checked(posix_spawn_file_actions_init(&files))
+        defer { posix_spawn_file_actions_destroy(&files) }
+        var attributes: posix_spawnattr_t?
+        try checked(posix_spawnattr_init(&attributes))
+        defer { posix_spawnattr_destroy(&attributes) }
+        try checked(posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT)))
+        try checked(posix_spawn_file_actions_addopen(&files, STDIN_FILENO, "/dev/null", O_RDWR, 0))
+        try checked(posix_spawn_file_actions_adddup2(&files, STDIN_FILENO, STDERR_FILENO))
+        try checked(posix_spawn_file_actions_adddup2(&files, stdout, STDOUT_FILENO))
+        var pid: pid_t = -1
+        try checked(posix_spawn(&pid, executable.path, &files, &attributes, &argv, &envp))
+        return pid
     }
 }

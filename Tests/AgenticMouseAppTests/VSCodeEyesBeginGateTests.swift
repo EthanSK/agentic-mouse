@@ -6,6 +6,32 @@ import XCTest
 
 @MainActor
 final class VSCodeEyesBeginGateTests: XCTestCase {
+    func testReadinessLossReportsItsBoundaryOnlyAfterAdmissionIsRevoked() throws {
+        let lease = GateLease(), scheduler = ManualTickScheduler()
+        var allowed = true, valid = true
+        var losses: [VSCodeEyesBeginGate.ReadinessLoss] = []
+        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: scheduler,
+            allowed: { allowed }, validate: { _, _ in valid }, watch: { _, _, _ in {} })
+        gate.onReadinessLoss = { reason in
+            XCTAssertFalse(gate.isEnabled)
+            XCTAssertFalse(scheduler.isRunning)
+            losses.append(reason)
+        }
+        XCTAssertTrue(gate.handle(try command(true)))
+        allowed = false; scheduler.fire()
+        XCTAssertEqual(losses, [.sessionUnavailable])
+        allowed = true; XCTAssertTrue(gate.handle(try command(true)))
+        valid = false; scheduler.fire()
+        XCTAssertEqual(losses, [.sessionUnavailable, .processesUnavailable])
+        valid = true; XCTAssertTrue(gate.handle(try command(true)))
+        gate.leaseDidFail()
+        XCTAssertEqual(losses, [.sessionUnavailable, .processesUnavailable, .leaseFailure])
+        gate.leaseDidFail()
+        gate.reset()
+        XCTAssertEqual(losses.count, 3, "Stale failures and intentional teardown cannot start recovery")
+        gate.onReadinessLoss = nil
+    }
+
     func testRealHostChildSpawnKeepsAdmissionAndHostExitStillRevokes() async throws {
         let code = Process(), host = Process(), input = Pipe(), output = Pipe()
         code.executableURL = URL(fileURLWithPath: "/bin/sleep"); code.arguments = ["30"]

@@ -9,6 +9,12 @@ import ScimitarKit
 final class VSCodeEyesBeginGate {
     static let variableName = "agentic_mouse_vscode_eyes_begin_v2_expires_at"
 
+    enum ReadinessLoss: String {
+        case sessionUnavailable = "session access unavailable"
+        case processesUnavailable = "admitted processes unavailable"
+        case leaseFailure = "Karabiner Eyes lease failed"
+    }
+
     struct Command: Decodable {
         let command: String
         let enabled: Bool
@@ -38,6 +44,7 @@ final class VSCodeEyesBeginGate {
     private var generation = 0
     private(set) var isEnabled = false
     var onProcessInvalidation: (() -> Void)?
+    var onReadinessLoss: ((ReadinessLoss) -> Void)?
 
     init(lease: ColorProofLeaseControlling, scheduler: TickScheduler,
          allowed: @escaping () -> Bool,
@@ -49,7 +56,7 @@ final class VSCodeEyesBeginGate {
     }
 
     @discardableResult
-    func handle(_ command: Command) -> Bool {
+    func handle(_ command: Command, watchedCodePID: Int32? = nil) -> Bool {
         reset()
         guard command.enabled else { return true }
         guard allowed(), let codePID = command.codePID, let hostPIDs = command.hostPIDs,
@@ -58,7 +65,11 @@ final class VSCodeEyesBeginGate {
               Set(hostPIDs).count == hostPIDs.count,
               validate(codePID, hostPIDs) else { return false }
         let token = generation
-        for pid in [codePID] + hostPIDs {
+        // The receipt observer already watches this exact main for fork/exec/exit.
+        // Direct gate commands still install their own main watch. Two overlapping
+        // watches used to revoke the same proof twice. Found by Gemini 4 Neon. Fixed by GPT-6.2 Astra. — GPT-6.2 Astra
+        let processesToWatch = watchedCodePID == codePID ? hostPIDs : [codePID] + hostPIDs
+        for pid in processesToWatch {
             guard let cancel = watch(pid, Self.events(for: pid, codePID: codePID), { [weak self] in
                 guard let self, self.generation == token else { return }
                 self.reset()
@@ -72,10 +83,18 @@ final class VSCodeEyesBeginGate {
         isEnabled = true
         scheduler.start(interval: 2) { [weak self] in
             guard let self, self.isEnabled else { return }
-            guard self.allowed(), self.validate(codePID, hostPIDs) else { self.reset(); return }
-            do { try self.lease.renew() } catch { self.reset() }
+            guard self.allowed() else { self.revokeReadiness(.sessionUnavailable); return }
+            guard self.validate(codePID, hostPIDs) else { self.revokeReadiness(.processesUnavailable); return }
+            do { try self.lease.renew() } catch { self.revokeReadiness(.leaseFailure) }
         }
         return true
+    }
+
+    /// The asynchronous writer must use the same fail-closed notification as a
+    /// synchronous renewal error. Reset alone stranded the observer until another
+    /// physical press. Found and fixed by GPT-6.1 Sol. — GPT-6.1 Sol
+    func leaseDidFail() {
+        revokeReadiness(.leaseFailure)
     }
 
     func reset() {
@@ -84,6 +103,12 @@ final class VSCodeEyesBeginGate {
         scheduler.stop()
         cancelWatches.forEach { $0() }; cancelWatches.removeAll()
         lease.deactivate()
+    }
+
+    private func revokeReadiness(_ reason: ReadinessLoss) {
+        let wasEnabled = isEnabled
+        reset()
+        if wasEnabled { onReadinessLoss?(reason) }
     }
 
     private static func validateProcesses(_ codePID: Int32, _ hostPIDs: [Int32]) -> Bool {

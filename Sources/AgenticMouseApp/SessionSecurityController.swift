@@ -124,6 +124,12 @@ final class WorkspaceSessionActivityObserver: NSObject, SessionActivityObserving
     deinit { center.removeObserver(self) }
 }
 
+/// Only the global input boundary waits for its initial write to complete.
+/// Ordinary mode leases keep their asynchronous activation contract. — GPT-6.2 Astra
+protocol SessionSecurityLease: ColorProofLeaseControlling {
+    @MainActor func activate(whenWritten: @escaping @MainActor () -> Void) throws
+}
+
 /// Owns the fail-closed permission for every Agentic Mouse command.
 ///
 /// Karabiner receives an absolute three-second lease, renewed every second only
@@ -141,7 +147,7 @@ final class SessionSecurityController {
     }
 
     private let observer: SessionActivityObserving
-    private let lease: ColorProofLeaseControlling
+    private let lease: SessionSecurityLease
     private let scheduler: TickScheduler
     private let launchUnlockProof: LaunchSessionUnlockProofObserving
     private let heartbeatInterval: TimeInterval
@@ -153,6 +159,7 @@ final class SessionSecurityController {
     private var sessionIsActive = false
     private var awaitingInputProof = false
     private var recoveryAttempt = 0
+    private var pendingUnlock: UUID?
 
     var onLockdown: (() -> Void)?
     var onUnlock: (() -> Void)?
@@ -160,7 +167,7 @@ final class SessionSecurityController {
 
     init(
         observer: SessionActivityObserving,
-        lease: ColorProofLeaseControlling,
+        lease: SessionSecurityLease,
         scheduler: TickScheduler,
         launchUnlockProof: LaunchSessionUnlockProofObserving? = nil,
         log: Log,
@@ -245,21 +252,26 @@ final class SessionSecurityController {
     }
 
     private func attemptToUnlock() {
-        guard started, sessionIsActive else { return }
+        guard started, sessionIsActive, !isUnlocked, pendingUnlock == nil else { return }
+        let attempt = UUID()
+        pendingUnlock = attempt
+        scheduler.stop()
         do {
-            try lease.activate()
+            // Queuing a write is not a successful unlock. Publishing it here
+            // reopened Eyes and reset the backoff throughout a daemon outage.
+            // Found by GPT-6.2 Astra. Fixed by GPT-6.2 Astra. — GPT-6.2 Astra
+            try lease.activate { [weak self] in
+                guard let self, self.pendingUnlock == attempt, self.started, self.sessionIsActive else { return }
+                self.pendingUnlock = nil
+                self.recoveryAttempt = 0
+                self.leaseFailed = false
+                self.state = .unlocked
+                self.scheduler.start(interval: self.heartbeatInterval) { [weak self] in self?.renew() }
+                self.log.info("macOS user session active; mouse commands enabled")
+                self.onUnlock?()
+            }
         } catch {
             failClosed(error, retryIfRecoverable: true)
-            return
-        }
-        recoveryAttempt = 0
-        leaseFailed = false
-        let changed = state != .unlocked
-        state = .unlocked
-        scheduler.start(interval: heartbeatInterval) { [weak self] in self?.renew() }
-        if changed {
-            log.info("macOS user session active; mouse commands enabled")
-            onUnlock?()
         }
     }
 
@@ -267,6 +279,7 @@ final class SessionSecurityController {
         guard started else { return }
         launchUnlockProof.stop()
         sessionIsActive = false
+        pendingUnlock = nil
         leaseFailed = false
         awaitingInputProof = false
         recoveryAttempt = 0
@@ -287,6 +300,7 @@ final class SessionSecurityController {
     func stop() {
         guard started else { return }
         started = false
+        pendingUnlock = nil
         sessionIsActive = false
         awaitingInputProof = false
         recoveryAttempt = 0
@@ -311,6 +325,7 @@ final class SessionSecurityController {
     }
 
     private func failClosed(_ error: Error, retryIfRecoverable: Bool) {
+        pendingUnlock = nil
         leaseFailed = true
         let changed = state != .locked
         state = .locked

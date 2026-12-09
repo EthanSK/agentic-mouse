@@ -346,7 +346,9 @@ public final class VSCodeModeGestureClassifier {
                 cancelCapturedReceiverHold()
                 clearStageHoldFeedback()
                 heldNavigation = nil
-                if !wasReady { onStageHoldReadyChange?(false) }
+                // The deliberate adjacent Undo already sent the terminal clear.
+                // A replacement must not send it again. Found by Gemini 4 Neon. Fixed by GPT-6.2 Astra. — GPT-6.2 Astra
+                if !wasReady && !undoChordConsumed { onStageHoldReadyChange?(false) }
             }
             let context = VSCodePhysicalHoldContext(
                 generation: navigationGeneration &+ 1, press: command, inputTime: inputTime,
@@ -633,7 +635,7 @@ public final class VSCodeModeGestureClassifier {
         let hadPhysicalHold = physicalHoldContext != nil
         let wasReady = stageHoldReady
         clearStageHoldFeedback()
-        if hadPhysicalHold && !wasReady { onStageHoldReadyChange?(false) }
+        if hadPhysicalHold && !wasReady && !undoChordConsumed { onStageHoldReadyChange?(false) }
         pending = nil
         heldNavigation = nil
         hasHoldInteraction = false

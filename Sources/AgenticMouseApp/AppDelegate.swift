@@ -110,7 +110,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let lease = KarabinerCLIModeLease(leaseDuration: 3, variableName: VSCodeEyesBeginGate.variableName)
         let gate = VSCodeEyesBeginGate(lease: lease, scheduler: DispatchTickScheduler(),
             allowed: { [weak self] in self?.mouseCommandsAllowed == true })
-        lease.onFailure = { [weak gate] _ in gate?.reset() }
+        lease.onFailure = { [weak gate, log = self.log] error in
+            log.notice("VS Code Eyes lease write failed: \(error)")
+            gate?.leaseDidFail()
+        }
         return gate
     }()
     private lazy var vsCodeEyesReceiptObserver = VSCodeEyesReceiptObserver(
@@ -2237,20 +2240,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             applicationPID: application.processIdentifier, available: vsCodeEyesReceiptObserver.atomicNavigationOwner)
         let host = owners.input
         guard !startsInEyes || host?.code.pid == application.processIdentifier else {
-            log.notice("VS Code navigation rejected: atomic Eyes host is not qualified")
+            log.notice("VS Code navigation rejected from \(command.source.rawValue): atomic Eyes host is not qualified")
             vsCodeEyesReceiptObserver.requestNavigationReadiness()
             modeHUDPresenters[command.source]?.flashProblem("Better Git isn't ready. Release, then press again.")
             return
         }
         guard hasTapNavigation || (VSCodeNavigationCommand.immediateEyesCapabilities.isSubset(of: host?.capabilities ?? [])
             && host?.hasCurrentNativeProcesses == true) else {
-            log.notice("VS Code navigation rejected: explicit Undo/cancel host is not qualified")
+            log.notice("VS Code navigation rejected from \(command.source.rawValue): explicit Undo/cancel host is not qualified")
             vsCodeEyesReceiptObserver.requestNavigationReadiness()
             modeHUDPresenters[command.source]?.flashProblem("Better Git isn't ready. Release, then press again.")
             return
         }
         guard hasTapNavigation || VSCodeNavigationCommand.releaseClickCapabilities.isSubset(of: host?.capabilities ?? []) else {
-            log.notice("VS Code navigation rejected: release-click host capability is not qualified")
+            log.notice("VS Code navigation rejected from \(command.source.rawValue): release-click host capability is not qualified")
             vsCodeEyesReceiptObserver.requestNavigationReadiness()
             modeHUDPresenters[command.source]?.flashProblem("Update Better Git to use clicks on release.")
             return

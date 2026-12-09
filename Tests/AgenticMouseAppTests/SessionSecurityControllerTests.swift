@@ -218,7 +218,7 @@ final class SessionSecurityControllerTests: XCTestCase {
                 let proof = RecordingLaunchSessionUnlockProof()
                 let completions = NSLock()
                 let initialWrite = expectation(description: "initial positive lease acknowledged")
-                var nextPositiveCompletion: XCTestExpectation? = initialWrite
+                var nextPositiveCompletion: XCTestExpectation?
                 var nextClearCompletion: XCTestExpectation?
                 let lease = KarabinerCLIModeLease(leaseDuration: 3, executablePath: { helper.path }, updateVariables: { path, values in
                     let positive = values[KarabinerCLIModeLease.defaultVariableName, default: 0] > 0
@@ -234,6 +234,7 @@ final class SessionSecurityControllerTests: XCTestCase {
                     failedWrite.fulfill()
                 }
                 let wheel = WheelChordStateMachine()
+                controller.onUnlock = { initialWrite.fulfill() }
                 controller.onLockdown = { wheel.clearAll() }
                 controller.start()
                 controller.confirmActiveSessionAfterLaunch()
@@ -264,7 +265,7 @@ final class SessionSecurityControllerTests: XCTestCase {
                 XCTAssertNil(wheel.activeControl(for: source))
                 try FileManager.default.removeItem(at: missingACK)
                 let recovered = expectation(description: "fresh recovery write completed")
-                completions.withLock { nextPositiveCompletion = recovered }
+                controller.onUnlock = { recovered.fulfill() }
                 scheduler.fire()
                 wait(for: [recovered], timeout: 5)
                 XCTAssertTrue(controller.isUnlocked)
@@ -274,7 +275,7 @@ final class SessionSecurityControllerTests: XCTestCase {
                 XCTAssertFalse(controller.isUnlocked)
                 XCTAssertNil(wheel.activeControl(for: source))
                 let unlocked = expectation(description: "fresh unlock write completed")
-                completions.withLock { nextPositiveCompletion = unlocked }
+                controller.onUnlock = { unlocked.fulfill() }
                 observer.becomeActive()
                 wait(for: [unlocked], timeout: 5)
                 XCTAssertNil(wheel.activeControl(for: source), "Unlock restores only the idle baseline")
@@ -284,6 +285,87 @@ final class SessionSecurityControllerTests: XCTestCase {
                 wait(for: [cleared], timeout: 5)
             }
         }
+    }
+
+    func testQueuedActivationCannotUnlockOrResetBackoffBeforeConfirmedWrite() {
+        let observer = RecordingSessionObserver()
+        let scheduler = ManualTickScheduler()
+        let proof = RecordingLaunchSessionUnlockProof()
+        let permit = DispatchSemaphore(value: 0)
+        let writes = (0..<3).map { expectation(description: "positive write \($0)") }
+        let retired = expectation(description: "retired activation and subsequent zero write drained")
+        var attempt = 0 // Only accessed on the lease's serial writer.
+        let lease = KarabinerCLIModeLease(leaseDuration: 3, executablePath: { "/usr/bin/true" },
+                                          updateVariables: { _, variables in
+            guard variables.values.contains(where: { $0 > 0 }) else {
+                if attempt == writes.count {
+                    DispatchQueue.main.async { retired.fulfill() }
+                }
+                return
+            }
+            let n = attempt
+            attempt += 1
+            guard n < writes.count else { return XCTFail("Unexpected extra positive write") }
+            writes[n].fulfill()
+            guard permit.wait(timeout: .now() + 5) == .success else { throw TestError.failed }
+            if n < 2 { throw KarabinerModeBridgeError.commandLineTimedOut }
+        })
+        let controller = makeController(observer: observer, lease: lease, scheduler: scheduler, proof: proof)
+        let failures = (0..<2).map { expectation(description: "recovery scheduled after failure \($0)") }
+        var failureCount = 0
+        lease.onFailure = { error in
+            controller.handleLeaseFailure(error)
+            failures[failureCount].fulfill()
+            failureCount += 1
+        }
+        var unlocks = 0
+        controller.onUnlock = { unlocks += 1 }
+        controller.start()
+        controller.confirmActiveSessionAfterLaunch()
+        proof.emit()
+        for n in 0..<2 {
+            wait(for: [writes[n]], timeout: 3)
+            XCTAssertFalse(controller.isUnlocked, "Queued work is not an acknowledged session lease")
+            XCTAssertEqual(unlocks, 0)
+            XCTAssertFalse(scheduler.isRunning, "A pending activation owns no repeating heartbeat")
+            permit.signal()
+            wait(for: [failures[n]], timeout: 3)
+            XCTAssertEqual(scheduler.interval, [1.0, 2.0][n])
+            scheduler.fire()
+        }
+        wait(for: [writes[2]], timeout: 3)
+        observer.resign()
+        permit.signal()
+        wait(for: [retired], timeout: 3)
+        // The callback for the retired activation must never admit this session.
+        XCTAssertFalse(controller.isUnlocked)
+        XCTAssertFalse(scheduler.isRunning)
+        XCTAssertEqual(unlocks, 0)
+    }
+
+    func testExpiredConfirmedActivationRemainsClosed() {
+        let observer = RecordingSessionObserver(), scheduler = ManualTickScheduler()
+        let proof = RecordingLaunchSessionUnlockProof()
+        let lease = KarabinerCLIModeLease(leaseDuration: 1, executablePath: { "/usr/bin/true" },
+                                          updateVariables: { _, values in
+            // Simulate a completion delivered after the absolute written expiry.
+            guard let expiry = values.values.first, expiry > 0 else { return }
+            Thread.sleep(until: Date(timeIntervalSince1970: Double(expiry) / 1000 + 0.05))
+        })
+        let controller = makeController(observer: observer, lease: lease, scheduler: scheduler, proof: proof)
+        let expired = expectation(description: "expired activation refused once")
+        controller.onUnlock = { XCTFail("An expired positive write cannot unlock mouse commands") }
+        lease.onFailure = { error in
+            controller.handleLeaseFailure(error)
+            expired.fulfill()
+        }
+        controller.start()
+        controller.confirmActiveSessionAfterLaunch()
+        proof.emit()
+        wait(for: [expired], timeout: 4)
+        XCTAssertFalse(controller.isUnlocked)
+        XCTAssertEqual(scheduler.interval, 1)
+        controller.stop()
     }
 
     func testUnavailableKarabinerCLIRecoversWithoutAReopen() {
@@ -370,7 +452,7 @@ final class SessionSecurityControllerTests: XCTestCase {
 
     private func makeController(
         observer: RecordingSessionObserver,
-        lease: ColorProofLeaseControlling,
+        lease: SessionSecurityLease,
         scheduler: ManualTickScheduler,
         proof: RecordingLaunchSessionUnlockProof
     ) -> SessionSecurityController {
@@ -421,7 +503,7 @@ private final class RecordingSessionObserver: SessionActivityObserving {
     func mayBeAvailable() { onSessionMayBeAvailable?() }
 }
 
-private final class RecordingSessionLease: ColorProofLeaseControlling {
+private final class RecordingSessionLease: SessionSecurityLease {
     private(set) var activateCount = 0
     private(set) var renewCount = 0
     private(set) var deactivateCount = 0
@@ -431,6 +513,12 @@ private final class RecordingSessionLease: ColorProofLeaseControlling {
     func activate() throws {
         activateCount += 1
         if let activateError { throw activateError }
+    }
+
+    @MainActor
+    func activate(whenWritten: @escaping @MainActor () -> Void) throws {
+        try activate()
+        whenWritten()
     }
 
     func renew() throws {
