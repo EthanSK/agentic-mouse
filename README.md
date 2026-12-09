@@ -22,7 +22,7 @@ My current setup uses **button 5 for Previous** and **button 8 for Next**, on ei
 - **Scroll while held:** review changes and mark the files to stage.
 - **Release:** stage the marked files, leaving the current untouched preview unstaged.
 
-Single-tap Next/Previous is available as a legacy opt-in in Agentic Mouse Controls → VS Code. It is off by default. Turning it on restores the tap/200 ms hold distinction; unrelated typing does not cancel its timer.
+Next/Previous opens Eyes on press and moves one change on an untouched release, with no timer. Scrolling or another held action keeps the existing release staging without an extra step. Agentic Mouse Controls → VS Code offers Legacy tap/hold delay, off by default, for the old tap/200 ms distinction; unrelated typing does not cancel that optional timer.
 
 The [personal setup walkthrough](https://ethansk.github.io/agentic-mouse/#engineers) describes this workflow. Its interactive mouse map follows the published app source; unpublished local controls can differ.
 

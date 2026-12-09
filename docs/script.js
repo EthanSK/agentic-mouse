@@ -1,3 +1,6 @@
+// The same release-click contract appears in Default and the VS Code page.
+const vscodeReviewHelp = direction => `Press to open Eyes immediately. Click and release to go to the ${direction} change. Scroll while held to review and mark files; release to stage the marked set, without an extra step. Legacy tap/hold delay is optional.`;
+
 const SPARE = ["Spare", "No action is assigned to this cell in this mode."];
 
 const CELLS = [
@@ -40,10 +43,10 @@ const LAYERS = {
       ["Current app mode", "Open the VS Code child when VS Code is frontmost."],
       ["Screenshot / 2× Paste", "Inherited from Default."],
       ["Copy / Paste · Hold 5 + this to Undo", "Hold and ratchet normally. While holding Previous, press this button within 200 ms to cancel and Undo the latest stage; a later press cancels only the review."],
-      ["Previous · Eyes", "Press to open Eyes immediately. Scroll while held to review and mark files; release to stage the marked set, excluding the untouched preview. Legacy tap navigation is an opt-in setting."],
+      ["Previous · Eyes", vscodeReviewHelp("previous")],
       ["YouTube · Hold 2× / Scrub + Wheel", "Inherited from Default."],
       ["Enter · Hold 8 + this to Undo", "Press normally for Enter. While holding Next, press this button within 200 ms to cancel and Undo the latest stage; a later press cancels only the review."],
-      ["Next · Eyes", "Press to open Eyes immediately. Scroll while held to review and mark files; release to stage the marked set, excluding the untouched preview. Legacy tap navigation is an opt-in setting."],
+      ["Next · Eyes", vscodeReviewHelp("next")],
       ["Keys mode", "Inherited from Default."],
       ["Legend toggle · Hold ⌘", "Inherited from Default."],
       ["Switch App", "Inherited from Default."],
@@ -211,10 +214,10 @@ const LAYERS = {
       ["Exit VS Code mode", "Return directly to Default."],
       ["Close tab", "Close the current editor tab."],
       ["Toggle Terminal / Undo with 5", "Toggle the integrated terminal. With Previous held, a quick chord cancels and Undoes the latest stage; a later chord cancels only the review."],
-      ["Previous · Eyes", "Press to open Eyes immediately. Scroll while held to review and mark files; release to stage the marked set, excluding the untouched preview. Legacy tap navigation is an opt-in setting."],
+      ["Previous · Eyes", vscodeReviewHelp("previous")],
       ["Cursor History + Wheel", "Hold and ratchet: up goes forward, down goes back."],
       ["Command Palette / Undo with 8", "Open the VS Code Command Palette. With Next held, a quick chord cancels and Undoes the latest stage; a later chord cancels only the review."],
-      ["Next · Eyes", "Press to open Eyes immediately. Scroll while held to review and mark files; release to stage the marked set, excluding the untouched preview. Legacy tap navigation is an opt-in setting."],
+      ["Next · Eyes", vscodeReviewHelp("next")],
       ["Stage + Next / Undo Stage ×2", "Single stages and advances; rapid double undoes the exact last stage."],
       ["Exit VS Code mode", "Return directly to Default."],
       ["Peek Definition", "Show the definition inline with Option-F12."],

@@ -2213,6 +2213,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func handleVSCodeNavigation(_ command: VSCodeNavigationCommand, inputTime: TimeInterval) {
         guard let classifier = vsCodeModeGestureClassifiers[command.source] else { return }
         if command.event != .press {
+            if command.event == .release,
+               classifier.physicalHoldContext?.matches(command) == true,
+               wheelChordMonitor?.didObserveWheelInput(.vsCodeStageRange, for: command.source) == true {
+                _ = classifier.notePhysicalHoldInteraction(source: command.source, at: inputTime)
+            }
             _ = classifier.handlePhysicalNavigation(command, inputTime: inputTime,
                 hasTapNavigation: vsCodeNavigationPreferences.hasTapNavigation,
                 allowed: { false }, emit: { _, _ in })
@@ -2244,6 +2249,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             modeHUDPresenters[command.source]?.flashProblem("Better Git isn't ready. Release, then press again.")
             return
         }
+        guard hasTapNavigation || VSCodeNavigationCommand.releaseClickCapabilities.isSubset(of: host?.capabilities ?? []) else {
+            log.notice("VS Code navigation rejected: release-click host capability is not qualified")
+            vsCodeEyesReceiptObserver.requestNavigationReadiness()
+            modeHUDPresenters[command.source]?.flashProblem("Update Better Git to use clicks on release.")
+            return
+        }
         let originalTargetAdmission = { [weak self, application] in
             let present: Bool
             switch command.source {
@@ -2259,6 +2270,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         _ = classifier.handlePhysicalNavigation(command, inputTime: inputTime,
             hasTapNavigation: hasTapNavigation,
+            hasReleaseClickNavigation: !hasTapNavigation,
             allowed: { [weak self] in
                 guard let self, originalTargetAdmission().allowsInput else { return false }
                 return !startsInEyes || self.vsCodeEyesReceiptObserver.atomicNavigationOwner == host
@@ -3384,6 +3396,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     return
                 }
                 if let command = try? ModePickerCommand.decode(data) {
+                    if command.phase == .press {
+                        _ = self.vsCodeModeGestureClassifiers[command.source]?.notePhysicalHoldInteraction(source: command.source, at: inputTime)
+                    }
                     self.modePickerCoordinators[command.source]?.handle(command, inputTime: inputTime)
                     return
                 }
@@ -3403,6 +3418,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     return
                 }
                 if let command = try? VSCodeStagePreviewCommand.decode(data) {
+                    _ = self.vsCodeModeGestureClassifiers[command.source]?.notePhysicalHoldInteraction(source: command.source, at: inputTime)
                     self.performVSCodeStagePreviewPress(command.direction, source: command.source)
                     return
                 }
@@ -3413,6 +3429,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         command,
                         whileStageRangeActive: stageRangeActive
                     ) {
+                        _ = self.vsCodeModeGestureClassifiers[command.source]?.notePhysicalHoldInteraction(source: command.source, at: inputTime)
                         self.performVSCodeStagePreviewMode(active, source: command.source)
                     }
                     return
@@ -3424,6 +3441,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         // Found by Claude Opus 5.5; fixed by GPT-6.1 Sol.
                         guard classifier.acceptsPhysicalInput(at: inputTime,
                             maxAge: VSCodeStagePreviewPlayController.leaseDuration) else { return }
+                        _ = classifier.notePhysicalHoldInteraction(source: command.source, at: inputTime)
                         guard classifier.canDeliverPhysicalHold else { classifier.cancel(); return }
                         if !classifier.isStageHoldReady {
                             _ = self.keysModeActionExecutor.performPlayPause()

@@ -924,6 +924,12 @@ public final class WheelChordStateMachine {
         activeBySource[source]
     }
 
+    /// Reuse the same observed-input truth that suppresses ordinary release
+    /// clicks, including failed, debounced, ambiguous and gesture scrolling.
+    public func didObserveWheelInput(_ expectedControl: WheelChordControl, for source: MouseSource) -> Bool {
+        activeBySource[source] == expectedControl && didObserveWheelInputBySource[source] == true
+    }
+
     public func isYouTubeVolumeModifierActive(for source: MouseSource) -> Bool {
         youtubeVolumeModifierSources.contains(source)
     }

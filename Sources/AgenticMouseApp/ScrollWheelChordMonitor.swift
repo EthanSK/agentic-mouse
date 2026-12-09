@@ -192,6 +192,10 @@ final class ScrollWheelChordMonitor {
         state.activeControl(for: source)
     }
 
+    func didObserveWheelInput(_ control: WheelChordControl, for source: MouseSource) -> Bool {
+        state.didObserveWheelInput(control, for: source)
+    }
+
     func isYouTubeVolumeModifierActive(for source: MouseSource) -> Bool {
         state.isYouTubeVolumeModifierActive(for: source)
     }

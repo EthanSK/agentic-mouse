@@ -507,6 +507,12 @@ enum VSCodeModeShortcutResolver {
             guard source.isPhysicalAdapter else { return nil }
             return .init(keyCode: 107, flags: source == .razer
                 ? [.maskControl, .maskAlternate] : [.maskControl, .maskAlternate, .maskCommand])
+        case .releaseNavigationClick:
+            // One captured source-owned release, never FINISH plus a second
+            // navigation or the user's legacy Razer F15 override.
+            guard source.isPhysicalAdapter else { return nil }
+            return .init(keyCode: 111, flags: source == .razer
+                ? [.maskControl, .maskAlternate] : [.maskControl, .maskAlternate, .maskCommand])
         case .stageHoldReady, .stageHoldClear:
             let flags: CGEventFlags = source == .razer
                 ? [.maskCommand, .maskShift]

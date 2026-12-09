@@ -149,10 +149,10 @@ public struct AgenticMouseControlView: View {
 
     private var vsCodeSection: some View {
         Section("VS Code") {
-            Toggle("Single-tap Next/Previous (legacy)", isOn: Binding(
+            Toggle("Legacy tap/hold delay", isOn: Binding(
                 get: { snapshot.hasVSCodeTapNavigation },
                 set: { state.onSetVSCodeTapNavigation($0) }))
-            Text("Off: Eyes starts on button-down. On: tap to navigate, or hold for 200 ms to review. Applies to both mice in Default and VS Code modes. Immediate Eyes requires current Better Git in every working VS Code window.")
+            Text("Off: Eyes opens on press. Release without scrolling or another hold action to go Next/Previous once. On: tap to navigate, or hold for 200 ms to review. Applies to both mice in Default and VS Code modes. Requires current Better Git in every working VS Code window.")
                 .font(.callout).foregroundStyle(.secondary)
         }
     }

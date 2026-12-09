@@ -55,12 +55,15 @@ switches apps on release, and a wheel click on its own plays or pauses media.
 In VS Code only, physical cell 5 owns Previous and physical cell 8 owns Next,
 both in Default and the entered VS Code page. Agentic Mouse starts modern Eyes
 immediately on button-down, without a timer. Scroll while held to review and mark
-files. Release stages the marked set and excludes the untouched current preview;
-a quick untouched press/release does not stage or Undo. Current atomic Eyes and explicit quick-Undo proof
-is required from every actual Better Git host (`explicit-mouse-undo-v1`). Missing, old or ambiguous proof
+files. Releasing an untouched hold moves one change in its original direction, even
+if held longer; no timer or duration cutoff is used. Once wheel, Play, selection or
+another held action is observed, release keeps the existing marked-set staging
+without an extra navigation step. An untouched release never stages or undoes.
+Current atomic Eyes, explicit Undo/cancel and `release-click-navigation-v1` proof
+is required from every actual Better Git host. Missing, old or ambiguous proof
 keeps immediate review unavailable rather than falling back to legacy file staging.
 
-Controls → VS Code offers Single-tap Next/Previous (legacy), off by default.
+Controls → VS Code offers Legacy tap/hold delay, off by default.
 Opting in restores the short-tap/200 ms hold distinction using the existing native
 classifier. It captures the policy and modern/legacy begin variant on down;
 unrelated typing does not cancel its timer. There is no second input listener or

@@ -108,6 +108,7 @@ public enum VSCodeModeCommand: String, Equatable, Sendable {
     case cancelNavigationHold
     case cancelMouseHoldAndUndo
     case cancelMouseHold
+    case releaseNavigationClick
     case stageHoldReady
     case stageHoldClear
     case closeTab
@@ -135,9 +136,11 @@ public struct VSCodeNavigationCommand: Codable, Equatable, Sendable {
     public static let commandName = "agentic_mouse_vscode_navigation"
     public static let immediateEyesUndoCapability = "explicit-mouse-undo-v1"
     public static let immediateEyesCancelCapability = "explicit-mouse-cancel-v1"
+    public static let releaseClickCapability = "release-click-navigation-v1"
     public static let immediateEyesCapabilities: Set<String> = [
         "atomic-default-eyes-begin-v2", immediateEyesUndoCapability, immediateEyesCancelCapability,
     ]
+    public static let releaseClickCapabilities = immediateEyesCapabilities.union([releaseClickCapability])
     public let command: String
     public let source: MouseSource
     public let direction: VSCodeStagePreviewDirection
@@ -242,7 +245,8 @@ public final class VSCodeModeGestureClassifier {
     private let doubleClickInterval: TimeInterval
     private var pending: PendingPress?
     private var heldNavigation: (action: VSCodeModeAction, pressedAt: TimeInterval,
-                                 hasTapNavigation: Bool)?
+                                 hasTapNavigation: Bool, hasReleaseClickNavigation: Bool)?
+    private var hasHoldInteraction = false
     private var undoChordConsumed = false
     private var stageHoldReady = false
     private var stageRangeWheelArmed = false
@@ -279,6 +283,17 @@ public final class VSCodeModeGestureClassifier {
         return inputTime >= context.inputTime && age >= 0 && age < maxAge
     }
 
+    /// Ethan's "click on key up" applies only to an untouched physical hold.
+    /// Observed wheel/Play/mode input consumes that click even if output fails;
+    /// old input and another source cannot label this captured generation.
+    @discardableResult
+    public func notePhysicalHoldInteraction(source: MouseSource, at inputTime: TimeInterval) -> Bool {
+        guard let context = physicalHoldContext, context.press.source == source, inputTime.isFinite,
+              inputTime >= context.inputTime, inputTime <= clock.now else { return false }
+        hasHoldInteraction = true
+        return true
+    }
+
     @discardableResult
     public func emitPhysicalCommand(_ command: VSCodeModeCommand) -> Bool {
         guard let context = physicalHoldContext, canDeliverPhysicalHold,
@@ -310,7 +325,8 @@ public final class VSCodeModeGestureClassifier {
     @discardableResult
     public func handlePhysicalNavigation(
         _ command: VSCodeNavigationCommand, inputTime: TimeInterval,
-        hasTapNavigation: Bool, allowed: @escaping () -> Bool,
+        hasTapNavigation: Bool, hasReleaseClickNavigation: Bool = false,
+        allowed: @escaping () -> Bool,
         cancel receiverCancel: ((VSCodePhysicalHoldContext) -> Void)? = nil,
         emit: @escaping (VSCodeModeCommand, VSCodePhysicalHoldContext) -> Void
     ) -> Bool {
@@ -341,7 +357,8 @@ public final class VSCodeModeGestureClassifier {
             physicalCancellation = receiverCancel
             hasCancelledReceiver = false
             handleNavigation(action: command.action, phase: .press, inputTime: inputTime,
-                             hasTapNavigation: hasTapNavigation, initialEyes: context.startsInEyes) {
+                             hasTapNavigation: hasTapNavigation, initialEyes: context.startsInEyes,
+                             hasReleaseClickNavigation: hasReleaseClickNavigation) {
                 emit($0, context)
             }
             return true
@@ -378,6 +395,7 @@ public final class VSCodeModeGestureClassifier {
         action: VSCodeModeAction,
         emit: @escaping (VSCodeModeCommand) -> Void
     ) {
+        if physicalHoldContext != nil { hasHoldInteraction = true }
         // Unrelated entered-page actions are independent of the held physical
         // owner. Its partner/cancel inputs have already been consumed upstream.
         // Found by Claude Opus 5.5; fixed by GPT-6.1 Sol.
@@ -415,6 +433,7 @@ public final class VSCodeModeGestureClassifier {
         inputTime: TimeInterval,
         hasTapNavigation: Bool = true,
         initialEyes: Bool = false,
+        hasReleaseClickNavigation: Bool = false,
         emit: @escaping (VSCodeModeCommand) -> Void
     ) {
         guard action == .nextChange || action == .previousChange else { return }
@@ -425,15 +444,17 @@ public final class VSCodeModeGestureClassifier {
             clearStageHoldFeedback()
             navigationGeneration &+= 1
             let generation = navigationGeneration
-            heldNavigation = (action, inputTime, hasTapNavigation)
+            heldNavigation = (action, inputTime, hasTapNavigation, hasReleaseClickNavigation)
+            hasHoldInteraction = false
             undoChordConsumed = false
             emit(initialEyes
                 ? (action == .nextChange ? .beginNextEyesHold : .beginPreviousEyesHold)
                 : (action == .nextChange ? .beginNextChangeHold : .beginPreviousChangeHold))
             guard heldNavigation != nil, navigationGeneration == generation else { return }
             // Ethan retired the tap delay by default: start Eyes on down and
-            // never start a timer in this branch. Modern receiver finish excludes
-            // the untouched preview, so even a quick release cannot stage it.
+            // never start a timer in this branch. His later "on key up" request
+            // adds one step on an untouched physical release; interacted holds
+            // still finish their marked set through the existing receiver owner.
             // Found by Claude Opus 5.5 + GPT-6.1 Sol. Fixed by GPT-6.1 Sol.
             if !hasTapNavigation {
                 markStageHoldReady()
@@ -460,9 +481,13 @@ public final class VSCodeModeGestureClassifier {
             let isHold = !held.hasTapNavigation
                 || inputTime - held.pressedAt >= Self.stageHoldThreshold
             disarmStageRangeWheel()
-            emit(isHold
-                ? (action == .nextChange ? .finishNextChangeHold : .finishPreviousChangeHold)
-                : .cancelNavigationHold)
+            if !held.hasTapNavigation && held.hasReleaseClickNavigation && !hasHoldInteraction {
+                emit(.releaseNavigationClick)
+            } else {
+                emit(isHold
+                    ? (action == .nextChange ? .finishNextChangeHold : .finishPreviousChangeHold)
+                    : .cancelNavigationHold)
+            }
             finishStageHoldTransaction()
         }
     }
@@ -516,6 +541,7 @@ public final class VSCodeModeGestureClassifier {
                     || (held.action == .previousChange && cell.rawValue == 6)
             else { return (false, nil) }
             guard adjacentPreviewChordDown != cell else { return (true, nil) }
+            if physicalHoldContext != nil { hasHoldInteraction = true }
             adjacentPreviewChordDown = cell
             if stageRangePreviewNavigationEnabled { setStageRangeNavigationMode(true) }
             return (true, stageHoldReady && stageRangeNavigationChordDown
@@ -610,6 +636,7 @@ public final class VSCodeModeGestureClassifier {
         if hadPhysicalHold && !wasReady { onStageHoldReadyChange?(false) }
         pending = nil
         heldNavigation = nil
+        hasHoldInteraction = false
         undoChordConsumed = false
         stageRangeNavigationChordDown = false
         adjacentPreviewChordDown = nil

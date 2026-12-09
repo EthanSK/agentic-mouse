@@ -112,6 +112,27 @@ final class VSCodeEyesHostReceiptTests: XCTestCase {
             "Atomic Eyes and Undo without safe cancellation is still insufficient in one window")
     }
 
+    func testReleaseClickNeedsTheCompleteCapabilitySetFromEveryCurrentHost() throws {
+        let code = VSCodeEyesHostProof.ProcessIdentity(pid: 111, startTime: codeStart, path: app.path + "/Contents/MacOS/Code")
+        let first = VSCodeEyesHostProof.ProcessIdentity(pid: 222, startTime: hostStart, path: app.path + "/Contents/Frameworks/Code Helper (Plugin)")
+        let second = VSCodeEyesHostProof.ProcessIdentity(pid: 333, startTime: hostStart, path: first.path)
+        let target = VSCodeEyesHostReceipts.Target(pid: 111, appURL: app)
+        var primary = payload(); primary["capabilities"] = Array(VSCodeNavigationCommand.releaseClickCapabilities)
+        for missing in VSCodeNavigationCommand.releaseClickCapabilities {
+            var other = primary; other["hostPid"] = 333
+            other["capabilities"] = Array(VSCodeNavigationCommand.releaseClickCapabilities.subtracting([missing]))
+            let receipts = try [decode(primary), decode(other)].compactMap { $0 }
+            let proof = VSCodeEyesHostReceipts.qualify(target: target, hosts: [222,333],
+                processes: [111:code,222:first,333:second], receipts: receipts)
+            XCTAssertFalse(VSCodeNavigationCommand.releaseClickCapabilities.isSubset(of: proof?.capabilities ?? []), missing)
+        }
+        var other = primary; other["hostPid"] = 333
+        let ready = try XCTUnwrap(VSCodeEyesHostReceipts.qualify(target: target, hosts: [222,333],
+            processes: [111:code,222:first,333:second], receipts: [try XCTUnwrap(decode(primary)), try XCTUnwrap(decode(other))]))
+        XCTAssertTrue(VSCodeNavigationCommand.releaseClickCapabilities.isSubset(of: ready.capabilities))
+        XCTAssertFalse(ready.hasCurrentNativeProcesses, "Capabilities alone cannot manufacture live kernel proof")
+    }
+
     func testPIDWrapRecoversOmittedHostsButNeverAnOmittedRenderer() throws {
         let target = VSCodeEyesHostReceipts.Target(pid: 900, appURL: app)
         let graph = try XCTUnwrap(VSCodeEyesHostReceipts.parents("100 900\n200 900\n900 1\n950 900\n960 900"))

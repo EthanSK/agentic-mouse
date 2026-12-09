@@ -258,6 +258,14 @@ final class ApplicationShortcutDispatcherTests: XCTestCase {
         )
     }
 
+    func testReleaseClickUsesTheStrictPhysicalSourceF12Bindings() {
+        XCTAssertEqual(VSCodeModeShortcutResolver.shortcut(for: .releaseNavigationClick, source: .corsair),
+                       .init(keyCode: 111, flags: [.maskControl, .maskAlternate, .maskCommand]))
+        XCTAssertEqual(VSCodeModeShortcutResolver.shortcut(for: .releaseNavigationClick, source: .razer),
+                       .init(keyCode: 111, flags: [.maskControl, .maskAlternate]))
+        XCTAssertNil(VSCodeModeShortcutResolver.shortcut(for: .releaseNavigationClick, source: .wand))
+    }
+
     func testStageHoldFeedbackUsesSourceTaggedNonSemanticShortcuts() {
         for source in MouseSource.allCases {
             let flags: CGEventFlags = source == .razer
