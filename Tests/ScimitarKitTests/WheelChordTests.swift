@@ -2,6 +2,60 @@ import XCTest
 @testable import ScimitarKit
 
 final class WheelChordTests: XCTestCase {
+    func testSecondClickVolumeOwnerKeepsThePhysicalForwardOwnerIndependent() {
+        for source in [MouseSource.corsair, .razer] {
+            let state = WheelChordStateMachine()
+            state.setActive(.youtubeScrub, for: source)
+            state.setYouTubeDoubleClickVolumeActive(true, for: source)
+            XCTAssertTrue(state.isYouTubeVolumeModifierActive(for: source))
+            XCTAssertFalse(state.isYouTubeForwardVolumeModifierActive(for: source))
+            _ = state.setYouTubeVolumeModifierActive(true, for: source)
+            state.setYouTubeDoubleClickVolumeActive(false, for: source)
+            XCTAssertTrue(state.isYouTubeVolumeModifierActive(for: source))
+            state.setYouTubeDoubleClickVolumeActive(true, for: source)
+            _ = state.setYouTubeVolumeModifierActive(false, for: source)
+            XCTAssertTrue(state.isYouTubeVolumeModifierActive(for: source))
+            _ = state.release(.youtubeScrub, for: source)
+            XCTAssertFalse(state.isYouTubeVolumeModifierActive(for: source))
+            state.setActive(.youtubeScrub, for: source)
+            state.setYouTubeDoubleClickVolumeActive(true, for: source)
+            state.clearAll()
+            XCTAssertFalse(state.isYouTubeVolumeModifierActive(for: source))
+        }
+    }
+
+    func testSwitchingControlsRetiresOnlyTheSecondClickVolumeOwner() {
+        for source in [MouseSource.corsair, .razer] {
+            let state = WheelChordStateMachine()
+            state.setActive(.youtubeScrub, for: source)
+            state.setYouTubeDoubleClickVolumeActive(true, for: source)
+            state.setActive(.horizontalScroll, for: source)
+            XCTAssertFalse(state.isYouTubeVolumeModifierActive(for: source))
+            _ = state.setYouTubeVolumeModifierActive(true, for: source)
+            state.setActive(.youtubeScrub, for: source)
+            state.setYouTubeDoubleClickVolumeActive(true, for: source)
+            state.setActive(.horizontalScroll, for: source)
+            XCTAssertTrue(state.isYouTubeForwardVolumeModifierActive(for: source))
+            _ = state.setYouTubeVolumeModifierActive(false, for: source)
+            XCTAssertFalse(state.isYouTubeVolumeModifierActive(for: source))
+        }
+    }
+
+    func testSpotifyUtilityVolumeUsesCellEightAndTheExistingSpotifyPolarity() {
+        for source in [MouseSource.corsair, .razer] {
+            let control = WheelChordControl.utilityControl(for: .applicationWindowsButton, source: source)
+            XCTAssertEqual(control, .spotifyUtilityVolume)
+            XCTAssertEqual(control?.diagnosticCell, .applicationWindowsButton)
+            XCTAssertNil(control?.utilityClickAction)
+            for direction in [WheelChordDirection.up, .down] {
+                XCTAssertEqual(control?.spotifyVolumeAction(for: direction), StandardAppMode.spotifyVolumeAction(for: direction))
+            }
+            XCTAssertTrue(control!.isActiveUtilityRoute(page: .modes, activeControl: control))
+            XCTAssertFalse(control!.isActiveUtilityRoute(page: .extraUtilities, activeControl: control))
+        }
+        XCTAssertNil(WheelChordControl.utilityControl(for: .applicationWindowsButton, source: .wand))
+        XCTAssertEqual(WheelChordControl.appSpecificControl(for: .spotify, cell: StandardAppMode.spotifyVolumeWheelCell), .spotifyVolume)
+    }
     func testScreenshotWheelHoldConsumesDuplicatesAndNeverCapturesAfterUnusedDirection() {
         for source in MouseSource.allCases {
             let state = WheelChordStateMachine()

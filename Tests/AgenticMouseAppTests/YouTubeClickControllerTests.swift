@@ -1,21 +1,76 @@
-// Verifies immediate clicks and the wheel-button YouTube chord without live media input. — GPT-6.1 Sol
+// Verifies the restored click window, second-held volume and wheel-click playback without live media. — GPT-6.1 Sol
 @testable import AgenticMouseApp
 import ScimitarKit
 import XCTest
 
 @MainActor
 final class YouTubeClickControllerTests: XCTestCase {
-    func testEveryOrdinaryClickRewindsImmediatelyIncludingDoubleTripleAndQuad() {
+    func testSingleClickUsesThePreviouslyAcceptedWindowOnBothMice() {
         for source in [MouseSource.corsair, .razer] {
+            let clock = ManualClock(); let scheduler = ManualTickScheduler()
             var actions: [YouTubeClickController.Action] = []
-            let c = YouTubeClickController { actions.append($0); return true }
-            for i in 0..<4 {
-                let time = 1 + Double(i) * 0.1
-                c.press(source: source, time: time)
-                c.release(source: source, time: time + 0.04, isShortClick: true, didObserveWheelInput: false)
-                XCTAssertEqual(actions, Array(repeating: .rewind, count: i + 1))
-            }
+            let c = YouTubeClickController(clock: clock, scheduler: scheduler) { actions.append($0); return true }
+            c.press(source: source, time: 1)
+            c.release(source: source, time: 1.04, isShortClick: true, didObserveWheelInput: false)
+            clock.advance(by: 0.299); scheduler.fire(); XCTAssertTrue(actions.isEmpty)
+            clock.advance(by: 0.002); scheduler.fire(); XCTAssertEqual(actions, [.rewind])
+            scheduler.fire(); XCTAssertEqual(actions, [.rewind])
         }
+    }
+
+    func testSecondHeldClickRoutesBothWheelDirectionsToVolumeWithoutSeekOrPlayback() {
+        for source in [MouseSource.corsair, .razer] {
+            let clock = ManualClock(); let scheduler = ManualTickScheduler()
+            var actions: [YouTubeClickController.Action] = []
+            let c = YouTubeClickController(clock: clock, scheduler: scheduler) { actions.append($0); return true }
+            let wheel = WheelChordStateMachine(clock: clock)
+            c.press(source: source, time: 1)
+            c.release(source: source, time: 1.04, isShortClick: true, didObserveWheelInput: false)
+            wheel.setActive(.youtubeScrub, for: source)
+            XCTAssertEqual(c.press(source: source, time: 1.15), true)
+            wheel.setYouTubeDoubleClickVolumeActive(true, for: source)
+            for delta: Int64 in [-1, 1] {
+                guard case .consume(let step) = wheel.route(verticalDelta: delta, isContinuous: false)
+                else { return XCTFail("missing volume ratchet") }
+                XCTAssertEqual(step.control, .youtubeVolume)
+                XCTAssertNotNil(step.control.youtubeVolumeAction(for: step.direction))
+                clock.advance(by: 0.1)
+            }
+            clock.advance(by: 1); scheduler.fire(); XCTAssertTrue(actions.isEmpty)
+            _ = wheel.release(.youtubeScrub, for: source)
+            c.release(source: source, time: 2, isShortClick: false, didObserveWheelInput: true)
+            XCTAssertFalse(wheel.isYouTubeVolumeModifierActive(for: source))
+            guard case .passThrough = wheel.route(verticalDelta: 1, isContinuous: false) else { return XCTFail("release retained volume") }
+            scheduler.fire(); XCTAssertTrue(actions.isEmpty)
+        }
+    }
+
+    func testDoubleClickVolumeDoesNotBorrowAnotherMouseOrDuplicatePress() {
+        let clock = ManualClock(); let scheduler = ManualTickScheduler()
+        var actions: [YouTubeClickController.Action] = []
+        let c = YouTubeClickController(clock: clock, scheduler: scheduler) { actions.append($0); return true }
+        c.press(source: .corsair, time: 1)
+        c.release(source: .corsair, time: 1.04, isShortClick: true, didObserveWheelInput: false)
+        XCTAssertEqual(c.press(source: .razer, time: 1.1), false)
+        XCTAssertEqual(c.press(source: .corsair, time: 1.15), true)
+        XCTAssertNil(c.press(source: .corsair, time: 1.2))
+        c.release(source: .corsair, time: 1.23, isShortClick: true, didObserveWheelInput: false)
+        clock.advance(by: 1); scheduler.fire(); XCTAssertTrue(actions.isEmpty)
+    }
+
+    func testCanceledOrDeniedPendingClickCannotFireLaterAndWandStaysImmediate() {
+        let clock = ManualClock(); let scheduler = ManualTickScheduler(); var allowed = true
+        var actions: [YouTubeClickController.Action] = []
+        let c = YouTubeClickController(clock: clock, scheduler: scheduler, inputAllowed: { _ in allowed }) { actions.append($0); return true }
+        for cancel in [false, true] {
+            allowed = true; c.press(source: .corsair, time: 1)
+            c.release(source: .corsair, time: 1.04, isShortClick: true, didObserveWheelInput: false)
+            if cancel { c.cancelAll() } else { allowed = false }
+            clock.advance(by: 1); scheduler.fire(); XCTAssertTrue(actions.isEmpty)
+        }
+        allowed = true; c.press(source: .wand, time: 3)
+        c.release(source: .wand, time: 3.04, isShortClick: true, didObserveWheelInput: false)
+        XCTAssertEqual(actions, [.rewind])
     }
 
     func testWheelClickTogglesImmediatelyAndReleaseNeverAddsRewindForBothMice() {
@@ -47,8 +102,9 @@ final class YouTubeClickControllerTests: XCTestCase {
 
     func testWheelLongHoldAndCanceledGesturesDoNotRewindOrArmLaterToggle() {
         for source in [MouseSource.corsair, .razer] {
+            let clock = ManualClock(); let scheduler = ManualTickScheduler()
             var actions: [YouTubeClickController.Action] = []
-            let c = YouTubeClickController { actions.append($0); return true }
+            let c = YouTubeClickController(clock: clock, scheduler: scheduler) { actions.append($0); return true }
             c.press(source: source, time: 1)
             c.release(source: source, time: 1.1, isShortClick: true, didObserveWheelInput: true)
             c.press(source: source, time: 2)
@@ -62,6 +118,7 @@ final class YouTubeClickControllerTests: XCTestCase {
             XCTAssertFalse(c.wheelClick(source: source))
             c.press(source: source, time: 5)
             c.release(source: source, time: 5.1, isShortClick: true, didObserveWheelInput: false)
+            clock.advance(by: 0.31); scheduler.fire()
             XCTAssertEqual(actions, [.rewind])
         }
     }

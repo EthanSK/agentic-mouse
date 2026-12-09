@@ -272,6 +272,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var screenshotInteractionWasActive = false
     private lazy var youtubeClickController: YouTubeClickController = {
         let controller = YouTubeClickController(
+            interval: min(NSEvent.doubleClickInterval, 0.3),
             inputAllowed: { [weak self] source in
                 self?.mouseCommandsAllowed == true && self?.isDefaultWheelContext(source) == true
             })
@@ -1409,7 +1410,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self?.currentFrontmostAppModeContext()
                 },
                 youtubeVolumeModifierActive: { [weak self] in
-                    self?.wheelChordMonitor?.isYouTubeVolumeModifierActive(for: source) == true
+                    self?.wheelChordMonitor?.isYouTubeForwardVolumeModifierActive(for: source) == true
                 },
                 displayDuration: configuration.defaultMapHint.displayDuration
             )
@@ -2486,9 +2487,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let action = step.control.spotifyVolumeAction(for: step.direction) {
                 guard let coordinator = self.modePickerCoordinators[step.source],
                       coordinator.isActive,
-                      coordinator.page == .appSpecific,
-                      coordinator.appSpecificTarget == .spotify,
-                      coordinator.activeWheelControl == .spotifyVolume
+                      coordinator.activeWheelControl == step.control,
+                      (step.control.isActiveUtilityRoute(page: coordinator.page, activeControl: coordinator.activeWheelControl)
+                       || (coordinator.page == .appSpecific && coordinator.appSpecificTarget == .spotify
+                           && step.control == .spotifyVolume))
                 else { return false }
                 self.scheduleSpotifyVolumeAction(action, step: step)
                 return true
@@ -2639,10 +2641,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             guard control == .youtubeScrub else { return }
             let volumeModifierActive = self?.wheelChordMonitor?.isYouTubeVolumeModifierActive(for: source) == true
-            self?.youtubeClickController.press(source: source, time: inputTime)
+            guard let isVolumeHold = self?.youtubeClickController.press(source: source, time: inputTime,
+                canGroupClicks: !volumeModifierActive) else { return }
+            self?.wheelChordMonitor?.setYouTubeDoubleClickVolumeActive(isVolumeHold, for: source)
+            if isVolumeHold {
+                self?.defaultMapHintCoordinators[source]?.flashActionFeedback(source: source,
+                    feedback: ModeHUDFeedback(message: "YouTube Volume held", tone: .informational))
+            }
             self?.youtubeScrubHoldController.press(
                 source: source,
-                volumeModifierActive: volumeModifierActive,
+                volumeModifierActive: volumeModifierActive || isVolumeHold,
                 inputTime: inputTime
             )
         }
@@ -2727,7 +2735,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             case .horizontalScroll, .youtubeVolume, .brightness, .zoom,
                  .systemOverview, .applicationWindows, .spaces,
-                 .chromeTabs, .spotifyVolume, .vsCodeCursorHistory, .vsCodeStageRange,
+                 .chromeTabs, .spotifyVolume, .spotifyUtilityVolume, .vsCodeCursorHistory, .vsCodeStageRange,
                  .codexChatHistory, .claudeTabs:
                 return
             }
@@ -2735,6 +2743,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         monitor.onYouTubeVolumeModifierChange = { [weak self] source in
             if self?.wheelChordMonitor?.isYouTubeVolumeModifierActive(for: source) == true {
                 self?.youtubeScrubHoldController.inhibitSpeed(source: source)
+                self?.youtubeClickController.cancelPendingClick(source: source)
             }
             self?.defaultMapHintCoordinators[source]?.refresh()
         }

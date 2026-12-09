@@ -200,6 +200,15 @@ final class ScrollWheelChordMonitor {
         state.isYouTubeVolumeModifierActive(for: source)
     }
 
+    func isYouTubeForwardVolumeModifierActive(for source: MouseSource) -> Bool {
+        state.isYouTubeForwardVolumeModifierActive(for: source)
+    }
+
+    func setYouTubeDoubleClickVolumeActive(_ active: Bool, for source: MouseSource) {
+        state.setYouTubeDoubleClickVolumeActive(active, for: source)
+        onYouTubeVolumeModifierChange?(source)
+    }
+
     private func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }

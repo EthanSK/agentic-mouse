@@ -74,7 +74,7 @@ test("automatic app mode and its Chrome child follow the frontmost app", () => {
   assert.equal(simulator.state.mode, "codex");
 });
 
-test("Utility 5 opens Intelligence on demand and Utility 8 cycles windows or toggles App Exposé", () => {
+test("Utility 5 opens Intelligence on demand and Utility 8 adjusts Spotify volume", () => {
   for (const hand of Object.keys(map.sources)) {
     const simulator = new MouseSimulator(map);
     simulator.chooseHand(hand);
@@ -88,15 +88,19 @@ test("Utility 5 opens Intelligence on demand and Utility 8 cycles windows or tog
     simulator.press(intelligence.cell);
     assert.equal(simulator.state.output, "Intelligence on demand");
     const control = simulator.mode.controls.find(item => item.printed === 8);
-    assert.equal(control.title, "Cycle windows · App Exposé ↕");
+    assert.equal(control.title, "Spotify Volume ↕");
+    assert.equal(control.wheel.utilityClick, undefined);
+    const history = [...simulator.state.history];
     simulator.press(control.cell);
-    assert.equal(simulator.state.output, "Cycle windows");
-    for (const direction of ["up", "down"]) {
+    assert.equal(simulator.state.output, "Holding 8 · Spotify Volume ↕");
+    simulator.release();
+    assert.deepEqual(simulator.state.history, history);
+    for (const [direction, action] of [["up", "Volume up"], ["down", "Volume down"]]) {
       simulator.hold(control.cell);
       simulator.wheel(direction);
-      assert.equal(simulator.state.output, "App Exposé");
+      assert.equal(simulator.state.output, action);
       simulator.wheel(direction);
-      assert.equal(simulator.state.output, "Release and hold again");
+      assert.equal(simulator.state.output, action);
       simulator.release();
       assert.equal(simulator.state.output, "Button released");
       assert.equal(simulator.state.mode, "utility");

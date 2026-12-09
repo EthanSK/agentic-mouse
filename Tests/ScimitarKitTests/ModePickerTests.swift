@@ -98,26 +98,26 @@ final class ModePickerTests: XCTestCase {
             coordinator.onWheelControlRelease = { source, control in
                 if let release = wheel.release(control, for: source) { coordinator.finishUtilityWheelClick(release) }
             }
-            func selectAppExpose(_ phase: ModePickerCommand.Phase) {
+            func selectSpotifyVolume(_ phase: ModePickerCommand.Phase) {
                 coordinator.handle(.init(action: .select, source: source, physicalCell: .applicationWindowsButton, phase: phase))
             }
-            selectAppExpose(.press)
+            selectSpotifyVolume(.press)
             XCTAssertEqual(actions, [.selectAll])
-            selectAppExpose(.release)
-            selectAppExpose(.release)
-            XCTAssertEqual(actions, [.selectAll, .cycleCurrentAppWindows])
+            selectSpotifyVolume(.release)
+            selectSpotifyVolume(.release)
+            XCTAssertEqual(actions, [.selectAll])
             for delta: Int64 in [1, -1] {
-                selectAppExpose(.press)
-                XCTAssertEqual(coordinator.activeWheelControl, .cycleWindows)
+                selectSpotifyVolume(.press)
+                XCTAssertEqual(coordinator.activeWheelControl, .spotifyUtilityVolume)
                 guard case .consume(let step) = wheel.route(verticalDelta: delta, isContinuous: false),
-                      let action = step.control.utilityAction(for: step.direction) else { return XCTFail("missing held action") }
+                      let action = step.control.spotifyVolumeAction(for: step.direction) else { return XCTFail("missing held action") }
                 XCTAssertEqual(step.source, source)
-                actions.append(action)
-                guard case .consumeAfterFirstHoldAction = wheel.route(verticalDelta: -delta, isContinuous: false)
-                else { return XCTFail("a second ratchet repeated the toggle") }
-                selectAppExpose(.release)
+                XCTAssertEqual(action, StandardAppMode.spotifyVolumeAction(for: step.direction))
+                guard case .consume = wheel.route(verticalDelta: -delta, isContinuous: false)
+                else { return XCTFail("volume must accept reversal") }
+                selectSpotifyVolume(.release)
             }
-            XCTAssertEqual(actions, [.selectAll, .cycleCurrentAppWindows, .showApplicationWindows, .showApplicationWindows])
+            XCTAssertEqual(actions, [.selectAll])
             XCTAssertNil(coordinator.activeWheelControl)
             XCTAssertEqual(coordinator.page, .modes)
             coordinator.handle(.init(action: .select, source: source, physicalCell: .extraUtilitiesSelector, phase: .press))
@@ -129,20 +129,20 @@ final class ModePickerTests: XCTestCase {
             XCTAssertNil(coordinator.activeWheelControl)
             coordinator.handle(.init(action: .select, source: source, physicalCell: .extraUtilitiesSave, phase: .press))
             coordinator.handle(.init(action: .select, source: source, physicalCell: .extraUtilitiesSave, phase: .release))
-            XCTAssertEqual(actions, [.selectAll, .cycleCurrentAppWindows, .showApplicationWindows, .showApplicationWindows, .tab, .save])
+            XCTAssertEqual(actions, [.selectAll, .tab, .save])
             XCTAssertEqual(ModePickerCoordinator.modesLegend(for: source)[1].actionTitle, "⌘A Select all")
-            XCTAssertEqual(ModePickerCoordinator.modesLegend(for: source)[7].actionTitle, "Cycle windows · App Exposé")
+            XCTAssertEqual(ModePickerCoordinator.modesLegend(for: source)[7].actionTitle, "Spotify Volume")
             XCTAssertEqual(ModePickerCoordinator.extraUtilitiesLegend(for: source)[0].actionTitle, "App Exposé")
             XCTAssertEqual(ModePickerCoordinator.extraUtilitiesLegend(for: source)[1].actionTitle, "⇥ Tab")
             XCTAssertEqual(ModePickerCoordinator.extraUtilitiesLegend(for: source)[6].actionTitle, "Save")
             XCTAssertEqual(PhysicalCell.extraUtilitiesTab.printedSide(on: source), 2)
             coordinator.shutdown()
             coordinator.enter(source: source)
-            selectAppExpose(.press)
-            XCTAssertEqual(coordinator.activeWheelControl, .cycleWindows)
+            selectSpotifyVolume(.press)
+            XCTAssertEqual(coordinator.activeWheelControl, .spotifyUtilityVolume)
             let beforeExit = actions
             coordinator.shutdown()
-            selectAppExpose(.release)
+            selectSpotifyVolume(.release)
             XCTAssertEqual(actions, beforeExit)
         }
     }
@@ -272,7 +272,7 @@ final class ModePickerTests: XCTestCase {
         XCTAssertEqual(ModePickerCoordinator.modesLegend[1].actionTitle, "⌘A Select all")
         XCTAssertEqual(ModePickerCoordinator.modesLegend[2].actionTitle, "Spaces")
         XCTAssertEqual(ModePickerCoordinator.modesLegend[3].actionTitle, "Mission / Desktop")
-        XCTAssertEqual(ModePickerCoordinator.modesLegend[7].actionTitle, "Cycle windows · App Exposé")
+        XCTAssertEqual(ModePickerCoordinator.modesLegend[7].actionTitle, "Spotify Volume")
         XCTAssertEqual(ModePickerCoordinator.modesLegend[5].actionTitle, "Window snapping")
         XCTAssertEqual(ModePickerCoordinator.modesLegend[6].actionTitle, "PP")
         XCTAssertEqual(ModePickerCoordinator.modesLegend[4].actionTitle, "Intelligence on demand")
@@ -367,7 +367,7 @@ final class ModePickerTests: XCTestCase {
         )
         XCTAssertNil(ModeUtilityAction.directAction(for: PhysicalCell(rawValue: 4)!))
         XCTAssertNil(ModeUtilityAction.directAction(for: .applicationWindowsButton))
-        XCTAssertEqual(WheelChordControl.utilityControl(for: .applicationWindowsButton), .cycleWindows)
+        XCTAssertEqual(WheelChordControl.utilityControl(for: .applicationWindowsButton), .spotifyUtilityVolume)
         XCTAssertEqual(PhysicalCell.systemOverviewWheelControl.printedSide(on: .corsair), 4)
         XCTAssertEqual(PhysicalCell.systemOverviewWheelControl.printedSide(on: .razer), 6)
     }

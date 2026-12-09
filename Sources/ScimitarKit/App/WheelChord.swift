@@ -24,6 +24,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
     case mediaTracks
     case chromeTabs
     case spotifyVolume
+    case spotifyUtilityVolume
     case vsCodeCursorHistory
     case vsCodeStageRange
     case codexReasoningEffort
@@ -53,6 +54,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
         case .mediaTracks: return "Tracks"
         case .chromeTabs: return "Tabs"
         case .spotifyVolume: return "Volume"
+        case .spotifyUtilityVolume: return "Spotify Volume"
         case .vsCodeCursorHistory: return "Cursor History"
         case .vsCodeStageRange: return "Stage Range"
         case .codexReasoningEffort: return "Reasoning Effort"
@@ -78,7 +80,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
         case .spaces: return ModeHUDActionFamilyPalette.desktopSpaces
         case .mediaTracks: return ModeHUDActionFamilyPalette.media
         case .chromeTabs: return ModeHUDActionFamilyPalette.browserTabs
-        case .spotifyVolume: return ModeHUDActionFamilyPalette.media
+        case .spotifyVolume, .spotifyUtilityVolume: return ModeHUDActionFamilyPalette.media
         case .vsCodeCursorHistory, .vsCodeStageRange: return ModeHUDActionFamilyPalette.historyNavigation
         case .codexReasoningEffort: return ModeHUDActionFamilyPalette.reasoningEffort
         case .codexResponseSpeed: return CodexMode.accent
@@ -104,7 +106,8 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
         case .spaces: return .spacesWheelControl
         case .systemOverview: return .systemOverviewWheelControl
         case .applicationWindows: return nil
-        case .cycleWindows: return .applicationWindowsButton
+        case .cycleWindows: return nil
+        case .spotifyUtilityVolume: return .applicationWindowsButton
         case .magnetWindow: return .magnetWheelControl
         case .chromeVSCodeLayout, .windowWidth, .windowHeight, .screenshotPaste, .clipboard, .horizontalScroll, .youtubeScrub, .youtubeVolume, .mediaTracks, .chromeTabs, .spotifyVolume,
              .vsCodeCursorHistory, .vsCodeStageRange, .codexReasoningEffort, .codexResponseSpeed, .codexChatHistory, .codexPin,
@@ -125,7 +128,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
         case .clipboard: return .clipboardWheelControl
         case .horizontalScroll: return .horizontalScrollWheelControl
         case .youtubeScrub: return .youtubeScrubWheelControl
-        case .chromeVSCodeLayout, .windowWidth, .windowHeight, .brightness, .zoom, .spaces, .systemOverview, .applicationWindows, .cycleWindows, .youtubeVolume,
+        case .chromeVSCodeLayout, .windowWidth, .windowHeight, .brightness, .zoom, .spaces, .systemOverview, .applicationWindows, .cycleWindows, .youtubeVolume, .spotifyUtilityVolume,
              .magnetWindow, .mediaTracks, .chromeTabs, .spotifyVolume,
              .vsCodeCursorHistory, .vsCodeStageRange, .codexReasoningEffort, .codexResponseSpeed, .codexChatHistory, .codexPin,
              .claudePin, .claudeTabs: return nil
@@ -215,7 +218,8 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
         case .youtubeVolume:
             return .youtubeScrubWheelControl // Holding Forward changes the existing YouTube Scrub wheel into Volume, so diagnostics still belong to the scrub control's physical cell; leaving this in the generic fallback crashed on the first volume ratchet because neither generic cell exists. (Codex task: 01a039f7-873c-7c30-b3dc-af8a6724ace5)
         case .applicationWindows: return .applicationWindowsWheelControl
-        case .brightness, .zoom, .systemOverview, .cycleWindows, .magnetWindow, .spaces:
+        case .cycleWindows: return .applicationWindowsButton
+        case .brightness, .zoom, .systemOverview, .spotifyUtilityVolume, .magnetWindow, .spaces:
             guard let utilityCell else {
                 preconditionFailure("Utility wheel control is missing its canonical cell")
             }
@@ -272,7 +276,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
         case (.magnetWindow, .down): return .moveWindowRightWithMagnet
         case (.spaces, .up): return .moveToSpaceRight
         case (.spaces, .down): return .moveToSpaceLeft
-        case (.chromeVSCodeLayout, _), (.windowWidth, _), (.windowHeight, _), (.screenshotPaste, _), (.horizontalScroll, _), (.youtubeScrub, _), (.youtubeVolume, _), (.mediaTracks, _), (.chromeTabs, _), (.spotifyVolume, _),
+        case (.chromeVSCodeLayout, _), (.windowWidth, _), (.windowHeight, _), (.screenshotPaste, _), (.horizontalScroll, _), (.youtubeScrub, _), (.youtubeVolume, _), (.mediaTracks, _), (.chromeTabs, _), (.spotifyVolume, _), (.spotifyUtilityVolume, _),
              (.vsCodeCursorHistory, _), (.vsCodeStageRange, _), (.codexReasoningEffort, _), (.codexResponseSpeed, _),
              (.codexChatHistory, _), (.codexPin, _), (.claudePin, _), (.claudeTabs, _): return nil
         }
@@ -307,7 +311,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
     public func spotifyVolumeAction(
         for direction: WheelChordDirection
     ) -> StandardAppModeAction? {
-        guard self == .spotifyVolume else { return nil }
+        guard self == .spotifyVolume || self == .spotifyUtilityVolume else { return nil }
         return StandardAppMode.spotifyVolumeAction(for: direction)
     }
 
@@ -405,7 +409,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
             return chromeTabHistoryAction(for: direction) == .forward
                 ? "Tab History Forward"
                 : "Tab History Back"
-        case .spotifyVolume:
+        case .spotifyVolume, .spotifyUtilityVolume:
             return spotifyVolumeAction(for: direction)?.title
         case .mediaTracks:
             return mediaTrackAction(for: direction)?.actionTitle
@@ -474,7 +478,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
              .screenshotPaste:
             return .down
         case .horizontalScroll, .youtubeVolume, .brightness, .zoom, .clipboard, .systemOverview,
-             .applicationWindows, .cycleWindows, .magnetWindow, .spaces, .mediaTracks, .chromeTabs, .spotifyVolume,
+             .applicationWindows, .cycleWindows, .magnetWindow, .spaces, .mediaTracks, .chromeTabs, .spotifyVolume, .spotifyUtilityVolume,
              .codexChatHistory, .claudeTabs:
             return .up
         }
@@ -510,7 +514,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
         case .cycleWindows: return utilityClickAction?.actionTitle
         case .horizontalScroll, .youtubeVolume, .brightness, .zoom, .systemOverview,
              .applicationWindows, .magnetWindow, .windowWidth, .windowHeight, .chromeVSCodeLayout,
-             .spaces, .chromeTabs, .spotifyVolume, .vsCodeCursorHistory, .vsCodeStageRange,
+             .spaces, .chromeTabs, .spotifyVolume, .spotifyUtilityVolume, .vsCodeCursorHistory, .vsCodeStageRange,
              .codexReasoningEffort, .codexChatHistory, .codexPin, .claudePin,
              .claudeTabs:
             return nil
@@ -558,7 +562,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
             return .oncePerHold
         case .clipboard:
             return .debounced(minimumInterval: 0.12)
-        case .chromeVSCodeLayout, .windowWidth, .windowHeight, .horizontalScroll, .youtubeScrub, .youtubeVolume, .mediaTracks, .chromeTabs, .spotifyVolume, .codexChatHistory, .codexResponseSpeed, .claudeTabs:
+        case .chromeVSCodeLayout, .windowWidth, .windowHeight, .horizontalScroll, .youtubeScrub, .youtubeVolume, .mediaTracks, .chromeTabs, .spotifyVolume, .spotifyUtilityVolume, .codexChatHistory, .codexResponseSpeed, .claudeTabs:
             // Chats Selection deliberately uses this fixed leading-edge window:
             // collapse one detent's duplicate raw events, but do not let those
             // duplicates extend a quiet gap and swallow later ratchets.
@@ -824,6 +828,7 @@ public final class WheelChordStateMachine {
     private var didObserveWheelInputBySource: [MouseSource: Bool] = [:]
     private var lastActionBySource: [MouseSource: (WheelChordDirection, TimeInterval)] = [:]
     private var youtubeVolumeModifierSources: Set<MouseSource> = []
+    private var youtubeDoubleClickVolumeSources: Set<MouseSource> = []
     private var didUseYouTubeVolumeBySource: [MouseSource: Bool] = [:]
 
     public init(clock: MonotonicClock = SystemMonotonicClock()) {
@@ -839,6 +844,9 @@ public final class WheelChordStateMachine {
             _ = release(for: source)
             return
         }
+        // P2 fixed (Codex): switching controls retires the second-click hold;
+        // the independently held physical Forward modifier keeps its owner.
+        if control != .youtubeScrub { youtubeDoubleClickVolumeSources.remove(source) }
         activeBySource[source] = control
         if previous != control || acceptedDetentCountBySource[source] == nil {
             acceptedDetentCountBySource[source] = 0
@@ -876,6 +884,20 @@ public final class WheelChordStateMachine {
         return release
     }
 
+    /// The second YouTube press is independent of the physical Forward modifier.
+    /// Releasing either owner must not erase the other one's still-held volume route.
+    public func setYouTubeDoubleClickVolumeActive(_ active: Bool, for source: MouseSource) {
+        if active, source.isPhysicalAdapter, activeBySource[source] == .youtubeScrub {
+            youtubeDoubleClickVolumeSources.insert(source)
+        } else {
+            youtubeDoubleClickVolumeSources.remove(source)
+        }
+    }
+
+    public func isYouTubeForwardVolumeModifierActive(for source: MouseSource) -> Bool {
+        youtubeVolumeModifierSources.contains(source)
+    }
+
     /// Releases one source and returns its completed hold only when the
     /// optional expected control still owns that source. This prevents a stale
     /// release from ending a newer top-level chord.
@@ -903,6 +925,7 @@ public final class WheelChordStateMachine {
     }
 
     private func clearActiveControl(source: MouseSource) {
+        youtubeDoubleClickVolumeSources.remove(source)
         activeBySource[source] = nil
         acceptedDetentCountBySource[source] = nil
         didActBySource[source] = nil
@@ -917,6 +940,7 @@ public final class WheelChordStateMachine {
         didObserveWheelInputBySource.removeAll()
         lastActionBySource.removeAll()
         youtubeVolumeModifierSources.removeAll()
+        youtubeDoubleClickVolumeSources.removeAll()
         didUseYouTubeVolumeBySource.removeAll()
     }
 
@@ -931,7 +955,7 @@ public final class WheelChordStateMachine {
     }
 
     public func isYouTubeVolumeModifierActive(for source: MouseSource) -> Bool {
-        youtubeVolumeModifierSources.contains(source)
+        youtubeVolumeModifierSources.contains(source) || youtubeDoubleClickVolumeSources.contains(source)
     }
 
     public var soleActiveChord: (source: MouseSource, control: WheelChordControl)? {
@@ -940,7 +964,7 @@ public final class WheelChordStateMachine {
         else { return nil }
         return (
             source,
-            control == .youtubeScrub && youtubeVolumeModifierSources.contains(source)
+            control == .youtubeScrub && isYouTubeVolumeModifierActive(for: source)
                 ? .youtubeVolume
                 : control
         )
@@ -977,7 +1001,7 @@ public final class WheelChordStateMachine {
             return activeBySource.isEmpty ? .passThrough : .consumeAmbiguous
         }
         let control: WheelChordControl
-        if armedControl == .youtubeScrub && youtubeVolumeModifierSources.contains(source) {
+        if armedControl == .youtubeScrub && isYouTubeVolumeModifierActive(for: source) {
             control = .youtubeVolume
             didUseYouTubeVolumeBySource[source] = true
         } else {

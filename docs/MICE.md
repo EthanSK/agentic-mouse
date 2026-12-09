@@ -21,7 +21,7 @@ temporary lighting, but it does not write iCUE settings.
 | Button 5 | Forward; VS Code overrides it to Previous Change through F17 and arms button 4's Stage + Previous gesture |
 | Button 7 | Enter |
 | Button 8 | Back; VS Code overrides it to Next Change through F13 |
-| Button 6 | Click for immediate YouTube −5 sec; hold + wheel click for YouTube Play/Pause; hold 350 ms for temporary 2× speed; hold + wheel for up +5 sec, down −5 sec |
+| Button 6 | Click for YouTube −5 sec; double-click and hold the second press + wheel for Volume; hold + wheel click for YouTube Play/Pause; hold 350 ms for temporary 2× speed; hold + wheel for up +5 sec, down −5 sec |
 | Button 9 | Open Keys mode |
 | Button 10 | Tap to toggle this mouse's Default legend; hold as Command with another control; universal Exit inside modes |
 | Button 11 | Switch App · Hold + wheel click for App Exposé |
@@ -33,12 +33,14 @@ behavior on 9 August 2026 after **Modify events** was enabled for its exact
 physical pointing interface. The equivalent Razer wheel remains separately
 unaccepted until that mouse is reconnected and tested.
 
-Button 6 rewinds the selected YouTube target by five seconds immediately on every short click without focusing Chrome. Holding button 6 and clicking that same mouse's wheel toggles YouTube Play/Pause without seeking; release adds no rewind. Wheel click on its own keeps macOS Play/Pause. There is no double-click behavior or click-classification delay. The wand keeps its separate ordinary rewind. Holding for 350 ms requests 2× speed; wheel scrubbing keeps that speed until release restores the exact prior speed without seeking again. Holding button 5 inhibits speed so the volume wheel retains priority. Long holds never add a rewind on release. Button 2 opens the current
+Button 6 rewinds the selected YouTube target by five seconds after the short click window, without focusing Chrome. Double-click and keep the second press held to adjust that video’s volume: wheel up is louder and down is quieter, in five-percentage-point steps through Agent Flow Bridge. Releasing ends volume control without rewinding. The click window reuses the earlier accepted timing: the macOS double-click interval, capped at 300 ms. Holding button 6 and clicking that same mouse's wheel toggles YouTube Play/Pause without seeking; release adds no rewind. Wheel click on its own keeps macOS Play/Pause. The wand keeps its separate ordinary rewind. Holding for 350 ms requests 2× speed; wheel scrubbing keeps that speed until release restores the exact prior speed without seeking again. Holding button 5 or the second click inhibits speed so the volume wheel retains priority. Long holds never add a rewind on release. Button 2 opens the current
 frontmost app's mode, and button 9 opens shared Keys mode.
 Inside Keys, cell 3 sends Undo, cell 6 enters Keypad, and holding cell 9 maps the first wheel ratchet to Next/Previous Track; release and hold it again for another track change.
 Normal behavior
 stays normal unless a mode is deliberately entered or the two approved VS Code
 overrides apply to physical cells 5 and 8.
+
+In Utilities, hold Corsair 8 / Razer 8 and turn the wheel for Spotify volume. This replaces Cycle windows / App Exposé on that Utilities card; the Default Switch App wheel-click still opens App Exposé. Spotify mode’s own Volume card is unchanged.
 
 Inside Chrome mode, click cell 3 (Corsair 3 / Razer 1) to close the current tab immediately. A second click within 340 ms reopens it instead of closing another tab. Cell 11 remains the separate Reopen tab action.
 
