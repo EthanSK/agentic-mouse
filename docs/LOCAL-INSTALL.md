@@ -17,6 +17,10 @@ Use `Transaction` from `Scripts/app_install_staging.py` in the attended installe
 
 These callbacks are required. The adapter never quits, launches, injects input, edits Karabiner or grants access. Keep candidate validation, the native heads-up, authoritative Agent Flow idle checks, input/authentication/mode checks, dedicated **Quit Agentic Mouse**, supervisor disarm, nonactivating launch and installed-runtime verification in the existing owning installer. Preserve user changes and restore exactly the Default legends recorded at admission. App-only changes with an identical runtime rule block do not rewrite Karabiner.
 
+Bind the supervisor to its canonical loaded executable and inode plus process lifetime. Its `ps comm` may be the Service Management label rather than an executable path; that label alone neither proves nor disproves the loaded identity.
+
+Keep user preferences separate from the app-owned `runtimeSupervisorRegisteredRevision`. `LaunchAtLoginController.finishIntentionalQuitDisarm` deliberately clears that revision after unregistering recovery; normal launch records the new version/build/path revision. Verify the admitted revision while running, absence while stopped, and the candidate revision after launch, while retaining every actual user-setting and file/rule comparison. Save the stopped observation before evaluating it so a refusal retains its evidence. Never exempt unrelated preference changes.
+
 On the next invocation, `prepare` retires only an intact prepared transaction. A displaced outgoing app or an installed-but-unverified app remains recorded for explicit stopped-app recovery or installed verification. A failed verification, partial copy, changed app, forged ownership or foreign file blocks automatic cleanup. Inspect the returned status and recorded paths; do not delete a record to bypass recovery. The state file and `--destination` must describe the same app. The CLI reports status only:
 
 ```sh

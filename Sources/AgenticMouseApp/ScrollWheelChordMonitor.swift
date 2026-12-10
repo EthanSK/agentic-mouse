@@ -175,6 +175,7 @@ final class ScrollWheelChordMonitor {
         diagnosticThrottle.reset(source: source)
         log.info("\(controlLabel(release.control, source: source)) released")
         onRelease?(release, inputTime)
+        if release.control == .youtubeScrub { onYouTubeVolumeModifierChange?(source) }
     }
 
     func clear(source: MouseSource) {

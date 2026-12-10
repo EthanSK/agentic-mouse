@@ -56,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let updateLegendsKey = "updateRestoreDefaultLegends"
     private var keypadHUDPresenters: [MouseSource: AppKitHUDPresenter] = [:]
     private var modeHUDPresenters: [MouseSource: AppKitModeHUDPresenter] = [:]
+    private let youtubeVolumeHUD = YouTubeVolumeHUDPresenter()
     /// Shared across both source HUDs and app-mode resolution so an installed
     /// app icon is loaded and sampled only once per process lifetime.
     private let appIconProvider = WorkspaceModeHUDAppIconProvider()
@@ -272,7 +273,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var screenshotInteractionWasActive = false
     private lazy var youtubeClickController: YouTubeClickController = {
         let controller = YouTubeClickController(
-            interval: min(NSEvent.doubleClickInterval, 0.3),
             inputAllowed: { [weak self] source in
                 self?.mouseCommandsAllowed == true && self?.isDefaultWheelContext(source) == true
             })
@@ -2659,6 +2659,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
         }
         monitor.onClear = { [weak self] source, nextControl in
+            self?.youtubeVolumeHUD.setHeld(false, for: source)
             self?.magnetWheelActionSequencer.cancel(source: source)
             WindowSnapController.shared.cancel(source: source)
             if self?.activeWheelControl(for: source) == .codexResponseSpeed {
@@ -2745,7 +2746,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         monitor.onYouTubeVolumeModifierChange = { [weak self] source in
-            if self?.wheelChordMonitor?.isYouTubeVolumeModifierActive(for: source) == true {
+            let isHeld = self?.wheelChordMonitor?.isYouTubeVolumeModifierActive(for: source) == true
+            self?.youtubeVolumeHUD.setHeld(isHeld && self?.wheelChordMonitor?.activeControl(for: source) == .youtubeScrub, for: source)
+            if isHeld {
                 self?.youtubeScrubHoldController.inhibitSpeed(source: source)
                 self?.youtubeClickController.inhibitLongPressSequence(source: source)
             }
@@ -2848,6 +2851,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             else { return }
             switch self.modeUtilityActionExecutor.performYouTubeVolume(action) {
             case .success:
+                self.youtubeVolumeHUD.recordStep(for: step.source, action: action, sent: true)
                 self.log.info(
                     "YouTube volume \(action.percentagePoints > 0 ? "+5" : "−5")% ratchet "
                         + "\(step.detentCount) requested through the VoiceInk bridge from "
@@ -2855,6 +2859,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 )
                 self.flashWheelActionFeedback(step)
             case .failure:
+                self.youtubeVolumeHUD.recordStep(for: step.source, action: action, sent: false)
                 self.flashWheelActionFeedback(step, outcome: .couldNotBeSent)
             }
         }
