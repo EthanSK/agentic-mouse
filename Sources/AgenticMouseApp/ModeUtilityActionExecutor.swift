@@ -137,7 +137,7 @@ struct ModeUtilityActionExecutor {
         )
         self.systemOverview = systemOverview ?? SystemOverviewActionExecutor()
         self.notifyYouTube = notifyYouTube ?? Self.postYouTubeNotification
-        self.notifyYouTubeVolume = notifyYouTubeVolume ?? Self.postYouTubeVolumeNotification
+        self.notifyYouTubeVolume = notifyYouTubeVolume ?? { Self.postYouTubeVolumeNotification($0) }
         self.notifyChromeTabHistory = notifyChromeTabHistory ?? Self.postChromeTabHistoryNotification
         self.notifyChromeWebsite = notifyChromeWebsite ?? Self.postChromeWebsiteNotification
         self.postKeyboardChord = postKeyboardChord
@@ -347,14 +347,14 @@ struct ModeUtilityActionExecutor {
         return true
     }
 
-    private static func postYouTubeVolumeNotification(_ action: YouTubeVolumeAction) -> Bool {
+    static func postYouTubeVolumeNotification(_ action: YouTubeVolumeAction, userInfo: [String: Any]? = nil) -> Bool {
         let notification = action == .increaseFivePercent
             ? youtubeVolumeIncreaseFivePercentNotification
             : youtubeVolumeDecreaseFivePercentNotification
         DistributedNotificationCenter.default().postNotificationName(
             notification,
             object: nil,
-            userInfo: nil,
+            userInfo: userInfo,
             deliverImmediately: true
         )
         return true

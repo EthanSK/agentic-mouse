@@ -562,7 +562,12 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
             return .oncePerHold
         case .clipboard:
             return .debounced(minimumInterval: 0.12)
-        case .chromeVSCodeLayout, .windowWidth, .windowHeight, .horizontalScroll, .youtubeScrub, .youtubeVolume, .mediaTracks, .chromeTabs, .spotifyVolume, .spotifyUtilityVolume, .codexChatHistory, .codexResponseSpeed, .claudeTabs:
+        case .youtubeVolume:
+            // Ethan asked for more sensitive video-volume scrolling. Accept
+            // faster ratchets without multiplying the fixed ±5% player step;
+            // the leading edge and reversal remain immediate. — GPT-6.1 Sol
+            return .debounced(minimumInterval: 0.04)
+        case .chromeVSCodeLayout, .windowWidth, .windowHeight, .horizontalScroll, .youtubeScrub, .mediaTracks, .chromeTabs, .spotifyVolume, .spotifyUtilityVolume, .codexChatHistory, .codexResponseSpeed, .claudeTabs:
             // Chats Selection deliberately uses this fixed leading-edge window:
             // collapse one detent's duplicate raw events, but do not let those
             // duplicates extend a quiet gap and swallow later ratchets.
@@ -828,7 +833,7 @@ public final class WheelChordStateMachine {
     private var didObserveWheelInputBySource: [MouseSource: Bool] = [:]
     private var lastActionBySource: [MouseSource: (WheelChordDirection, TimeInterval)] = [:]
     private var youtubeVolumeModifierSources: Set<MouseSource> = []
-    private var youtubeFollowupVolumeSources: Set<MouseSource> = []
+    private var youtubeFollowupVolumeArmedSources: Set<MouseSource> = []
     private var didUseYouTubeVolumeBySource: [MouseSource: Bool] = [:]
 
     public init(clock: MonotonicClock = SystemMonotonicClock()) {
@@ -846,7 +851,7 @@ public final class WheelChordStateMachine {
         }
         // P2 fixed (Codex): switching controls retires the second-click hold;
         // the independently held physical Forward modifier keeps its owner.
-        if control != .youtubeScrub { youtubeFollowupVolumeSources.remove(source) }
+        if control != .youtubeScrub { youtubeFollowupVolumeArmedSources.remove(source) }
         activeBySource[source] = control
         if previous != control || acceptedDetentCountBySource[source] == nil {
             acceptedDetentCountBySource[source] = 0
@@ -884,13 +889,13 @@ public final class WheelChordStateMachine {
         return release
     }
 
-    /// The second YouTube press is independent of the physical Forward modifier.
-    /// Releasing either owner must not erase the other one's still-held volume route.
-    public func setYouTubeFollowupVolumeActive(_ active: Bool, for source: MouseSource) {
-        if active, source.isPhysicalAdapter, activeBySource[source] == .youtubeScrub {
-            youtubeFollowupVolumeSources.insert(source)
+    /// A quick follow-up only arms volume. Ethan's repeated 2× holds stay ordinary
+    /// until actual scrolling; Forward remains an independent explicit modifier. — GPT-6.1 Sol
+    public func setYouTubeFollowupVolumeArmed(_ armed: Bool, for source: MouseSource) {
+        if armed, source.isPhysicalAdapter, activeBySource[source] == .youtubeScrub {
+            youtubeFollowupVolumeArmedSources.insert(source)
         } else {
-            youtubeFollowupVolumeSources.remove(source)
+            youtubeFollowupVolumeArmedSources.remove(source)
         }
     }
 
@@ -925,7 +930,7 @@ public final class WheelChordStateMachine {
     }
 
     private func clearActiveControl(source: MouseSource) {
-        youtubeFollowupVolumeSources.remove(source)
+        youtubeFollowupVolumeArmedSources.remove(source)
         activeBySource[source] = nil
         acceptedDetentCountBySource[source] = nil
         didActBySource[source] = nil
@@ -940,7 +945,7 @@ public final class WheelChordStateMachine {
         didObserveWheelInputBySource.removeAll()
         lastActionBySource.removeAll()
         youtubeVolumeModifierSources.removeAll()
-        youtubeFollowupVolumeSources.removeAll()
+        youtubeFollowupVolumeArmedSources.removeAll()
         didUseYouTubeVolumeBySource.removeAll()
     }
 
@@ -955,7 +960,11 @@ public final class WheelChordStateMachine {
     }
 
     public func isYouTubeVolumeModifierActive(for source: MouseSource) -> Bool {
-        youtubeVolumeModifierSources.contains(source) || youtubeFollowupVolumeSources.contains(source)
+        // Use the existing wheel-input truth, not a second hold timer or a down
+        // notification, to enter Volume. Found and fixed by GPT-6.1 Sol.
+        youtubeVolumeModifierSources.contains(source)
+            || (youtubeFollowupVolumeArmedSources.contains(source)
+                && didObserveWheelInput(.youtubeScrub, for: source))
     }
 
     public var soleActiveChord: (source: MouseSource, control: WheelChordControl)? {

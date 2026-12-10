@@ -3,8 +3,8 @@ import AppKit
 import ScimitarKit
 
 /// Ethan's ordinary clicks rewind on release without waiting. An unused long
-/// press arms volume only when the next same-mouse press follows within the
-/// Mac's double-click interval; a later hold starts ordinary 2× again. — GPT-6.1 Sol
+/// press makes a quick same-mouse follow-up eligible for volume on scrolling.
+/// Every unused hold keeps ordinary 2× and can arm its own follow-up. — GPT-6.1 Sol
 @MainActor
 final class YouTubeClickController {
     enum Action: String { case rewind, togglePlayback }
@@ -42,7 +42,7 @@ final class YouTubeClickController {
             && interval.isFinite && interval > 0
             && (previous.map { time >= $0 && time - $0 <= interval } ?? false)
         presses[source] = Press(started: time,
-            canArmLongPress: source.isPhysicalAdapter && canArmLongPress && !followsLongPress)
+            canArmLongPress: source.isPhysicalAdapter && canArmLongPress)
         return followsLongPress
     }
 
@@ -69,7 +69,7 @@ final class YouTubeClickController {
         }
         guard isShortClick else { return }
         // A short follow-up is still an ordinary rewind; Ethan removed forward.
-        // The accepted second hold cannot arm a third. — GPT-6.1 Sol
+        // A wheel-free long follow-up is still an ordinary hold. — GPT-6.1 Sol
         _ = emit(.rewind, source: source)
     }
 

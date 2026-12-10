@@ -6,19 +6,23 @@ final class WheelChordTests: XCTestCase {
         for source in [MouseSource.corsair, .razer] {
             let state = WheelChordStateMachine()
             state.setActive(.youtubeScrub, for: source)
-            state.setYouTubeFollowupVolumeActive(true, for: source)
+            state.setYouTubeFollowupVolumeArmed(true, for: source)
+            XCTAssertFalse(state.isYouTubeVolumeModifierActive(for: source))
+            XCTAssertEqual(state.soleActiveChord?.control, .youtubeScrub)
+            guard case .consume(let step) = state.route(verticalDelta: 1, isContinuous: false) else { return XCTFail("missing first volume ratchet") }
+            XCTAssertEqual(step.control, .youtubeVolume)
             XCTAssertTrue(state.isYouTubeVolumeModifierActive(for: source))
             XCTAssertFalse(state.isYouTubeForwardVolumeModifierActive(for: source))
             _ = state.setYouTubeVolumeModifierActive(true, for: source)
-            state.setYouTubeFollowupVolumeActive(false, for: source)
+            state.setYouTubeFollowupVolumeArmed(false, for: source)
             XCTAssertTrue(state.isYouTubeVolumeModifierActive(for: source))
-            state.setYouTubeFollowupVolumeActive(true, for: source)
+            state.setYouTubeFollowupVolumeArmed(true, for: source)
             _ = state.setYouTubeVolumeModifierActive(false, for: source)
             XCTAssertTrue(state.isYouTubeVolumeModifierActive(for: source))
             _ = state.release(.youtubeScrub, for: source)
             XCTAssertFalse(state.isYouTubeVolumeModifierActive(for: source))
             state.setActive(.youtubeScrub, for: source)
-            state.setYouTubeFollowupVolumeActive(true, for: source)
+            state.setYouTubeFollowupVolumeArmed(true, for: source)
             state.clearAll()
             XCTAssertFalse(state.isYouTubeVolumeModifierActive(for: source))
         }
@@ -28,12 +32,12 @@ final class WheelChordTests: XCTestCase {
         for source in [MouseSource.corsair, .razer] {
             let state = WheelChordStateMachine()
             state.setActive(.youtubeScrub, for: source)
-            state.setYouTubeFollowupVolumeActive(true, for: source)
+            state.setYouTubeFollowupVolumeArmed(true, for: source)
             state.setActive(.horizontalScroll, for: source)
             XCTAssertFalse(state.isYouTubeVolumeModifierActive(for: source))
             _ = state.setYouTubeVolumeModifierActive(true, for: source)
             state.setActive(.youtubeScrub, for: source)
-            state.setYouTubeFollowupVolumeActive(true, for: source)
+            state.setYouTubeFollowupVolumeArmed(true, for: source)
             state.setActive(.horizontalScroll, for: source)
             XCTAssertTrue(state.isYouTubeForwardVolumeModifierActive(for: source))
             _ = state.setYouTubeVolumeModifierActive(false, for: source)
@@ -716,6 +720,36 @@ final class WheelChordTests: XCTestCase {
             state.release(for: source)
             XCTAssertEqual(state.route(verticalDelta: -1, isContinuous: false), .passThrough)
         }
+    }
+
+    func testYouTubeVolumeAcceptsFasterRatchetsWithoutLargerStepsOrDelayedReversal() {
+        for source in [MouseSource.corsair, .razer] {
+            for followsLongHold in [false, true] {
+                let clock = ManualClock(now: 10)
+                let state = WheelChordStateMachine(clock: clock)
+                state.setActive(.youtubeScrub, for: source)
+                if followsLongHold { state.setYouTubeFollowupVolumeArmed(true, for: source) }
+                else { _ = state.setYouTubeVolumeModifierActive(true, for: source) }
+                guard case .consume(let first) = state.route(verticalDelta: -1, isContinuous: false) else {
+                    XCTFail("The first louder ratchet must stay immediate"); continue
+                }
+                XCTAssertEqual(first.control, .youtubeVolume)
+                XCTAssertEqual(first.control.youtubeVolumeAction(for: first.direction)?.percentagePoints, 5)
+                clock.advance(by: 0.015)
+                guard case .consumeDebounced = state.route(verticalDelta: -1, isContinuous: false) else {
+                    XCTFail("A raw duplicate within40ms must not multiply the step"); continue
+                }
+                clock.advance(by: 0.030)
+                guard case .consume(let faster) = state.route(verticalDelta: -1, isContinuous: false),
+                      case .consume(let reverse) = state.route(verticalDelta: 1, isContinuous: false) else {
+                    XCTFail("A fresh45ms ratchet and its immediate reversal must both route"); continue
+                }
+                XCTAssertEqual(faster.control.youtubeVolumeAction(for: faster.direction)?.percentagePoints, 5)
+                XCTAssertEqual(reverse.control.youtubeVolumeAction(for: reverse.direction)?.percentagePoints, -5)
+            }
+        }
+        XCTAssertEqual(WheelChordControl.youtubeScrub.dispatchPolicy, .debounced(minimumInterval: 0.08))
+        XCTAssertEqual(WheelChordControl.spotifyVolume.dispatchPolicy, .debounced(minimumInterval: 0.08))
     }
 
     func testYouTubeVolumeDiagnosticsUseTheScrubControlCell() {

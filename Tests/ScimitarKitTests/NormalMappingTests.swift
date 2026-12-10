@@ -79,7 +79,7 @@ final class NormalMappingTests: XCTestCase {
         XCTAssertEqual(ScimitarNormalMapping.normal.assignment(for: 6)?.action, "YouTube · Hold 2× / Scrub + Wheel")
         XCTAssertEqual(
             ScimitarNormalMapping.normal.assignment(for: 6)?.implementation,
-            "Click to rewind five seconds immediately on release; hold for 350 ms without scrolling for temporary 2×; the first scroll restores the prior rate and scrubs by five seconds per ratchet; release an unused long hold, then hold again and scroll for volume with a top-left speaker HUD; no quick-second-press deadline or forward-click action"
+            "Click to rewind five seconds immediately on release; hold for 350 ms without scrolling for temporary 2×; the first scroll restores the prior rate and scrubs by five seconds per ratchet; release an unused long hold, then hold again within the Mac's double-click interval; every hold keeps temporary 2× until scrolling activates volume with feedback inside the video; no forward-click action"
         )
         XCTAssertEqual(ScimitarNormalMapping.normal.assignment(for: 9)?.action, "Keys mode")
         XCTAssertEqual(

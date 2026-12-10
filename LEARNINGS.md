@@ -4042,3 +4042,24 @@ Reuse CodexNativeControls for configured Speed/Reasoning parsing and balanced pr
 ## 2026-12-10 — Follow-up video volume has a release-to-press deadline
 
 An unused long YouTube hold must not arm the next same-mouse press indefinitely: Ethan needs separated holds to repeat temporary 2× with normal speed between them. Compare the captured first-release and second-press input timestamps against the current native NSEvent.doubleClickInterval, read only when classifying the new press. This is an eligibility window, not a timer or a delay before ordinary rewind. Expiry consumes the old arm and lets the new ordinary long hold arm its own later quick follow-up. Keep both mice isolated, reject duplicate/out-of-order input, inhibit 2× for accepted volume, and clear the sequence on wheel use or teardown. Focused injected tests cover either side of the deadline, its exact boundary, repeated separated speed holds, current interval changes, malformed intervals and actual monitor volume-release cleanup. Real media effects and physical feel remain separate acceptance.
+
+
+## YouTube volume uses player receipts and preserves an accepted release step — 10 December 2026
+
+The prior `scheduleYouTubeVolumeAction` checked physical held state only inside its queued main block. An inert replay of that exact method produced one output while held but zero when ordinary release beat the block, on both mice. Capture the accepted step and its generation before queueing; ordinary release keeps it, while explicit clear/new hold/mode/session loss cancels it. Keep the original input-derived issue time and2second deadline through every queue, and never replay a missing receipt.
+
+Local DNC posting is not player confirmation. The existing up/down names accept exactly protocolVersion1/requestIdUUID/issuedAtMillis, and `com.ethansk.agenticmouse.youtube.volumeResult` distinguishes accepted from confirmed. Require both receipt/player capabilities and finite actual volume plus strict mute/pause booleans for success. Bound pending requests to64 and run the timeout clock only while requests are pending. The shared Agent Flow Bridge owns the real player setter and feedback inside the video; Mouse does not recreate that overlay at the desktop corner.
+
+YouTube Volume intentionally has no separate `topLevelCell` because it shares Scrub's physical cell. Generic feedback routing must still treat it as Default, or failures can disappear from an already-open legend. An extracted real-method red/green probe covered both mice and hidden/open legends without displaying production UI.
+
+Ethan then explicitly requested higher volume wheel sensitivity. Only volume's leading-edge duplicate window changes80ms→40ms, retaining fixed±5percentagepoints and immediate reversal. The45ms ratchet fixture failed all four source/entry variants at80ms and passed at40ms. Do not apply this tuning to seek, Spotify or other wheel families. These are source/inert-fixture proofs; physical feel, real player effect and installed peer activation require their separate evidence.
+
+
+The first typed caller draft compared HID-down counters for every queued volume step. A replay of its actual controller showed unrelated typing dropped a step on both mice even when the original volume button was still held; the old exact held sender allowed it. Preserve that old route only while the same captured generation still has an active volume hold, and use the captured foreground/input comparison for accepted post-release steps. Session, mode, generation cancellation and original expiry always remain required. The13-case caller suite adds both-source/direction typing and post-release/hard-invalidation checks. Candidate446 was successfully signed before this issue was narrowed and was never installed; its normal version remains consumed, so the corrected candidate advances to447.
+
+
+## YouTube follow-up volume starts on scrolling, not on down — 2026-12-10
+
+Ethan clarified that rapid hold/release/hold must keep temporary 2× and restoration on every unused hold. The previous quick-follow-up branch immediately marked Volume active, flashed “YouTube Volume held” and inhibited speed before any scroll; its classifier also consumed an unused second hold rather than allowing the next quick sequence.
+
+Keep the existing same-mouse native double-click gap only as invisible volume eligibility. Reuse the existing observed-wheel-input flag to activate Volume and notify the existing HUD/speed owners before dispatching its first step. No new timer, input listener, bridge message or speed owner is needed. Every unused long hold may arm the next; wheel/click/context/security consumption still clears the sequence. Preserve ordinary instant release rewind, physical Forward+wheel volume, fixed ±5, ordinary first-hold scrubbing, exact prior-speed restoration and independent mice. Found and fixed by GPT-6.1 Sol.

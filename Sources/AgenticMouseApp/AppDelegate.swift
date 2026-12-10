@@ -56,7 +56,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let updateLegendsKey = "updateRestoreDefaultLegends"
     private var keypadHUDPresenters: [MouseSource: AppKitHUDPresenter] = [:]
     private var modeHUDPresenters: [MouseSource: AppKitModeHUDPresenter] = [:]
-    private let youtubeVolumeHUD = YouTubeVolumeHUDPresenter()
     /// Shared across both source HUDs and app-mode resolution so an installed
     /// app icon is loaded and sampled only once per process lifetime.
     private let appIconProvider = WorkspaceModeHUDAppIconProvider()
@@ -271,6 +270,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return controller
     }()
     private var screenshotInteractionWasActive = false
+    private lazy var youtubeVolumeController: YouTubeVolumeController = {
+        let controller = YouTubeVolumeController(inputAllowed: { [weak self] source in
+            self?.mouseCommandsAllowed == true && self?.isDefaultWheelContext(source) == true
+        }, hasActiveVolumeHold: { [weak self] source in
+            self?.activeWheelControl(for: source) == .youtubeScrub
+                && self?.wheelChordMonitor?.isYouTubeVolumeModifierActive(for: source) == true
+        })
+        controller.onDiagnostic = { [weak self] message in self?.log.notice(message) }
+        controller.onCompletion = { [weak self] source, step, outcome in
+            guard let self, self.mouseCommandsAllowed, self.isDefaultWheelContext(source) else { return }
+            switch outcome {
+            case .confirmed(let player):
+                let level = String(format: "%.0f", player.volumePercent)
+                self.defaultMapHintCoordinators[source]?.flashActionFeedback(source: source,
+                    feedback: ModeHUDFeedback(message: "YouTube Volume \(level)%", tone: .informational))
+            case .notSent:
+                self.flashWheelActionFeedback(step, outcome: .couldNotBeSent)
+            case .unconfirmed:
+                self.defaultMapHintCoordinators[source]?.flashActionFeedback(source: source,
+                    feedback: ModeHUDFeedback(message: "YouTube Volume change not confirmed", tone: .notConfirmed))
+            }
+        }
+        return controller
+    }()
     private lazy var youtubeClickController: YouTubeClickController = {
         let controller = YouTubeClickController(
             inputAllowed: { [weak self] source in
@@ -2471,8 +2494,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return true
             }
             if let action = step.control.youtubeVolumeAction(for: step.direction) {
-                self.scheduleYouTubeVolumeAction(action, step: step)
-                return true
+                return self.scheduleYouTubeVolumeAction(action, step: step, eventTime: eventTime)
             }
             if let tabAction = step.control.chromeTabHistoryAction(for: step.direction) {
                 guard let coordinator = self.modePickerCoordinators[step.source],
@@ -2645,21 +2667,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             guard control == .youtubeScrub else { return }
             let volumeModifierActive = self?.wheelChordMonitor?.isYouTubeVolumeModifierActive(for: source) == true
-            guard let isVolumeHold = self?.youtubeClickController.press(source: source, time: inputTime,
+            guard let hasVolumeFollowup = self?.youtubeClickController.press(source: source, time: inputTime,
                 canArmLongPress: !volumeModifierActive) else { return }
-            self?.wheelChordMonitor?.setYouTubeFollowupVolumeActive(isVolumeHold, for: source)
-            if isVolumeHold {
-                self?.defaultMapHintCoordinators[source]?.flashActionFeedback(source: source,
-                    feedback: ModeHUDFeedback(message: "YouTube Volume held", tone: .informational))
-            }
+            self?.youtubeVolumeController.begin(source: source)
+            self?.wheelChordMonitor?.setYouTubeFollowupVolumeArmed(hasVolumeFollowup, for: source)
             self?.youtubeScrubHoldController.press(
                 source: source,
-                volumeModifierActive: volumeModifierActive || isVolumeHold,
+                volumeModifierActive: volumeModifierActive,
                 inputTime: inputTime
             )
         }
         monitor.onClear = { [weak self] source, nextControl in
-            self?.youtubeVolumeHUD.setHeld(false, for: source)
+            self?.youtubeVolumeController.cancel(source: source)
             self?.magnetWheelActionSequencer.cancel(source: source)
             WindowSnapController.shared.cancel(source: source)
             if self?.activeWheelControl(for: source) == .codexResponseSpeed {
@@ -2747,7 +2766,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         monitor.onYouTubeVolumeModifierChange = { [weak self] source in
             let isHeld = self?.wheelChordMonitor?.isYouTubeVolumeModifierActive(for: source) == true
-            self?.youtubeVolumeHUD.setHeld(isHeld && self?.wheelChordMonitor?.activeControl(for: source) == .youtubeScrub, for: source)
             if isHeld {
                 self?.youtubeScrubHoldController.inhibitSpeed(source: source)
                 self?.youtubeClickController.inhibitLongPressSequence(source: source)
@@ -2839,30 +2857,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Queue only an accepted volume ratchet. The caller retains its original
+    /// hold/input generation across ordinary release, never across teardown.
+    /// Found and fixed by GPT-6.1 Sol. — GPT-6.1 Sol
     private func scheduleYouTubeVolumeAction(
         _ action: YouTubeVolumeAction,
-        step: WheelChordStateMachine.Step
-    ) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self,
-                  self.mouseCommandsAllowed,
-                  self.activeWheelControl(for: step.source) == .youtubeScrub,
-                  self.wheelChordMonitor?.isYouTubeVolumeModifierActive(for: step.source) == true
-            else { return }
-            switch self.modeUtilityActionExecutor.performYouTubeVolume(action) {
-            case .success:
-                self.youtubeVolumeHUD.recordStep(for: step.source, action: action, sent: true)
-                self.log.info(
-                    "YouTube volume \(action.percentagePoints > 0 ? "+5" : "−5")% ratchet "
-                        + "\(step.detentCount) requested through the VoiceInk bridge from "
-                        + step.source.displayName
-                )
-                self.flashWheelActionFeedback(step)
-            case .failure:
-                self.youtubeVolumeHUD.recordStep(for: step.source, action: action, sent: false)
-                self.flashWheelActionFeedback(step, outcome: .couldNotBeSent)
-            }
+        step: WheelChordStateMachine.Step,
+        eventTime: CGEventTimestamp?
+    ) -> Bool {
+        guard mouseCommandsAllowed, activeWheelControl(for: step.source) == .youtubeScrub,
+              wheelChordMonitor?.isYouTubeVolumeModifierActive(for: step.source) == true else { return false }
+        let inputTime = eventTime.map { Double($0) / 1_000_000_000 } ?? ProcessInfo.processInfo.systemUptime
+        let accepted = youtubeVolumeController.submit(action, step: step, inputTime: inputTime)
+        if !accepted {
+            log.notice("YouTube volume step rejected before queueing from \(step.source.displayName)")
+            flashWheelActionFeedback(step, outcome: .couldNotBeQueued)
         }
+        return accepted
     }
 
     private func scheduleChromeTabAction(
@@ -3370,7 +3381,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             detentCount: step.detentCount,
             outcome: outcome
         ) else { return }
-        if step.control.topLevelCell != nil {
+        // Volume shares the Default scrub cell without owning a separate
+        // topLevelCell. Keep refusals in its already-open Default legend.
+        // Found and fixed by GPT-6.1 Sol.
+        if step.control.topLevelCell != nil || step.control == .youtubeVolume {
             defaultMapHintCoordinators[step.source]?.flashWheelFeedback(
                 source: step.source,
                 feedback: feedback

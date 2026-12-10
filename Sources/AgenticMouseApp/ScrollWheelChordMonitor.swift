@@ -206,9 +206,12 @@ final class ScrollWheelChordMonitor {
         state.isYouTubeForwardVolumeModifierActive(for: source)
     }
 
-    func setYouTubeFollowupVolumeActive(_ active: Bool, for source: MouseSource) {
-        state.setYouTubeFollowupVolumeActive(active, for: source)
-        onYouTubeVolumeModifierChange?(source)
+    func setYouTubeFollowupVolumeArmed(_ armed: Bool, for source: MouseSource) {
+        let wasActive = state.isYouTubeVolumeModifierActive(for: source)
+        state.setYouTubeFollowupVolumeArmed(armed, for: source)
+        if wasActive != state.isYouTubeVolumeModifierActive(for: source) {
+            onYouTubeVolumeModifierChange?(source)
+        }
     }
 
     func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -235,6 +238,7 @@ final class ScrollWheelChordMonitor {
         let stagePreviewSource = state.soleActiveChord.flatMap { chord in
             isStagePreviewNavigationActive?(chord.source) == true ? chord.source : nil
         }
+        let previousVolumeSources = Set(MouseSource.allCases.filter { state.isYouTubeVolumeModifierActive(for: $0) })
         let routing = state.route(
             verticalDelta: delta,
             isContinuous: isContinuous,
@@ -247,6 +251,11 @@ final class ScrollWheelChordMonitor {
         // later timer can boost this same hold. — GPT-6.1 Sol
         for source in MouseSource.allCases where source.isPhysicalAdapter
             && state.didObserveWheelInput(.youtubeScrub, for: source) {
+            // The first scroll activates the armed follow-up before dispatch,
+            // so speed stops and the existing HUD updates together. — GPT-6.1 Sol
+            if !previousVolumeSources.contains(source), state.isYouTubeVolumeModifierActive(for: source) {
+                onYouTubeVolumeModifierChange?(source)
+            }
             onYouTubeScrubWheelInput?(source)
         }
         switch routing {
