@@ -32,56 +32,6 @@ final class CodexModeActionExecutorTests: XCTestCase {
         XCTAssertEqual(eventCount, 0)
     }
 
-    func testCodexAdjustmentBurstMeasuresInactivityFromTheMostRecentStep() {
-        var burst = CodexMouseAdjustment.Burst()
-        XCTAssertTrue(burst.begins(at: 10))
-        XCTAssertFalse(burst.begins(at: 14))
-        XCTAssertFalse(burst.begins(at: 18.9))
-        XCTAssertTrue(burst.begins(at: 24))
-        XCTAssertFalse(burst.begins(at: 24.1))
-    }
-
-    func testFailedInitialFocusCanRetryWithoutWaitingForBurstExpiry() {
-        var burst = CodexMouseAdjustment.Burst()
-        XCTAssertTrue(burst.begins(at: 10, hasTarget: false))
-        for time in [10.1, 10.4, 11, 12, 14] {
-            XCTAssertTrue(burst.begins(at: time, hasTarget: false),
-                          "A failed start must not postpone the next focus attempt")
-        }
-        XCTAssertFalse(burst.begins(at: 14.1, hasTarget: true),
-                       "Once acquired, keep the same composer during the burst")
-        XCTAssertFalse(burst.begins(at: 18.9, hasTarget: true))
-        XCTAssertTrue(burst.begins(at: 24, hasTarget: true))
-    }
-
-    func testExistingTargetDoesNotRefocusOnRapidSpeedOrReasoningSteps() {
-        var burst = CodexMouseAdjustment.Burst()
-        XCTAssertTrue(burst.begins(at: 1, hasTarget: false))
-        for time in [1.01, 1.02, 1.2, 2, 4, 8] {
-            XCTAssertFalse(burst.begins(at: time, hasTarget: true),
-                           "An unchanged focused target stays protected during rapid steps")
-        }
-    }
-
-    func testSwitchingMainAndSideChatFocusReacquiresWithinTheSameBurst() {
-        var burst = CodexMouseAdjustment.Burst()
-        XCTAssertTrue(burst.begins(at: 10, hasTarget: false))
-        XCTAssertFalse(burst.begins(at: 10.1, hasTarget: true, targetHasFocus: true))
-
-        // Speed on a newly selected side chat must not wait for five seconds
-        // of inactivity; Reasoning on that same focused pane reuses it.
-        XCTAssertTrue(burst.begins(at: 10.2, hasTarget: true, targetHasFocus: false))
-        XCTAssertFalse(burst.begins(at: 10.3, hasTarget: true, targetHasFocus: true))
-        XCTAssertTrue(burst.begins(at: 10.4, hasTarget: true, targetHasFocus: false))
-        XCTAssertFalse(burst.begins(at: 10.5, hasTarget: true, targetHasFocus: true))
-
-        // A replaced or unreadable composer also must not strand every later
-        // request behind the mere presence of the old AX object.
-        for time in [10.6, 10.8, 11, 12] {
-            XCTAssertTrue(burst.begins(at: time, hasTarget: true, targetHasFocus: false))
-        }
-    }
-
     func testSpeedLegendClearsTheMarkerAfterExplicitSuccess() throws {
         let speed = try XCTUnwrap(CodexMode.definition.legend.first {
             $0.cell == CodexMode.responseSpeedWheelCell
@@ -130,7 +80,7 @@ final class CodexModeActionExecutorTests: XCTestCase {
     func testSpeedAndReasoningCallNativeCommandsWithoutAnyCompanion() {
         var commands: [CodexShortcuts.Command] = []
         let executor = CodexModeActionExecutor(accessibilityTrusted: { true },
-            requestNativeCommand: { commands.append($0); return true }, recentHardwareTyping: { false })
+            requestNativeCommand: { commands.append($0); return true })
         for speed in [CodexResponseSpeedAction.increase, .decrease] {
             guard case .success = executor.performResponseSpeed(speed) else { return XCTFail("Native cycle rejected") }
         }
@@ -139,16 +89,6 @@ final class CodexModeActionExecutorTests: XCTestCase {
         }
         executor.cancelPendingActions()
         XCTAssertEqual(commands, [.cycleSpeed, .cycleSpeed, .increaseReasoning, .decreaseReasoning])
-    }
-
-    func testNativeReasoningRetainsRecentTypingProtectionWhileSpeedKeepsItsOwnPolicy() {
-        var commands: [CodexShortcuts.Command] = []
-        let executor = CodexModeActionExecutor(accessibilityTrusted: { true },
-            requestNativeCommand: { commands.append($0); return true }, recentHardwareTyping: { true })
-        guard case .failure = executor.performReasoningEffort(.increase),
-              case .success = executor.performResponseSpeed(.increase)
-        else { return XCTFail("Keep the existing command-specific typing policies") }
-        XCTAssertEqual(commands, [.cycleSpeed])
     }
 
     func testSpeedCancellationClearsOnlyAnAdmittedRequestEvenAfterInputIsBlocked() {
@@ -228,7 +168,7 @@ final class CodexModeActionExecutorTests: XCTestCase {
         }
     }
 
-    func testReasoningWheelUsesTheNativeFocusEngineBeforePostingKeys() {
+    func testReasoningWheelUsesItsConfiguredShortcutAdmission() {
         for (allowed, trusted) in [(true, true), (false, true), (true, false)] {
             var requests: [CodexReasoningEffortAction] = []
             var events = 0
@@ -246,7 +186,7 @@ final class CodexModeActionExecutorTests: XCTestCase {
                 }
             }
             XCTAssertEqual(requests, allowed && trusted ? [.increase, .decrease] : [])
-            XCTAssertEqual(events, 0, "The native engine owns intended-chat focus before sending any key")
+            XCTAssertEqual(events, 0, "Injected command owns exactly one shortcut dispatch")
         }
     }
 

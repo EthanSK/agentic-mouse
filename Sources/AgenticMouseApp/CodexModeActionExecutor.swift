@@ -54,8 +54,6 @@ final class CodexModeActionExecutor {
 
     private let shortcutDispatcher: ApplicationShortcutDispatcher
     private let voiceShortcutDispatcher: ApplicationShortcutDispatcher
-    private let pinChangeVerifier: CodexPinChangeVerifier
-    private let voiceSessionVerifier: CodexVoiceSessionVerifier
     private let accessibilityTrusted: AccessibilityTrustProvider
     private let inputAllowed: InputAllowedProvider
     private let requestResponseSpeed: @MainActor (CodexResponseSpeedAction) -> Bool
@@ -81,16 +79,13 @@ final class CodexModeActionExecutor {
         postHardwareSystemShortcut: ApplicationShortcutDispatcher.HardwareSystemShortcutPoster? = nil,
         accessibilityTrusted: @escaping AccessibilityTrustProvider = AXIsProcessTrusted,
         inputAllowed: @escaping InputAllowedProvider = { true },
-        pinChangeVerifier: CodexPinChangeVerifier? = nil,
-        voiceSessionVerifier: CodexVoiceSessionVerifier? = nil,
         requestResponseSpeed: (@MainActor (CodexResponseSpeedAction) -> Bool)? = nil,
         requestReasoningEffort: (@MainActor (CodexReasoningEffortAction) -> Bool)? = nil,
         cancelReasoningRequest: (@MainActor () -> Bool)? = nil,
         requestNativeCommand: (@MainActor (CodexShortcuts.Command) -> Bool)? = nil,
         adjustmentFeedback: @escaping CodexMouseAdjustment.Feedback = { _, _ in },
-        recentHardwareTyping: @escaping @MainActor () -> Bool = {
-            CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown) < 1.0
-        }
+        readNativeShortcut: @escaping CodexMouseAdjustment.ShortcutReader = CodexShortcuts.load,
+        postNativeShortcut: CodexMouseAdjustment.ShortcutPoster? = nil
     ) {
         self.shortcutDispatcher = ApplicationShortcutDispatcher(
             targetProcessResolver: { _ in targetProcessResolver() },
@@ -114,58 +109,33 @@ final class CodexModeActionExecutor {
             accessibilityTrusted: accessibilityTrusted,
             inputAllowed: inputAllowed
         )
-        self.pinChangeVerifier = pinChangeVerifier ?? CodexPinChangeVerifier()
-        let voiceStateReader = CodexVoiceSessionStateReader()
-        self.voiceSessionVerifier = voiceSessionVerifier ?? CodexVoiceSessionVerifier(
-            readState: { voiceStateReader.read() },
-            inputAllowed: inputAllowed,
-            accessibilityTrusted: accessibilityTrusted
-        )
         self.accessibilityTrusted = accessibilityTrusted
         self.inputAllowed = inputAllowed
-        // Ethan: Mouse "shouldn't have a dependency on the bar". Both apps
-        // embed this one shared focus/shortcut engine; no URL handler or other
-        // running companion participates. Keep the live lock/trust gates active
-        // after admission, including while background focus work is queued.
-        let adjustment = CodexMouseAdjustment { family, feedback in
-            guard inputAllowed(), accessibilityTrusted() else { return }
-            adjustmentFeedback(family, feedback)
-        }
-        let native = CodexShortcutController(
-            inputAllowed: { MainActor.assumeIsolated { inputAllowed() && accessibilityTrusted() } },
-            log: { adjustment.record($0) },
-            performer: { command, _, codex, started, isCurrent in
-                adjustment.perform(command, codex: codex, started: started, isCurrent: isCurrent)
+        // Ethan: send configured Codex shortcuts directly. The shared parser
+        // and private key transport remain; AX focus/verification must not gate
+        // a physical gesture. — GPT-6.1 Sol
+        let adjustment = CodexMouseAdjustment(
+            readShortcut: readNativeShortcut,
+            postShortcut: postNativeShortcut,
+            feedback: { family, feedback in
+                guard inputAllowed(), accessibilityTrusted() else { return }
+                adjustmentFeedback(family, feedback)
             }
         )
         let postNative: @MainActor (CodexShortcuts.Command) -> Bool = requestNativeCommand ?? { command in
-            guard let pid = targetProcessResolver(),
-                  let codex = NSRunningApplication(processIdentifier: pid),
-                  CodexShortcuts.load(command) != nil else { return false }
-            native.change(command, source: .mouse, codex: codex) { result in
-                guard inputAllowed(), accessibilityTrusted(), case .failed(let message) = result else { return }
-                let family: CodexShortcutController.Family = command == .cycleSpeed ? .speed : .reasoning
-                adjustmentFeedback(family, .notConfirmed(message))
+            guard let pid = targetProcessResolver() else { return false }
+            return adjustment.perform(command, pid: pid) {
+                inputAllowed() && accessibilityTrusted() && targetProcessResolver() == pid
             }
-            return true // Completion is reported after a Codex-owned setting read.
-        }
-        let sendNative: @MainActor (CodexShortcuts.Command) -> Bool = { command in
-            // Retain the existing reasoning path's one-second recent-typing
-            // protection. New hardware input after admission is also checked
-            // by the shared controller before any native key is posted.
-            guard command == .cycleSpeed || !recentHardwareTyping() else { return false }
-            return postNative(command)
         }
         self.requestResponseSpeed = requestResponseSpeed ?? { action in
-            if action == .cancel { native.cancelMouse(.speed); return true }
-            return sendNative(.cycleSpeed) // One native forward cycle in either wheel direction.
+            if action == .cancel { return true } // Direct dispatch leaves no queued shortcut.
+            return postNative(.cycleSpeed) // One native forward cycle in either wheel direction.
         }
         self.requestReasoningEffort = requestReasoningEffort ?? { action in
-            sendNative(action == .increase ? .increaseReasoning : .decreaseReasoning)
+            postNative(action == .increase ? .increaseReasoning : .decreaseReasoning)
         }
-        self.cancelReasoningRequest = cancelReasoningRequest ?? {
-            native.cancelMouse(.reasoning); return true
-        }
+        self.cancelReasoningRequest = cancelReasoningRequest ?? { true }
     }
 
     func perform(
@@ -184,16 +154,6 @@ final class CodexModeActionExecutor {
             ))
         }
         if action != .openClaudeSession { claudeSessionOpener.cancel() }
-        let rapidPinRetoggle = action == .togglePin && pinChangeVerifier.isVerificationPending
-        if rapidPinRetoggle {
-            pinChangeVerifier.cancelPendingVerification()
-        }
-        let pinStateBeforeDispatch = action == .togglePin
-            ? pinChangeVerifier.captureBeforeDispatch()
-            : nil
-        let voiceStateBeforeDispatch = action == .toggleVoiceMode
-            ? voiceSessionVerifier.captureBeforeDispatch()
-            : nil
         let result: Result<Void, ActionError>
         switch action {
         case .newTask:
@@ -224,33 +184,9 @@ final class CodexModeActionExecutor {
         }
 
         guard case .success = result, let feedback else { return result }
-        if action == .togglePin {
-            voiceSessionVerifier.cancelPendingVerification()
-            if rapidPinRetoggle {
-                feedback(.sentUnverified("Rapid pin toggle sent — confirmation cancelled"))
-                return result
-            }
-            guard let pinStateBeforeDispatch else {
-                feedback(.sentUnverified("Pin shortcut sent — confirmation unavailable"))
-                return result
-            }
-            feedback(.checking("Pin change sent — checking Codex state"))
-            pinChangeVerifier.verify(from: pinStateBeforeDispatch, completion: feedback)
-        } else if action == .toggleVoiceMode {
-            pinChangeVerifier.cancelPendingVerification()
-            guard let voiceStateBeforeDispatch else {
-                feedback(.notConfirmed(
-                    "Voice mode shortcut sent — Codex state was not observable"
-                ))
-                return result
-            }
-            feedback(.checking("Voice mode shortcut sent — checking Codex state"))
-            voiceSessionVerifier.verify(from: voiceStateBeforeDispatch, completion: feedback)
-        } else {
-            pinChangeVerifier.cancelPendingVerification()
-            voiceSessionVerifier.cancelPendingVerification()
-            feedback(.sentUnverified("\(action.title) sent — result not exposed by Codex"))
-        }
+        // Review finding 3 — Claude Opus 5.5: dispatch is known; the effect
+        // deliberately is not read back under Ethan's direct-shortcut policy.
+        feedback(.sentUnverified("\(action.title) sent — not checked"))
         return result
     }
 
@@ -281,8 +217,6 @@ final class CodexModeActionExecutor {
 
     func cancelPendingVerifications() {
         claudeSessionOpener.cancel()
-        pinChangeVerifier.cancelPendingVerification()
-        voiceSessionVerifier.cancelPendingVerification()
     }
 
     func cancelClaudeSession() {

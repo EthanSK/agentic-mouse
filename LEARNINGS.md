@@ -206,6 +206,8 @@ Ethan confirmed Claude Pin already worked when he held side button 2 and clicked
 
 ## 2026-11-11 — Focus Codex once per burst of mouse adjustments
 
+**Superseded — 2026-12-10:** Ethan now requests configured Codex keys directly, without composer discovery, activation or state readback. The parser and private balanced transport remain; background/non-composer-focus Speed and Reasoning effects are unverified. See the current app-modes contract. This note preserves the earlier requirement as history.
+
 **Trigger:** Ethan wants Speed and Reasoning Effort to work when Codex is in the background, and does not want to refocus the input on every ratchet.
 
 **Fix:** On the first adjustment or after five seconds without another step, bind to the intended window and composer, activate and verify keyboard focus, and preserve the draft selection. On later steps, recheck that exact focus without trying to reclaim it. Admit reasoning steps before release through the same native request controller as Speed. Keep verification off the shortcut's wait path.
@@ -3551,6 +3553,8 @@ Monitor audit: all mouse/keypad HUDs enumerate current NSScreen instances and re
 
 ## 2026-10-28 — Mouse reasoning must use Model Bar's focus path
 
+**Superseded — 2026-12-10:** Ethan now requests configured Codex keys directly, without composer discovery, activation or state readback. The parser and private balanced transport remain; background/non-composer-focus Speed and Reasoning effects are unverified. See the current app-modes contract. This note preserves the earlier requirement as history.
+
 Agentic Mouse speed already sends background `codex-model-bar://speed-up` and `speed-down` requests into Model Bar's `SpeedSwitcher`, which owns intended main/side composer discovery and `SpeedInputFocus`. Reasoning still posted Hyper-F18/F19 directly, bypassing the toolbar reasoning slider's focus handoff. A direct shortcut does not establish that the intended composer owns keyboard focus.
 
 Route mouse reasoning through strict `reasoning-up` / `reasoning-down` Model Bar actions. Keep mouse physical-cell ownership, polarity and detent reconstruction in Agentic Mouse; keep composer selection, draft preservation, actual configured reasoning keys and focus restoration in the existing Model Bar implementation. Share the established nonactivating URL relay with speed, require the existing session/Accessibility gates before dispatch, and report only sent until Codex acceptance is observed. Retain the dedicated keyboard bindings for ordinary keyboard compatibility; they are no longer the mouse reasoning transport.
@@ -4027,3 +4031,10 @@ A direct status-wrapper exit is not stdout EOF: a descendant can inherit the pip
 After deliberate adjacent Undo has already sent the terminal F15, teardown or opposite-direction replacement must not send it again. Preserve per-source classifiers, no default tap timer, untouched release navigation, and held scrolling/finish ownership. The separate Ctrl+Option+Shift+F recording mappings do not write host proof or the session lease.
 
 Verification: the final frozen functional batch passed109 focused Mini checks, including actual queued-writer failures, expired completion, bounded inherited stdout, exact direct-child cancellation/reaping, cancelled snapshot epochs, identical watched-proof retention, strict native capture, and both physical sources. Controlled old-source fixtures reproduced false unlock/backoff reset, the over-deadline reader, between-child cancellation, duplicate main watches, lost soft proof, unsolicited reread and duplicate terminal clears. Real vendor virtual-HID disconnections and global lease timeouts were independently retained; they do not identify the original cause of every missed physical press. Local installation, public qualification and physical acceptance are recorded separately by the owning release.
+
+
+## 2026-12-10 — Direct configured Codex shortcuts
+
+Ethan requested direct delivery for configured Codex keyboard actions without optional UI preflight, exposure, focus movement or result readback. Speed and Reasoning had real composer-focus admission gates; Voice had a pre-send UI scan and post-send verifier, while Pin had metadata feedback reads. An unavailable Voice/Pin snapshot did not itself prevent their key from being sent. Mouse mic mute already sent Hyper-F20 directly. The recording DPI outputs still belong to the unchanged Agent Flow Ctrl+Option+Shift+F route; this change does not establish the cause of a past recording failure.
+
+Reuse CodexNativeControls for configured Speed/Reasoning parsing and balanced private key delivery, and keep the existing private Hyper-F17 Voice and Hyper-F20 mic transports. Preserve unlocked-session, OS Accessibility trust and current Codex target checks. No retry or substitute binding. Feedback says sent, not checked; independent genuine Pin notifications remain. Do not claim background Speed/Reasoning acceptance without actual effect proof. The Agent Flow new-chat empty-composer handshake remains a separate destination-safety contract, not a shortcut-toggle readback; coordinate that owner before changing it.
