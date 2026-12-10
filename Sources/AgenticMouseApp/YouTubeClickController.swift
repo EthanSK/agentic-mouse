@@ -1,8 +1,10 @@
 import Foundation
+import AppKit
 import ScimitarKit
 
 /// Ethan's ordinary clicks rewind on release without waiting. An unused long
-/// press arms the next same-mouse hold for volume, without a double-click race. — GPT-6.1 Sol
+/// press arms volume only when the next same-mouse press follows within the
+/// Mac's double-click interval; a later hold starts ordinary 2× again. — GPT-6.1 Sol
 @MainActor
 final class YouTubeClickController {
     enum Action: String { case rewind, togglePlayback }
@@ -16,12 +18,15 @@ final class YouTubeClickController {
     private var presses: [MouseSource: Press] = [:]
     private var longReleases: [MouseSource: TimeInterval] = [:]
     private let inputAllowed: (MouseSource) -> Bool
+    private let volumeFollowupInterval: () -> TimeInterval
     private let notify: Notifier
     var onAction: ((MouseSource, Action, Bool) -> Void)?
 
     init(inputAllowed: @escaping (MouseSource) -> Bool = { _ in true },
+         volumeFollowupInterval: @escaping () -> TimeInterval = { NSEvent.doubleClickInterval },
          notify: @escaping Notifier = YouTubeClickController.post) {
         self.inputAllowed = inputAllowed
+        self.volumeFollowupInterval = volumeFollowupInterval
         self.notify = notify
     }
 
@@ -30,10 +35,12 @@ final class YouTubeClickController {
     func press(source: MouseSource, time: TimeInterval, canArmLongPress: Bool = true) -> Bool? {
         guard inputAllowed(source), time.isFinite, presses[source] == nil else { return nil }
         let previous = longReleases.removeValue(forKey: source)
-        // A long-release-hold is not a double click: the old 300 ms cutoff
-        // silently selected seeking instead. Found and fixed by GPT-6.1 Sol.
+        // Ethan: the release-to-next-press gap should be like double-click speed.
+        // Only classify on this press: ordinary rewind never waits for a timer. — GPT-6.1 Sol
+        let interval = volumeFollowupInterval()
         let followsLongPress = source.isPhysicalAdapter && canArmLongPress
-            && (previous.map { time >= $0 } ?? false)
+            && interval.isFinite && interval > 0
+            && (previous.map { time >= $0 && time - $0 <= interval } ?? false)
         presses[source] = Press(started: time,
             canArmLongPress: source.isPhysicalAdapter && canArmLongPress && !followsLongPress)
         return followsLongPress

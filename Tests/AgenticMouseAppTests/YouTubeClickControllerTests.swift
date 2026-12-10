@@ -67,28 +67,69 @@ final class YouTubeClickControllerTests: XCTestCase {
 
     func testFollowupUsesOnlySameMouseAndCannotChainAnotherLongHold() {
         var actions: [YouTubeClickController.Action] = []
-        let c = YouTubeClickController { actions.append($0); return true }
+        let c = YouTubeClickController(volumeFollowupInterval: { 0.5 }) { actions.append($0); return true }
         c.press(source: .corsair, time: 1)
         c.release(source: .corsair, time: 1.4, isShortClick: false, didObserveWheelInput: false)
         XCTAssertEqual(c.press(source: .razer, time: 1.5), false)
-        XCTAssertEqual(c.press(source: .corsair, time: 2), true)
+        XCTAssertEqual(c.press(source: .corsair, time: 1.6), true)
         c.release(source: .corsair, time: 2.4, isShortClick: false, didObserveWheelInput: false)
         XCTAssertEqual(c.press(source: .corsair, time: 2.45), false, "A second long press must not chain another volume gesture")
         XCTAssertTrue(actions.isEmpty)
     }
 
-    func testVolumeFollowupDoesNotRequireAQuickSecondPress() {
+    func testVolumeFollowupRequiresReleaseToPressWithinDoubleClickIntervalOnBothMice() {
         for source in [MouseSource.corsair, .razer] {
-            for gap in [0.1, 0.301, 0.6, 1.0, 4.0] {
+            for gap in [0.0, 0.1, 0.499, 0.5, 0.501, 1.0, 4.0] {
                 var actions: [YouTubeClickController.Action] = []
-                let c = YouTubeClickController { actions.append($0); return true }
+                let c = YouTubeClickController(volumeFollowupInterval: { 0.5 }) { actions.append($0); return true }
                 c.press(source: source, time: 1)
-                c.release(source: source, time: 1.4, isShortClick: false, didObserveWheelInput: false)
-                XCTAssertEqual(c.press(source: source, time: 1.4 + gap), true)
-                c.release(source: source, time: 2.4 + gap, isShortClick: false, didObserveWheelInput: true)
+                c.release(source: source, time: 1.5, isShortClick: false, didObserveWheelInput: false)
+                XCTAssertEqual(c.press(source: source, time: 1.5 + gap), gap <= 0.5)
+                c.release(source: source, time: 2.5 + gap, isShortClick: false, didObserveWheelInput: true)
                 XCTAssertTrue(actions.isEmpty)
-                XCTAssertEqual(c.press(source: source, time: 2.5 + gap), false)
+                XCTAssertEqual(c.press(source: source, time: 2.6 + gap), false)
             }
+        }
+    }
+
+    func testSeparatedHoldsRepeatTwoTimesAndExpiredPressCanStartAFreshVolumeSequence() {
+        for source in [MouseSource.corsair, .razer] {
+            let clock = ManualClock()
+            let scheduler = ManualTickScheduler()
+            var speedEvents: [String] = []
+            var actions: [YouTubeClickController.Action] = []
+            let click = YouTubeClickController(volumeFollowupInterval: { 0.5 }) { actions.append($0); return true }
+            let speed = YouTubeScrubHoldController(clock: clock, scheduler: scheduler, inputAllowed: { true },
+                beginSpeed: { _ in speedEvents.append("begin") }, endSpeed: { _ in speedEvents.append("end") })
+            for start in [1.0, 2.5, 4.0] {
+                let volume = click.press(source: source, time: start) == true
+                XCTAssertFalse(volume)
+                speed.press(source: source, volumeModifierActive: volume, inputTime: start)
+                clock.advance(by: 0.4); scheduler.fire()
+                click.release(source: source, time: start + 0.4,
+                    isShortClick: speed.release(source: source, inputTime: start + 0.4), didObserveWheelInput: false)
+            }
+            XCTAssertEqual(speedEvents, ["begin", "end", "begin", "end", "begin", "end"])
+            XCTAssertTrue(actions.isEmpty)
+            XCTAssertEqual(click.press(source: source, time: 4.5), true,
+                "A fresh unused long hold can still arm its own quick follow-up")
+        }
+    }
+
+    func testFollowupReadsCurrentNativeIntervalAndInvalidIntervalsCannotArmVolume() {
+        for source in [MouseSource.corsair, .razer] {
+            for interval in [0.0, -1.0, .nan, .infinity] {
+                let c = YouTubeClickController(volumeFollowupInterval: { interval }, notify: { _ in true })
+                c.press(source: source, time: 1)
+                c.release(source: source, time: 1.5, isShortClick: false, didObserveWheelInput: false)
+                XCTAssertEqual(c.press(source: source, time: 1.6), false)
+            }
+            var interval = 0.1
+            let c = YouTubeClickController(volumeFollowupInterval: { interval }, notify: { _ in true })
+            c.press(source: source, time: 1)
+            c.release(source: source, time: 1.5, isShortClick: false, didObserveWheelInput: false)
+            interval = 0.5
+            XCTAssertEqual(c.press(source: source, time: 1.9), true)
         }
     }
 
@@ -100,7 +141,7 @@ final class YouTubeClickControllerTests: XCTestCase {
             var actions: [YouTubeClickController.Action] = []
             var steps: [WheelChordStateMachine.Step] = []
             var volumeStates: [Bool] = []
-            let click = YouTubeClickController { actions.append($0); return true }
+            let click = YouTubeClickController(volumeFollowupInterval: { 0.5 }) { actions.append($0); return true }
             let speed = YouTubeScrubHoldController(clock: clock, scheduler: scheduler, inputAllowed: { true },
                 beginSpeed: { _ in speedEvents.append("begin") }, endSpeed: { _ in speedEvents.append("end") })
             let monitor = ScrollWheelChordMonitor(inputAllowed: { true },
@@ -129,7 +170,7 @@ final class YouTubeClickControllerTests: XCTestCase {
             clock.advance(by: 0.4); scheduler.fire()
             monitor.handle(.init(control: .youtubeScrub, source: source, phase: .release), inputTime: 1.4)
             XCTAssertEqual(speedEvents, ["begin", "end"])
-            monitor.handle(.init(control: .youtubeScrub, source: source, phase: .press), inputTime: 2.4)
+            monitor.handle(.init(control: .youtubeScrub, source: source, phase: .press), inputTime: 1.6)
             clock.advance(by: 1); scheduler.fire()
             for delta: Int32 in [1, -1] {
                 let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line,
@@ -138,7 +179,7 @@ final class YouTubeClickControllerTests: XCTestCase {
             }
             XCTAssertEqual(steps.map(\.control), [.youtubeVolume, .youtubeVolume])
             XCTAssertEqual(speedEvents, ["begin", "end"], "The volume hold must never start 2×")
-            monitor.handle(.init(control: .youtubeScrub, source: source, phase: .release), inputTime: 3.4)
+            monitor.handle(.init(control: .youtubeScrub, source: source, phase: .release), inputTime: 2.6)
             XCTAssertEqual(volumeStates.last, false, "The HUD must receive the actual cleared volume state")
             XCTAssertTrue(actions.isEmpty)
             monitor.onControlChange = nil; monitor.onYouTubeVolumeModifierChange = nil
