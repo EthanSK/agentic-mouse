@@ -31,9 +31,15 @@ enum WandIndicatorContent: Equatable {
     /// action" (it stages the selection; it is not a Git commit), and
     /// "double click for stage files mode. ... Use the word mode for things
     /// like that toggle". The double click toggles review ⇄ stage files.
+    /// Ethan (2026-12-11): "Single click to exit" and explain the circles.
+    /// Either direction can build a selection; reversing removes from that
+    /// pending selection, without staging it. — GPT-6.1 Sol
     var hints:[String] {
         guard case .review(let mode)=self else { return [] }
-        return ["Hold to stage selection","Double-click for \(WandReviewIndicatorView.toggleDestination(for:mode)) mode"]
+        return ["Circle clockwise or anticlockwise to add; reverse to remove",
+                "Hold to stage selection",
+                "Single click to exit",
+                "Double-click for \(WandReviewIndicatorView.toggleDestination(for:mode)) mode"]
     }
 }
 
@@ -194,14 +200,16 @@ struct WandReviewIndicatorView:View {
         mode == "changes" ? "Stage files" : "Review changes"
     }
     /// 1 at the natural width. Only a screen narrower than the pill shrinks a
-    /// whole line, its dot and gaps included, so both hints stay complete.
+    /// whole line, its dot and gaps included, so all hints stay complete.
+    /// The extra exit/selection instructions may need less than the former
+    /// half-size floor on an exceptionally narrow screen. — GPT-6.1 Sol
     static func lineScales(for content:WandIndicatorContent,maximumWidth:CGFloat?)->(title:CGFloat,hints:CGFloat) {
         let size=size(for:content,maximumWidth:maximumWidth)
         let room=size.width-2*contentInset(height:size.height,lines:content.hints.isEmpty ? 1 : 2)
         // Measured at each candidate size: small type is relatively wider.
         func scale(_ width:(CGFloat)->CGFloat)->CGFloat {
-            var s=max(0.5,min(1,room/max(1,width(1))))
-            while s>0.5 && width(s)>room { s-=0.01 }
+            var s=max(0.1,min(1,room/max(1,width(1))))
+            while s>0.1 && width(s)>room { s-=0.01 }
             return s
         }
         return (scale{titleLineWidth(content.title,scale:$0)},

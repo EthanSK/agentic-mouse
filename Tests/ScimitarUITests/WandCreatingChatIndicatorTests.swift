@@ -15,6 +15,7 @@ final class WandCreatingChatIndicatorTests: XCTestCase {
             WandReviewIndicatorView(content: .review("files"))
             WandReviewIndicatorView(content: .creatingChat)
             WandReviewIndicatorView(content: .repeatKeysHint)
+            WandReviewIndicatorView(content: .review("changes"), maximumWidth: 1024)
             // Narrow-screen fallback: the clamped width still keeps one line each.
             WandReviewIndicatorView(content: .review("files"), maximumWidth: 420)
         }.padding(24).background(Color(white: 0.14))
@@ -109,9 +110,13 @@ final class WandCreatingChatIndicatorTests: XCTestCase {
     func testReviewReminderIsOneTitleLineThenOneDotSeparatedSubtitleLine() {
         let changes = WandIndicatorContent.review("changes"), files = WandIndicatorContent.review("files")
         XCTAssertEqual(changes.title, "Review changes")
-        XCTAssertEqual(changes.hints, ["Hold to stage selection", "Double-click for Stage files mode"])
+        XCTAssertEqual(changes.hints, ["Circle clockwise or anticlockwise to add; reverse to remove",
+                                     "Hold to stage selection", "Single click to exit",
+                                     "Double-click for Stage files mode"])
         XCTAssertEqual(files.title, "Stage files")
-        XCTAssertEqual(files.hints, ["Hold to stage selection", "Double-click for Review changes mode"])
+        XCTAssertEqual(files.hints, ["Circle clockwise or anticlockwise to add; reverse to remove",
+                                   "Hold to stage selection", "Single click to exit",
+                                   "Double-click for Review changes mode"])
         XCTAssertEqual(WandIndicatorContent.creatingChat.hints, [])
         XCTAssertEqual(WandIndicatorContent.repeatKeysHint.hints, [])
         for content in [changes, files, .creatingChat, .repeatKeysHint] as [WandIndicatorContent] {
@@ -137,7 +142,7 @@ final class WandCreatingChatIndicatorTests: XCTestCase {
             let room = size.width - 2 * V.contentInset(height: size.height, lines: content.hints.isEmpty ? 1 : 2)
             XCTAssertLessThanOrEqual(titleWidth, room, content.title)
             XCTAssertLessThanOrEqual(hintWidth, room, content.hints.joined(separator: " · "))
-            XCTAssertLessThanOrEqual(size.width, 640, "wider, not a banner")
+            XCTAssertLessThanOrEqual(size.width, 1280, "the four requested instructions fit a Mac display")
         }
         XCTAssertGreaterThan(V.size(for: .review("files")).width, 340, "the review pill grew instead of wrapping")
         XCTAssertGreaterThan(V.hintLineWidth(["A", "B"]), V.hintLineWidth(["A"]) + V.hintLineWidth(["B"]), "the dot and its gaps take room")
@@ -168,6 +173,9 @@ final class WandCreatingChatIndicatorTests: XCTestCase {
         let room = clamped.width - 2 * WandReviewIndicatorView.contentInset(height: clamped.height, lines: 2)
         XCTAssertLessThanOrEqual(WandReviewIndicatorView.hintLineWidth(WandIndicatorContent.review("files").hints, scale: narrow.hints), room,
                                  "measured at its shrunken size, the whole subtitle still fits")
+        let smallDisplay = WandReviewIndicatorView.lineScales(for: .review("files"), maximumWidth: 1024)
+        XCTAssertGreaterThanOrEqual(WandReviewIndicatorView.detailSize * smallDisplay.hints, 12,
+                                   "a narrow Mac display keeps the four hints readable")
         let frame = WandHUDPlacement.frame(size: size, visible: NSRect(x: 0, y: 0, width: 324, height: 600), recorderFrames: [])
         XCTAssertGreaterThanOrEqual(frame.minX, 0)
         XCTAssertLessThanOrEqual(frame.maxX, 324)
