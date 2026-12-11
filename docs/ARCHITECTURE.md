@@ -45,8 +45,13 @@ Relaunches use 2/5/10/30/60-second backoff, stop for five minutes after five
 attempts inside two minutes, and reset after one minute of stable runtime. The
 main app takes a `flock`-based per-user instance lock before AppKit startup or
 the unlocked-session lease, so two login routes cannot both own device state or
-unlink each other's command socket. Explicit menu-bar Quit first unregisters
-the supervisor; failure to disarm recovery cancels termination.
+unlink each other's command socket. With Launch at login on, explicit Quit
+registers `SMAppService.mainApp` for the next login, verifies it and then
+unregisters the supervisor.
+The main app registration does not supervise the process or restart it immediately.
+On launch the signed helper takes over before the app removes the next-login
+registration. Failed handoff or disarm cancels Quit. Turning Launch at login off
+instead removes both registrations and persists that choice across launches.
 
 The main process also performs bounded self-repair while it remains alive. A
 two-second health monitor restores a missing or replaced Karabiner command

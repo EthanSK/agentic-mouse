@@ -91,7 +91,7 @@ Give your agent the [reproduction guide and setup prompt](docs/REPRODUCE.md). It
 
 ## Build the app
 
-Agentic Mouse has a normal app window and Dock icon, alongside its menu-bar controls. Open it to check each mouse, show or hide its legend, adjust HUD size, manage the optional Utility password in Keychain, and see permission or recovery problems. Closing the window leaves the mouse controls running; **Quit Agentic Mouse** stops them and disarms automatic recovery.
+Agentic Mouse has a normal app window and Dock icon, alongside its menu-bar controls. Open it to check each mouse, show or hide its legend, adjust HUD size, manage the optional Utility password in Keychain, and see permission or recovery problems. Closing the window leaves the mouse controls running; **Quit Agentic Mouse** stops them until you reopen the app or log back in. **System → Launch at login** defaults to on and also controls recovery after an unexpected exit.
 
 **Manual setup required.** Get the signed, notarized app from [GitHub Releases](https://github.com/EthanSK/agentic-mouse/releases/latest), or build your own. Speech mode, YouTube control and some VS Code actions depend on external integrations that are not included. Check the [dependency table](docs/SETUP.md#2-check-which-features-you-can-use) before setting up your mice.
 

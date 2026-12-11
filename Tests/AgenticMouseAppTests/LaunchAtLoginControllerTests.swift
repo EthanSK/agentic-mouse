@@ -71,14 +71,14 @@ final class LaunchAtLoginControllerTests: XCTestCase {
         XCTAssertEqual(legacy.unregisterCount, 0)
     }
 
-    func testIntentionalQuitWaitsUntilSupervisorProcessWasReaped() async {
+    func testQuitWaitsForHelperAndPreservesNextLoginUntilItTakesOverAgain() async {
         let supervisor = RecordingAppService(status: .enabled)
-        let legacy = RecordingAppService(status: .enabled)
+        let legacy = RecordingAppService(status: .notRegistered)
         let store = RecordingSupervisorStore(revision: "revision")
         let controller = makeController(supervisor, legacy, store)
         var result: Result<Void, Error>?
 
-        controller.disableForIntentionalQuit(log: makeLog()) { result = $0 }
+        controller.disarm(.quit, log: makeLog()) { result = $0 }
 
         XCTAssertNil(result)
         XCTAssertEqual(supervisor.asyncUnregisterCount, 1)
@@ -87,10 +87,16 @@ final class LaunchAtLoginControllerTests: XCTestCase {
         supervisor.completeAsyncUnregister()
         await Task.yield()
         guard case .success? = result else {
-            return XCTFail("intentional Quit should disarm both launch routes")
+            return XCTFail("Quit should stop recovery for this session")
         }
-        XCTAssertEqual(legacy.unregisterCount, 1)
+        XCTAssertEqual(legacy.status, .enabled)
+        XCTAssertEqual(supervisor.status, .notRegistered)
+        XCTAssertTrue(store.hasLaunchAtLogin)
         XCTAssertNil(store.registeredRevision)
+        let relaunched = makeController(supervisor, legacy, store)
+        XCTAssertEqual(relaunched.ensureRegistered(revision: "revision", log: makeLog()), "enabled")
+        XCTAssertEqual(supervisor.status, .enabled)
+        XCTAssertEqual(legacy.status, .notRegistered)
     }
 
     func testIntentionalQuitFailureKeepsRevisionAndReportsFailure() async {
@@ -104,7 +110,7 @@ final class LaunchAtLoginControllerTests: XCTestCase {
         )
         var result: Result<Void, Error>?
 
-        controller.disableForIntentionalQuit(log: makeLog()) { result = $0 }
+        controller.disarm(.quit, log: makeLog()) { result = $0 }
         supervisor.completeAsyncUnregister()
         await Task.yield()
 
@@ -114,7 +120,7 @@ final class LaunchAtLoginControllerTests: XCTestCase {
         XCTAssertEqual(store.registeredRevision, "revision")
     }
 
-    func testLegacyQuitFailureOnlyClaimsRecoveryAfterVerifiedReregistration() async {
+    func testFailedOptOutRestoresSupervisorAndRetainsSetting() async {
         let supervisor = RecordingAppService(status: .enabled)
         supervisor.statusAfterUnregister = .notRegistered
         supervisor.statusAfterRegister = .requiresApproval
@@ -124,15 +130,100 @@ final class LaunchAtLoginControllerTests: XCTestCase {
         let controller = makeController(supervisor, legacy, store)
         var result: Result<Void, Error>?
 
-        controller.disableForIntentionalQuit(log: makeLog()) { result = $0 }
+        controller.disarm(.turnOff, log: makeLog()) { result = $0 }
         supervisor.completeAsyncUnregister()
         await Task.yield()
 
         guard case .failure? = result else {
-            return XCTFail("Quit must remain cancelled when legacy cleanup fails")
+            return XCTFail("Turning off must fail if the login route is still enabled")
         }
         XCTAssertEqual(supervisor.registerCount, 1)
         XCTAssertEqual(supervisor.status, .requiresApproval)
+        XCTAssertTrue(store.hasLaunchAtLogin)
+    }
+
+    func testDefaultOnAndExplicitOptOutSurviveFreshStores() throws {
+        let suite = "login-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = UserDefaultsSupervisorRegistrationStore(defaults: defaults)
+        XCTAssertTrue(store.hasLaunchAtLogin)
+        store.hasLaunchAtLogin = false
+        XCTAssertFalse(UserDefaultsSupervisorRegistrationStore(defaults: defaults).hasLaunchAtLogin)
+    }
+
+    func testOptOutDisablesBothRoutesAndManualStartRespectsItUntilTurnedOn() async {
+        let helper = RecordingAppService(status: .enabled)
+        let login = RecordingAppService(status: .enabled)
+        let store = RecordingSupervisorStore(revision: "old")
+        let controller = makeController(helper, login, store)
+        var results: [String] = []
+        controller.setLaunchAtLogin(false, revision: "old", log: makeLog()) { results.append($0) }
+        XCTAssertTrue(controller.isChanging)
+        XCTAssertTrue(store.hasLaunchAtLogin)
+        helper.completeAsyncUnregister()
+        for _ in 0..<20 where results.isEmpty { await Task.yield() }
+        XCTAssertEqual(results, ["off"])
+        XCTAssertFalse(store.hasLaunchAtLogin)
+        XCTAssertEqual(login.status, .notRegistered)
+        XCTAssertEqual(helper.status, .notRegistered)
+        let next = makeController(helper, login, store)
+        XCTAssertEqual(next.ensureRegistered(revision: "new", log: makeLog()), "off")
+        XCTAssertEqual(helper.registerCount, 0)
+        next.setLaunchAtLogin(true, revision: "new", log: makeLog()) { results.append($0) }
+        XCTAssertEqual(results, ["off", "enabled"])
+        XCTAssertTrue(store.hasLaunchAtLogin)
+        XCTAssertEqual(helper.registerCount, 1)
+    }
+
+    func testQuitCannotBypassMacOSDenialOrLoseLoginOnFailedHandoff() {
+        let helper = RecordingAppService(status: .requiresApproval)
+        let login = RecordingAppService(status: .notRegistered)
+        let controller = makeController(helper, login, RecordingSupervisorStore())
+        controller.disarm(.quit, log: makeLog()) { result in
+            if case .failure = result { XCTFail("Already disabled") }
+        }
+        XCTAssertEqual(login.registerCount, 0)
+        XCTAssertEqual(helper.asyncUnregisterCount, 0)
+        XCTAssertEqual(controller.currentStatus(previous: "enabled"), "requires approval")
+        helper.status = .enabled
+        login.registerError = TestError.failed
+        var failed = false
+        controller.disarm(.quit, log: makeLog()) { if case .failure = $0 { failed = true } }
+        XCTAssertTrue(failed)
+        XCTAssertEqual(helper.asyncUnregisterCount, 0)
+        XCTAssertEqual(helper.status, .enabled)
+        XCTAssertFalse(controller.isChanging)
+    }
+
+    func testLossOfNextLoginDuringDisarmCancelsQuitAndRestoresHelper() async {
+        let helper = RecordingAppService(status: .enabled)
+        let login = RecordingAppService(status: .notRegistered)
+        let controller = makeController(helper, login, RecordingSupervisorStore())
+        var failed = false
+        controller.disarm(.quit, log: makeLog()) { if case .failure = $0 { failed = true } }
+        XCTAssertEqual(login.status, .enabled)
+        login.status = .notRegistered
+        helper.completeAsyncUnregister()
+        for _ in 0..<20 where controller.isChanging { await Task.yield() }
+        XCTAssertTrue(failed)
+        XCTAssertEqual(helper.status, .enabled)
+    }
+
+    func testDisarmDuringRevisionChangeCannotRaceWithReRegistration() async {
+        let helper = RecordingAppService(status: .enabled)
+        let login = RecordingAppService(status: .notRegistered)
+        let store = RecordingSupervisorStore(revision: "old")
+        let controller = makeController(helper, login, store)
+        XCTAssertEqual(controller.ensureRegistered(revision: "new", log: makeLog()), "refreshing")
+        var failed = false
+        controller.disarm(.update, log: makeLog()) { if case .failure = $0 { failed = true } }
+        XCTAssertTrue(failed)
+        XCTAssertEqual(helper.asyncUnregisterCount, 1)
+        helper.completeAsyncUnregister()
+        for _ in 0..<20 where controller.isChanging { await Task.yield() }
+        XCTAssertEqual(store.registeredRevision, "new")
+        XCTAssertEqual(helper.status, .enabled)
     }
 
     private func makeController(
@@ -142,7 +233,7 @@ final class LaunchAtLoginControllerTests: XCTestCase {
     ) -> LaunchAtLoginController {
         LaunchAtLoginController(
             supervisorService: supervisor,
-            legacyMainAppService: legacy,
+            nextLoginService: legacy,
             store: store
         )
     }
@@ -193,6 +284,7 @@ private final class RecordingAppService: AppServiceControlling {
 }
 
 private final class RecordingSupervisorStore: SupervisorRegistrationStoring {
+    var hasLaunchAtLogin = true
     var registeredRevision: String?
 
     init(revision: String? = nil) {

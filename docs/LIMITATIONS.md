@@ -155,12 +155,12 @@ multi-tap mode, the mode exits.
 ## Scope
 
 **Nothing is installed by the build.** `make app` writes to `build.noindex/` and stops.
-When the packaged GUI app is launched, it attempts to register
-its signed nested runtime supervisor through `SMAppService.loginItem`. The
-helper starts at login and relaunches an unexpectedly absent main process with
-bounded backoff. It does not install a LaunchAgent, and menu-bar Quit unregisters
-it before the app terminates. Launching an ad-hoc development copy can also
-attempt registration; use tests and the doctor for uninstalled inspection.
+With **Launch at login** on, the packaged app registers its signed helper
+through `SMAppService.loginItem`. The helper starts at login and relaunches
+the app after an unexpected exit with bounded backoff. Quit preserves the next
+login before stopping the helper. Turning the switch off disables both features.
+An ad-hoc development copy can also attempt registration. Use tests and the
+doctor for uninstalled inspection.
 
 **iCUE profiles are never edited.** The helper reads device properties and
 writes shared-layer colours. It does not modify a profile, and it never touches

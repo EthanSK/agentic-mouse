@@ -62,6 +62,15 @@ final class AgenticMouseControlStateTests: XCTestCase {
         XCTAssertEqual(snapshot.health, .unavailable)
     }
 
+    func testDisablingLaunchAtLoginDoesNotReportBrokenMouseControls() {
+        var snapshot = working()
+        snapshot.hasLaunchAtLogin = false
+        snapshot.recovery = "off"
+        XCTAssertFalse(snapshot.needsRecoveryAttention)
+        XCTAssertEqual(snapshot.health, .working)
+        XCTAssertNil(snapshot.issue)
+    }
+
     func testRecoveryNeedsAttentionWithoutClaimingMouseIsDead() {
         var snapshot = working()
         snapshot.recovery = "requires approval"

@@ -201,14 +201,20 @@ public struct AgenticMouseControlView: View {
                     if !snapshot.corsairButtonTransportReady { Button("iCUE", action: state.onOpenICUE) }
                 }
             }
-            statusRow("Keep running", value: snapshot.recovery, ready: snapshot.recovery == "enabled") {
-                if snapshot.recovery == "requires approval" {
-                    Button("Open Login Items", action: state.onLoginItems)
-                } else if snapshot.recovery != "enabled" {
-                    Button("Retry", action: state.onRetryRecovery)
-                }
+            Toggle("Launch at login", isOn: Binding(
+                get: { snapshot.hasLaunchAtLogin },
+                set: { state.onSetLaunchAtLogin($0) }))
+                .disabled(snapshot.isChangingLogin)
+            if snapshot.needsRecoveryAttention {
+                statusRow("Keep running", value: snapshot.recovery, ready: false) {
+                    if snapshot.recovery == "requires approval" {
+                        Button("Open Login Items", action: state.onLoginItems)
+                    } else {
+                        Button("Retry") { state.onSetLaunchAtLogin(true) }
+                    }
+                }.disabled(snapshot.isChangingLogin)
             }
-            Text("Keep running starts at login and recovers unexpected exits.")
+            Text("Also reopens Agentic Mouse after an unexpected exit. Quit keeps it closed until next login.")
                 .font(.callout).foregroundStyle(.secondary)
         }
     }

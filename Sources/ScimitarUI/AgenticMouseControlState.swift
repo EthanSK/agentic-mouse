@@ -15,6 +15,9 @@ public struct AgenticMouseControlSnapshot {
     public var corsairButtonTransportReady = false
     public var razerConnected = false
     public var recovery = "unknown"
+    public var hasLaunchAtLogin = true
+    public var isChangingLogin = false
+    public var needsRecoveryAttention: Bool { hasLaunchAtLogin && recovery != "enabled" }
     public var icue = "unknown"
     public var icueInstalled = false
     public var passwordConfigured = false
@@ -40,7 +43,7 @@ public struct AgenticMouseControlSnapshot {
         if sessionLeaseFailed { return .unavailable }
         if !sessionReady { return .paused }
         if !accessibilityGranted || !commandsReady || !wheelReady { return .unavailable }
-        if (!corsairConnected && !razerConnected) || recovery != "enabled"
+        if (!corsairConnected && !razerConnected) || needsRecoveryAttention
             || (corsairConnected && !corsairButtonTransportReady) { return .attention }
         return .working
     }
@@ -62,7 +65,7 @@ public struct AgenticMouseControlSnapshot {
         if !commandsReady { return "Mouse commands unavailable" }
         if !wheelReady { return "Wheel actions unavailable" }
         if corsairConnected && !corsairButtonTransportReady { return "Corsair buttons need iCUE Virtual Device" }
-        if recovery != "enabled" { return "Keep running: \(recovery)" }
+        if needsRecoveryAttention { return "Keep running: \(recovery)" }
         if !corsairConnected && !razerConnected { return "No mouse connected" }
         return nil
     }
@@ -98,7 +101,7 @@ public final class AgenticMouseControlState: ObservableObject {
     public var onSetVSCodeTapNavigation: (Bool) -> Void = { _ in }
     public var onSetUpStayRecovery: () -> Void = {}
     public var onReload: () -> Void = {}
-    public var onRetryRecovery: () -> Void = {}
+    public var onSetLaunchAtLogin: (Bool) -> Void = { _ in }
     public var onLoginItems: () -> Void = {}
     public var onAccessibility: () -> Void = {}
     public var onRevealConfiguration: () -> Void = {}

@@ -158,7 +158,7 @@ Launch `/Applications/AgenticMouse.app`. Its Dock icon opens the native settings
 
 Add that exact app under **System Settings → Privacy & Security → Accessibility**, then use **Quit Agentic Mouse** and relaunch. Follow Karabiner's separate permission and background-service prompts. Do not reset all Accessibility permissions or edit TCC databases. Background recovery and attended `open -g` launches keep the settings window closed.
 
-Every GUI launch attempts to register the signed nested **Agentic Mouse Runtime Supervisor** through `SMAppService.loginItem`. It starts at login and recovers unexpected exits. If approval is required, enable it under **System Settings → General → Login Items & Extensions**. The app's own Quit unregisters it; reopening enables it. This also applies to a GUI bundle opened outside `/Applications`, which is why the development bundle should stay unlaunched.
+In Agentic Mouse, **System → Launch at login** defaults to on. While the app runs, the signed **Agentic Mouse Runtime Supervisor** also recovers unexpected exits. **Quit Agentic Mouse** stops both processes and keeps the next login scheduled. Turn the switch off to disable both startup and recovery, including after a manual launch. If macOS requires approval, use **Open Login Items**. This also applies to a GUI bundle opened outside `/Applications`, which is why the development bundle should stay unlaunched.
 
 Optional VS Code bridge:
 

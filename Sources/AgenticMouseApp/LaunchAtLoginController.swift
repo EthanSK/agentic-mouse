@@ -13,6 +13,7 @@ extension SMAppService: AppServiceControlling {}
 
 protocol SupervisorRegistrationStoring: AnyObject {
     var registeredRevision: String? { get set }
+    var hasLaunchAtLogin: Bool { get set }
 }
 
 final class UserDefaultsSupervisorRegistrationStore: SupervisorRegistrationStoring {
@@ -21,6 +22,11 @@ final class UserDefaultsSupervisorRegistrationStore: SupervisorRegistrationStori
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+    }
+
+    var hasLaunchAtLogin: Bool {
+        get { defaults.object(forKey: "launchAtLogin") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "launchAtLogin") }
     }
 
     var registeredRevision: String? {
@@ -33,34 +39,33 @@ enum RuntimeSupervisorRegistrationError: Error {
     case recoveryCouldNotBeRestored
 }
 
-/// Registers the signed nested login item that stays alive and relaunches the
-/// main menu-bar app only when its process unexpectedly disappears.
-///
-/// This replaces `SMAppService.mainApp`: that API starts the app at login but
-/// does not supervise it during the logged-in session. The nested helper also
-/// starts at login, remains non-activating, and is explicitly unregistered and
-/// reaped before the user chooses Quit so an intentional exit stays intentional.
+/// Ethan's “Launch at login” uses the signed helper while the app is running.
+/// Quit must reap that helper, or it immediately reopens the app. Hand off to
+/// macOS for the next login only, then remove that route once the helper takes
+/// over again. Found and fixed by GPT-6.3 Astra. — GPT-6.3 Astra
 @MainActor
 final class LaunchAtLoginController {
     nonisolated static let supervisorBundleIdentifier =
         "com.ethan.agentic-mouse.runtime-supervisor"
 
     private let supervisorService: AppServiceControlling
-    private let legacyMainAppService: AppServiceControlling
+    private let nextLoginService: AppServiceControlling
     private let store: SupervisorRegistrationStoring
     private var activeRevision: String?
     private var isRefreshing = false
-    private var isDisarmingForQuit = false
+    private var isDisarming = false
+    var isChanging: Bool { isRefreshing || isDisarming }
+    var hasLaunchAtLogin: Bool { store.hasLaunchAtLogin }
 
     init(
         supervisorService: AppServiceControlling = SMAppService.loginItem(
             identifier: LaunchAtLoginController.supervisorBundleIdentifier
         ),
-        legacyMainAppService: AppServiceControlling = SMAppService.mainApp,
+        nextLoginService: AppServiceControlling = SMAppService.mainApp,
         store: SupervisorRegistrationStoring = UserDefaultsSupervisorRegistrationStore()
     ) {
         self.supervisorService = supervisorService
-        self.legacyMainAppService = legacyMainAppService
+        self.nextLoginService = nextLoginService
         self.store = store
     }
 
@@ -69,17 +74,22 @@ final class LaunchAtLoginController {
         log: Log,
         onStatusChange: @escaping (String) -> Void = { _ in }
     ) -> String {
+        guard !isChanging else { return "refreshing" }
         activeRevision = revision
+        guard hasLaunchAtLogin else { return "off" }
+
+        if nextLoginService.status == .requiresApproval, supervisorService.status != .enabled {
+            return "requires approval"
+        }
 
         switch supervisorService.status {
         case .requiresApproval:
             log.notice("Runtime self-recovery requires approval in System Settings")
             return "requires approval"
         case .enabled where store.registeredRevision == revision:
-            migrateLegacyMainAppRegistration(log: log)
+            removeNextLoginRegistration(log: log)
             return "enabled"
         case .enabled:
-            guard !isRefreshing else { return "refreshing" }
             isRefreshing = true
             log.info("Refreshing runtime self-recovery for revision \(revision)")
             supervisorService.unregister { [weak self] error in
@@ -102,33 +112,96 @@ final class LaunchAtLoginController {
         }
     }
 
-    /// Removes every launch route before an explicit user Quit. Service
-    /// Management's completion fires only after the running login-item helper
-    /// has been killed, which closes the final supervisor-tick relaunch race.
-    func disableForIntentionalQuit(
-        log: Log,
+    func currentStatus(previous: String) -> String {
+        guard hasLaunchAtLogin else { return "off" }
+        switch supervisorService.status {
+        case .enabled: return "enabled"
+        case .requiresApproval: return "requires approval"
+        case .notRegistered, .notFound:
+            if nextLoginService.status == .requiresApproval { return "requires approval" }
+            return previous == "enabled" ? "not registered" : previous
+        @unknown default: return "unknown"
+        }
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool, revision: String, log: Log,
+                          onStatusChange: @escaping (String) -> Void) {
+        guard !isChanging else { return }
+        if enabled {
+            store.hasLaunchAtLogin = true
+            onStatusChange(ensureRegistered(revision: revision, log: log, onStatusChange: onStatusChange))
+        } else {
+            disarm(.turnOff, log: log) { result in
+                switch result {
+                case .success: onStatusChange("off")
+                case .failure: onStatusChange("could not turn off")
+                }
+            }
+        }
+    }
+
+    enum DisarmReason { case quit, update, turnOff }
+
+    /// Only changing the setting opts out. An update and a normal Quit both
+    /// wait for Service Management to stop the old helper. — GPT-6.3 Astra
+    func disarm(
+        _ reason: DisarmReason, log: Log,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
-        guard !isDisarmingForQuit else {
+        guard !isChanging else {
             completion(.failure(RuntimeSupervisorRegistrationError.recoveryCouldNotBeRestored))
             return
         }
-        isDisarmingForQuit = true
+        let status = supervisorService.status
+        if reason != .turnOff && status == .requiresApproval {
+            // Keep the user's macOS denial intact. Found and fixed by GPT-6.3 Astra.
+            completion(.success(()))
+            return
+        }
+        let keepNextLogin = reason != .turnOff && hasLaunchAtLogin
+        let needsHandoff = keepNextLogin && status == .enabled
+        if needsHandoff && nextLoginService.status != .enabled {
+            do {
+                guard nextLoginService.status != .requiresApproval else {
+                    throw RuntimeSupervisorRegistrationError.recoveryCouldNotBeRestored
+                }
+                try nextLoginService.register()
+                guard nextLoginService.status == .enabled else {
+                    throw RuntimeSupervisorRegistrationError.recoveryCouldNotBeRestored
+                }
+            } catch {
+                log.error("Could not preserve launch at login: \(error)")
+                completion(.failure(error))
+                return
+            }
+        }
+        isDisarming = true
 
         let finish: @Sendable (Error?) -> Void = { [weak self] error in
             Task { @MainActor in
                 guard let self else { return }
-                self.isDisarmingForQuit = false
+                self.isDisarming = false
                 if let error {
                     log.error("Could not disable runtime self-recovery for Quit: \(error)")
                     completion(.failure(error))
                     return
                 }
-                self.finishIntentionalQuitDisarm(log: log, completion: completion)
+                if needsHandoff && self.nextLoginService.status != .enabled {
+                    self.restoreSupervisor(log: log)
+                    completion(.failure(RuntimeSupervisorRegistrationError.recoveryCouldNotBeRestored))
+                    return
+                }
+                if keepNextLogin {
+                    self.store.registeredRevision = nil
+                    if needsHandoff { log.info("Supervisor stopped, next login preserved") }
+                    completion(.success(()))
+                } else {
+                    self.finishTurningOff(log: log, completion: completion)
+                }
             }
         }
 
-        switch supervisorService.status {
+        switch status {
         case .enabled, .requiresApproval:
             supervisorService.unregister(completionHandler: finish)
         case .notRegistered, .notFound:
@@ -149,7 +222,7 @@ final class LaunchAtLoginController {
         switch supervisorService.status {
         case .enabled:
             store.registeredRevision = revision
-            migrateLegacyMainAppRegistration(log: log)
+            removeNextLoginRegistration(log: log)
             log.info("Runtime self-recovery enabled")
             return "enabled"
         case .requiresApproval:
@@ -164,44 +237,49 @@ final class LaunchAtLoginController {
         }
     }
 
-    private func finishIntentionalQuitDisarm(
+    private func finishTurningOff(
         log: Log,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
         do {
-            try unregisterIfNeeded(legacyMainAppService)
+            try unregisterIfNeeded(nextLoginService)
         } catch {
-            do {
-                try supervisorService.register()
-                guard supervisorService.status == .enabled else {
-                    throw RuntimeSupervisorRegistrationError.recoveryCouldNotBeRestored
-                }
-                if let activeRevision { store.registeredRevision = activeRevision }
-            } catch {
-                log.error("Could not restore runtime self-recovery after Quit cancellation: \(error)")
-            }
-            log.error("Could not disable the legacy login route for Quit: \(error)")
+            if hasLaunchAtLogin { restoreSupervisor(log: log) }
+            log.error("Could not disable launch at login: \(error)")
             completion(.failure(error))
             return
         }
 
         store.registeredRevision = nil
-        log.info("Runtime self-recovery disabled and helper reaped for intentional Quit")
+        store.hasLaunchAtLogin = false
+        log.info("Launch at login and runtime recovery disabled")
         completion(.success(()))
     }
 
-    private func migrateLegacyMainAppRegistration(log: Log) {
+    private func restoreSupervisor(log: Log) {
         do {
-            let wasRegistered = legacyMainAppService.status == .enabled
-                || legacyMainAppService.status == .requiresApproval
-            try unregisterIfNeeded(legacyMainAppService)
+            try supervisorService.register()
+            guard supervisorService.status == .enabled else {
+                throw RuntimeSupervisorRegistrationError.recoveryCouldNotBeRestored
+            }
+            if let activeRevision { store.registeredRevision = activeRevision }
+        } catch {
+            log.error("Could not restore runtime self-recovery: \(error)")
+        }
+    }
+
+    private func removeNextLoginRegistration(log: Log) {
+        do {
+            let wasRegistered = nextLoginService.status == .enabled
+                || nextLoginService.status == .requiresApproval
+            try unregisterIfNeeded(nextLoginService)
             if wasRegistered {
-                log.info("Removed legacy main-app login registration after enabling supervision")
+                log.info("Removed next-login registration after enabling supervision")
             }
         } catch {
             // The single-instance guard prevents duplicate startup side effects,
             // so keep the working supervisor and make this cleanup visible.
-            log.notice("Legacy main-app login registration could not be removed: \(error)")
+            log.notice("Next-login registration could not be removed: \(error)")
         }
     }
 

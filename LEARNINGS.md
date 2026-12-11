@@ -1,3 +1,13 @@
+## 2026-12-11 — Quit and Launch at login have different lifetimes
+
+A Dock Quit removed the signed helper before shutdown. After reboot only a
+manual launch reinstalled it. Keep the signed helper for running-session
+recovery and use the native main-app login registration only across intentional
+stops. Register and verify the next login before asynchronous helper removal,
+then check it again before exiting. On the next launch, wait for the helper
+to be enabled before removing the temporary login registration. Test explicit
+opt-out and macOS approval separately from deliberate Quit and crash recovery.
+
 ## 2026-12-06 — Background mouse support does not keep a Dock slot
 
 Ethan wants ordinary Agentic Mouse use in the menu bar. Keep native regular

@@ -529,7 +529,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         controlState.onSetUpStayRecovery = { [weak self] in self?.setUpStayRecovery() }
         controlState.onReload = { [weak self] in self?.reload() }
-        controlState.onCheckSetup = { [weak self] in self?.refreshSetup(force: true) }
+        controlState.onCheckSetup = { [weak self] in
+            guard let self else { return }
+            if !self.isQuitInProgress && !self.updatePrepared && !self.launchAtLoginController.isChanging {
+                self.launchAtLoginState = self.launchAtLoginController.currentStatus(previous: self.launchAtLoginState)
+                self.refreshStatus()
+            }
+            self.refreshSetup(force: true)
+        }
         controlState.onOpenKarabiner = {
             NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications/Karabiner-Elements.app"))
         }
@@ -554,14 +561,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let url = URL(string: AccessibilityPermission.settingsURLString) { NSWorkspace.shared.open(url) }
         }
         controlState.onLoginItems = { SMAppService.openSystemSettingsLoginItems() }
-        controlState.onRetryRecovery = { [weak self] in
-            guard let self, !self.isQuitInProgress, !self.updatePrepared else { return }
-            self.launchAtLoginState = self.launchAtLoginController.ensureRegistered(
-                revision: self.runtimeSupervisorRevision(), log: self.log,
-                onStatusChange: { [weak self] state in
-                    self?.launchAtLoginState = state
-                    self?.refreshStatus()
-                })
+        controlState.onSetLaunchAtLogin = { [weak self] enabled in
+            guard let self, !self.isQuitInProgress, !self.updatePrepared,
+                  !self.launchAtLoginController.isChanging else { return }
+            self.launchAtLoginController.setLaunchAtLogin(enabled,
+                revision: self.runtimeSupervisorRevision(), log: self.log) { [weak self] state in
+                self?.launchAtLoginState = state
+                self?.refreshStatus()
+            }
             self.refreshStatus()
         }
         controlState.onRevealConfiguration = { [weak self] in
@@ -1037,7 +1044,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // Only idle native input may release the supervisor for a Sparkle update.
     // Persistent Default legends are presentation, not an active input mode.
     private var updateWorkIsIdle: Bool {
-        mouseCommandsAllowed && !isQuitInProgress
+        mouseCommandsAllowed && !isQuitInProgress && !launchAtLoginController.isChanging
             && controlWindow.window?.attachedSheet == nil
             && !modePickerCoordinators.values.contains(where: { $0.isActive })
             && !multiTapCoordinators.values.contains(where: { $0.isActive })
@@ -1053,7 +1060,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             coordinator.isShowingHint ? source.rawValue : nil
         }
         let disarmed: Bool = await withCheckedContinuation { continuation in
-            launchAtLoginController.disableForIntentionalQuit(log: log) { result in
+            launchAtLoginController.disarm(.update, log: log) { result in
                 if case .success = result { continuation.resume(returning: true) }
                 else { continuation.resume(returning: false) }
             }
@@ -1080,11 +1087,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func quit() {
-        guard !isQuitInProgress else { return }
+        guard !isQuitInProgress, !launchAtLoginController.isChanging else { return }
         isQuitInProgress = true
         launchAtLoginState = "disarming for Quit"
         refreshStatus()
-        launchAtLoginController.disableForIntentionalQuit(log: log) { [weak self] result in
+        launchAtLoginController.disarm(.quit, log: log) { [weak self] result in
             guard let self else { return }
             self.isQuitInProgress = false
             switch result {
@@ -4000,6 +4007,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         snapshot.corsairButtonTransportReady = corsairButtonTransportReady
         snapshot.razerConnected = razerRecoveryMonitor?.isPresent == true
         snapshot.recovery = launchAtLoginState
+        snapshot.hasLaunchAtLogin = launchAtLoginController.hasLaunchAtLogin
+        snapshot.isChangingLogin = launchAtLoginController.isChanging || isQuitInProgress || updatePrepared
         snapshot.icueInstalled = setupICUEInstalled
         switch ICUESession.shared.state {
         case .connected: snapshot.icue = "Connected"
