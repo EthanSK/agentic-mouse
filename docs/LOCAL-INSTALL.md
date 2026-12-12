@@ -29,6 +29,19 @@ python3 Scripts/app_install_staging.py --destination /Applications/AgenticMouse.
 
 The temporary root retains its Apple-provided name. The owned payload is `payload.noindex`. Native allocation failure may use a unique verified directory under the supplied temporary fallback parent; an unsafe or different-filesystem location stops before app replacement.
 
+## Launch from an installer with a temporary workspace
+
+Before Quit, resolve the login user's temporary directory with `/usr/bin/getconf DARWIN_USER_TEMP_DIR`. Check that it is an existing absolute directory owned by that user. Keep the installer's own temporary directory for build and staging work.
+
+For the guarded background launch of either the installed or restored app, pass the verified directory to the new process. For example, with the verified path in `user_temp`, use this launch step inside the attended installer:
+
+```sh
+/usr/bin/env -u AGENT_SCRATCH_DIR "TMPDIR=$user_temp" \
+  /usr/bin/open -g -j --env "TMPDIR=$user_temp" /Applications/AgenticMouse.app
+```
+
+The iCUE SDK looks for its local connection in `TMPDIR`. Launching from a private build directory can leave the Corsair on its fallback colour while its buttons and the Razer still work. When iCUE and the Scimitar are available, check the new process's **iCUE** and **Mouse** menu entries for a connected session and the expected device after cleanup. A loaded SDK or working shortcut alone cannot confirm lighting.
+
 ## Agent Flow boundary
 
 Use the project restart guard in [AGENTS.md](../AGENTS.md#wand-vs-code-shortcuts). For the updater, [AgentFlowUpdateReadiness](../Sources/AgenticMouseApp/AppUpdater.swift) requests read-only readiness from the exact running Agent Flow process; it does not consume a speech grant. For an attended swap, check the authoritative state before and after the restart warning and immediately before replacement. Busy or unknown capture blocks replacement. A recording status file alone is insufficient. Preserve the stronger all-session guard when supported. Capture-only checks on older builds cannot prove that transcription or delivery is done; verify that additional state where the swap could interrupt it.
