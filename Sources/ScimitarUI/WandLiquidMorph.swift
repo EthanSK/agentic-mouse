@@ -74,11 +74,10 @@ enum WandLiquidMorph {
         if w >= 1 { return to }
         let a = centroid(from), b = centroid(to)
         let center = CGPoint(x: a.x + (b.x - a.x) * w, y: a.y + (b.y - a.y) * w)
-        return (0..<samples).map { index in
-            let angle = 2 * Double.pi * Double(index) / Double(samples)
-            let ray = CGPoint(x: CGFloat(sin(angle)), y: CGFloat(-cos(angle)))
-            let ra = reach(from, center: a, ray: ray), rb = reach(to, center: b, ray: ray)
-            let radius = ra + (rb - ra) * w
+        let ra = radii(from, center: a), rb = radii(to, center: b)
+        return rays.indices.map { index in
+            let ray = rays[index]
+            let radius = ra[index] + (rb[index] - ra[index]) * w
             return CGPoint(x: center.x + ray.x * radius, y: center.y + ray.y * radius)
         }
     }
@@ -100,20 +99,49 @@ enum WandLiquidMorph {
         return CGPoint(x: x / (3 * area), y: y / (3 * area))
     }
 
-    /// Distance from `center` along `ray` to the outline (the farthest hit).
-    static func reach(_ points: [CGPoint], center: CGPoint, ray: CGPoint) -> CGFloat {
-        var best: CGFloat = 0
-        for index in points.indices {
-            let p = points[index], q = points[(index + 1) % points.count]
-            let edge = CGPoint(x: q.x - p.x, y: q.y - p.y)
-            let denominator = ray.x * edge.y - ray.y * edge.x
-            guard abs(denominator) > 1e-9 else { continue }
-            let offset = CGPoint(x: p.x - center.x, y: p.y - center.y)
-            let t = (offset.x * edge.y - offset.y * edge.x) / denominator
-            let s = (offset.x * ray.y - offset.y * ray.x) / denominator
-            if t >= 0, s >= 0, s <= 1 { best = max(best, t) }
+    private static let rays: [CGPoint] = (0..<samples).map { index in
+        let angle = 2 * Double.pi * Double(index) / Double(samples)
+        return CGPoint(x: sin(angle), y: -cos(angle))
+    }
+
+    // Only intersect a segment with the rays that span it. Keep the farthest
+    // hit for concave edges and wrap across twelve o'clock. The previous scan
+    // tried every edge for each of 144 rays twice per frame. — GPT-6.3 Astra
+    static func radii(_ points: [CGPoint], center: CGPoint) -> [CGFloat] {
+        var result = [CGFloat](repeating: 0, count: samples)
+        guard var p = points.last else { return result }
+        let factor = Double(samples) / (2 * Double.pi)
+        func bearing(_ point: CGPoint) -> Double {
+            atan2(point.x - center.x, center.y - point.y) * factor
         }
-        return best
+        var start = bearing(p)
+        for q in points {
+            let end = bearing(q)
+            let span = (end - start).remainder(dividingBy: Double(samples))
+            let finish = start + span
+            // Include near-integral endpoints. The intersection check below
+            // determines whether the hit is actually inside the segment.
+            let lower = Int(ceil(min(start, finish) - 1e-8))
+            let upper = Int(floor(max(start, finish) + 1e-8))
+            if lower <= upper {
+                let dx = q.x - p.x, dy = q.y - p.y
+                let x = p.x - center.x, y = p.y - center.y
+                let numerator = x * dy - y * dx
+                for i in lower...upper {
+                    let index = (i + samples) % samples
+                    let ray = rays[index]
+                    let denominator = ray.x * dy - ray.y * dx
+                    guard abs(denominator) > 1e-9 else { continue }
+                    let fraction = (x * ray.y - y * ray.x) / denominator
+                    if fraction >= 0 && fraction <= 1 {
+                        result[index] = max(result[index], numerator / denominator)
+                    }
+                }
+            }
+            start = end
+            p = q
+        }
+        return result
     }
 }
 
@@ -133,12 +161,16 @@ struct WandLiquidMorphOutline: Shape {
     var animatableData: AnimatablePair<AnimatablePair<AnimatablePair<Double, Double>, AnimatablePair<Double, Double>>,
                                        AnimatablePair<Double, AnimatablePair<Double, Double>>> {
         get {
-            AnimatablePair(AnimatablePair(AnimatablePair(progress, angle), AnimatablePair(pullX, pullY)),
+            // The centre disc has no bearing. Giving it one let a change of
+            // preview wedge swing the whole returning outline sideways. Weight
+            // the unwrapped angle by distance so a fresh aim while returning
+            // cannot redirect the previous leg. Found and fixed by GPT-6.3 Astra.
+            AnimatablePair(AnimatablePair(AnimatablePair(progress, progress * angle), AnimatablePair(pullX, pullY)),
                            AnimatablePair(wedge.halfWidth, AnimatablePair(Double(wedge.inner), Double(wedge.outer))))
         }
         set {
             progress = newValue.first.first.first
-            angle = newValue.first.first.second
+            if progress > 0.0001 { angle = newValue.first.first.second / progress }
             pullX = newValue.first.second.first
             pullY = newValue.first.second.second
             wedge.halfWidth = newValue.second.first

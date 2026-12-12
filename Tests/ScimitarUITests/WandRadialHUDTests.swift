@@ -955,6 +955,72 @@ final class WandLiquidMorphTests: XCTestCase {
         }) / 2
     }
 
+    func testFreshCentrePreviewCannotSwingAnIncomingOutline() {
+        func shape(_ progress: Double, _ angle: Double) -> WandLiquidMorphOutline {
+            WandLiquidMorphOutline(progress: progress, angle: angle, pullX: 0, pullY: 0, wedge: wedge, discRadius: radius)
+        }
+        let departure = 2 * Double.pi + 0.3
+        var incoming = shape(1, departure)
+        let original = incoming.animatableData
+        let preview = shape(0, departure - .pi).animatableData
+        for fraction in [0.05, 0.5, 0.9, 0.999] {
+            var delta = preview - original
+            delta.scale(by: fraction)
+            incoming.animatableData = original + delta
+            XCTAssertEqual(incoming.angle, departure, accuracy: 1e-9)
+            XCTAssertEqual(incoming.progress, 1 - fraction, accuracy: 1e-9)
+        }
+        XCTAssertEqual(preview, shape(0, departure).animatableData)
+    }
+
+    func testSweepMatchesExhaustiveIntersectionsIncludingTwelveOClock() {
+        // Independent reference for the previous per-ray exhaustive scan.
+        // Compare every ray, including grazing corners and live stretch. — GPT-6.3 Astra
+        func scan(_ points: [CGPoint], _ center: CGPoint) -> [CGFloat] {
+            (0..<WandLiquidMorph.samples).map { i in
+                let a = 2 * Double.pi * Double(i) / Double(WandLiquidMorph.samples)
+                let rx = sin(a), ry = -cos(a)
+                var best: CGFloat = 0
+                for j in points.indices {
+                    let p = points[j], q = points[(j + 1) % points.count]
+                    let dx = q.x - p.x, dy = q.y - p.y
+                    let d = rx * dy - ry * dx
+                    guard abs(d) > 1e-9 else { continue }
+                    let x = p.x - center.x, y = p.y - center.y
+                    let s = (x * ry - y * rx) / d
+                    if s >= 0 && s <= 1 { best = max(best, (x * dy - y * dx) / d) }
+                }
+                return best
+            }
+        }
+        var polygons = [WandLiquidDisc.outline(radius: radius, pull: .zero)]
+        for i in geometry.layout.ring.indices {
+            let card = geometry.wedge(at: i).expanded(by: WandWheelMetrics.focusOutset)
+            for t in [-1.0, 0, 0.6, 1] {
+                polygons.append(card.liquidOutline(along: t, inward: abs(t)))
+                polygons.append(WandLiquidDisc.outline(radius: radius, pull: CGPoint(x: t, y: -0.4)))
+            }
+        }
+        for points in polygons {
+            let c = WandLiquidMorph.centroid(points)
+            let radii = WandLiquidMorph.radii(points, center: c)
+            for (x, y) in zip(radii, scan(points, c)) { XCTAssertEqual(x, y, accuracy: 1e-7) }
+        }
+        if ProcessInfo.processInfo.environment["WAND_MORPH_BENCHMARK"] != nil {
+            for (name, measure) in [("scan", scan), ("sweep", WandLiquidMorph.radii)] {
+                let start = ProcessInfo.processInfo.systemUptime
+                var check: CGFloat = 0
+                for _ in 0..<12 {
+                    for points in polygons {
+                        check += measure(points, WandLiquidMorph.centroid(points)).reduce(0, +)
+                    }
+                }
+                let elapsed = ProcessInfo.processInfo.systemUptime - start
+                print(name, polygons.count * 12, elapsed, check)
+            }
+        }
+    }
+
     func testTheEndsAreExactlyTheExistingOutlines() {
         let pull = CGPoint(x: 0.2, y: -0.3)
         XCTAssertEqual(WandLiquidMorph.outline(progress: 0, angle: wedge.centerAngle, pull: pull, wedge: wedge, discRadius: radius),
@@ -1011,10 +1077,10 @@ struct WandMorphReplay {
     }
     static let radius = WandWheelMetrics.centerRadius + WandWheelMetrics.focusOutset
 
-    /// `WandRadialFocusStyle.slideAnimation`: interactiveSpring(response 0.3, damping 0.8).
+    /// Replay the exact response and damping used by the wheel. — GPT-6.3 Astra
     static func spring(_ t: Double) -> Double {
         guard t > 0 else { return 0 }
-        let omega = 2 * Double.pi / 0.3, zeta = 0.8, damped = omega * (1 - zeta * zeta).squareRoot()
+        let omega = 2 * Double.pi / WandCardLift.response, zeta = WandCardLift.damping, damped = omega * (1 - zeta * zeta).squareRoot()
         return 1 - exp(-zeta * omega * t) * (cos(damped * t) + zeta * omega / damped * sin(damped * t))
     }
 

@@ -62,10 +62,12 @@ enum WandCardLift {
                                              y: anchor.y + pose.offset.height))
     }
 
-    /// A gentle one-shot settle; nothing repeats. Reduce Motion lifts the card
-    /// at once without travel.
+    // One retargetable spring for the outline, card and glass. Previously
+    // the lift was still bouncing after the outline landed. — GPT-6.3 Astra
+    static let response = 0.23
+    static let damping = 0.94
     static func animation(reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.78)
+        reduceMotion ? nil : .interactiveSpring(response: response, dampingFraction: damping, blendDuration: 0)
     }
 }
 

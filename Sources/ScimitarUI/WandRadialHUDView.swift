@@ -309,12 +309,8 @@ private struct WandRadialFocusLayer: View {
 enum WandRadialFocusStyle {
     /// Card-to-card travel, including the centre-to-ring morph.
     static func slideAnimation(reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : .interactiveSpring(response: 0.3, dampingFraction: 0.8)
+        WandCardLift.animation(reduceMotion: reduceMotion)
     }
-
-    /// The wheel-adjustment ring leans less than navigation so its stretch
-    /// stays inside the panel at the outer edge.
-    static let adjustmentPullScale = 0.6
 }
 
 /// One animation owner for the navigation shape. Live pull values still
@@ -602,15 +598,18 @@ private struct WandAdjustArrows: View {
         ZStack {
             arrow(positive: false)
             arrow(positive: true)
-            if let up = adjustment.lastStepWasUp, !reduceMotion {
+            // Pulse around the glyph, not the whole wheel. Scaling after
+            // .position displaced off-centre arrows by tens of points on a
+            // single tick. Found and fixed by GPT-6.3 Astra.
+            if adjustment.isHeld, let up = adjustment.lastStepWasUp, !reduceMotion {
                 glyph(positive: !up)
                     .id(adjustment.sentSteps)
                     .transition(.asymmetric(insertion: .modifier(active: WandArrowFlash(phase: 0), identity: WandArrowFlash(phase: 1)),
                                             removal: .identity))
+                    .position(up ? points.negative : points.positive)
             }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.45), value: adjustment.sentSteps)
-        .animation(reduceMotion ? nil : .linear(duration: 0.05), value: adjustment.pull)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: adjustment.sentSteps)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -621,6 +620,8 @@ private struct WandAdjustArrows: View {
             : WandAdjustListeningStyle.waitingArrowOpacity
         return glyph(positive: positive)
             .opacity(lit && adjustment.isHeld ? 1 : resting)
+            .animation(reduceMotion ? nil : .linear(duration: 0.05), value: adjustment.pull)
+            .position(positive ? points.positive : points.negative)
     }
 
     private func glyph(positive: Bool) -> some View {
@@ -629,7 +630,6 @@ private struct WandAdjustArrows: View {
             .font(.system(size: WandAdjustArrowPlacement.glyphSize, weight: .heavy))
             .foregroundStyle(Color.white)
             .modifier(WandCardTextHalo(foregroundIsDark: false))
-            .position(positive ? points.positive : points.negative)
     }
 }
 
