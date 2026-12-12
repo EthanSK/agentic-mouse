@@ -1318,8 +1318,7 @@ public final class ModePickerCoordinator {
                 return ModeHUDLegendItem(
                     cell: cell,
                     actionTitle: action.actionTitle,
-                    accent: action.hudAccent,
-                    controlStatus: action == .spotifySongRadio ? .reportedBroken : .normal
+                    accent: action.hudAccent
                 )
             }
             if cell == .modeExit {

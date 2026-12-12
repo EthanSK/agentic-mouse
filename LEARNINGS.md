@@ -1,3 +1,23 @@
+## 2026-12-12 — Check the Stay listener before changing a layout
+
+A posted shortcut can succeed with Stay closed. Check the running process,
+Restore availability and actual saved frames before attributing a failure
+to display IDs. A separate macOS login item can leave Stay’s own checkbox
+off. Prefer its Start Stay at login setting and verify one registration.
+
+Only an explicit Organize Windows request may open Stay in the background.
+Launch Services can reply before Stay serves its menu. A transient AppKit
+process observer crashed during teardown in build 451. Build 452 waits for
+the same process and its menu within one deadline, without activating Stay
+or requiring Restore to be enabled before display recovery. Keep callbacks
+free of restore actions. See StayLayoutRecoveryController and its tests.
+
+Both installed mouse command paths restored a displaced window exactly once
+with Stay closed and already running. The normal restore briefly brought
+Agentic Mouse forward in both cases. A launch alone kept the original focus.
+Stop live checks as soon as the user confirms success. Use recorded evidence
+and isolated tests for further verification. — GPT-6.3 Astra
+
 ## 2026-12-11 — Quit and Launch at login have different lifetimes
 
 A Dock Quit removed the signed helper before shutdown. After reboot only a

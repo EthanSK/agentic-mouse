@@ -46,7 +46,7 @@ struct DisplayBrightnessActionExecutor {
              .zoomIn, .zoomOut, .moveToSpaceLeft, .moveToSpaceRight,
              .selectAll, .tab, .save, .copy, .paste, .showDesktop, .missionControl, .pasteStoredPassword,
              .moveWindowLeftWithMagnet, .moveWindowRightWithMagnet,
-             .showApplicationWindows, .cycleCurrentAppWindows, .organizeWindows, .spotifySongRadio, .quitApp:
+             .showApplicationWindows, .cycleCurrentAppWindows, .organizeWindows, .quitApp:
             preconditionFailure("This action is owned by ModeUtilityActionExecutor")
         }
 

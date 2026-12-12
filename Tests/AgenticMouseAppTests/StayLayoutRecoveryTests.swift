@@ -63,10 +63,20 @@ final class StayLayoutRecoveryTests: XCTestCase {
         var throwsAfterDispatch = false, changesOwner = false, changesProfile = false, cancels = false
         var revokesPermission = false, changesMode = false, updatesBuiltInModel = false
         var calls: [String] = []
+        var running = true
+        var launchSucceeds = true
+        var cancelOnLaunch = false
         init(profile: StayLayoutProfile, live: [StayLiveDisplay]) { self.profile = profile; self.live = live }
         func read<T>(_ body: (Fixture) throws -> T) rethrows -> T { lock.lock(); defer { lock.unlock() }; return try body(self) }
         var operations: StayLayoutRecoveryController.Operations {
-            .init(owner: { self.read { $0.owner } }, profile: { self.read { $0.profile } },
+            .init(owner: { self.read { $0.running ? $0.owner : nil } }, openIfNeeded: {
+                self.read {
+                    $0.calls.append("open")
+                    $0.running = $0.launchSucceeds
+                    if $0.cancelOnLaunch { $0.allowed = false }
+                    return $0.running ? $0.owner : nil
+                }
+            }, profile: { self.read { $0.profile } },
                   displays: { self.read { $0.live } }, permission: { _, _ in self.read { $0.permitted ? .ready : .permission } },
                   activate: { _, _ in try self.activate() }, restore: { _ in self.read { $0.calls.append("restore"); return $0.restoreSucceeds } })
         }
@@ -96,6 +106,40 @@ final class StayLayoutRecoveryTests: XCTestCase {
                 return state.activationSucceeds
             }
         }
+    }
+
+    func testClosedStayOpensOnceAndRunningStayKeepsTheOrdinaryShortcut() async {
+        let f = Fixture(profile: profile(), live: live(profile()))
+        f.running = false
+        let client = StayLayoutRecoveryController(operations: f.operations)
+        let status = await client.authorization()
+        XCTAssertEqual(status, .unavailable)
+        XCTAssertTrue(f.calls.isEmpty)
+        for _ in 0..<2 {
+            let result = await client.recover { true }
+            guard case .shortcutOnly = result else { return XCTFail("Expected one ordinary shortcut") }
+            XCTAssertEqual(f.calls, ["open"])
+        }
+    }
+
+    func testClosedStayNeverRestoresAfterLaunchFailureOrCancellation() async {
+        for launchSucceeds in [false, true] {
+            let f = Fixture(profile: profile(), live: live(profile(), drift: true))
+            f.running = false
+            f.launchSucceeds = launchSucceeds
+            f.cancelOnLaunch = launchSucceeds
+            let result = await StayLayoutRecoveryController(operations: f.operations).recover { f.read { $0.allowed } }
+            guard case .notConfirmed = result else { return XCTFail("No late shortcut or restore") }
+            XCTAssertEqual(f.calls, ["open"])
+        }
+    }
+
+    func testClosedStayStillRunsOneNativeRecoveryOnDrift() async {
+        let f = Fixture(profile: profile(), live: live(profile(), drift: true))
+        f.running = false
+        let result = await StayLayoutRecoveryController(operations: f.operations).recover { true }
+        XCTAssertEqual(result, .requested)
+        XCTAssertEqual(f.calls, ["open", "activate", "restore"])
     }
 
     func testRecoveryUsesSupportedActivationThenRestoreWithoutAnyStoreOrReplay() async {

@@ -25,7 +25,6 @@ public enum ModeUtilityAction: Equatable, Sendable {
     case showApplicationWindows
     case cycleCurrentAppWindows
     case organizeWindows
-    case spotifySongRadio
     case quitApp
     case pasteStoredPassword
 
@@ -51,7 +50,6 @@ public enum ModeUtilityAction: Equatable, Sendable {
         case .cycleCurrentAppWindows: return "Cycle windows"
         case .showApplicationWindows: return "App Exposé"
         case .organizeWindows: return "Organize Windows"
-        case .spotifySongRadio: return "Spotify Song Radio"
         case .quitApp: return "Quit App"
         case .pasteStoredPassword: return "PP"
         }
@@ -78,8 +76,6 @@ public enum ModeUtilityAction: Equatable, Sendable {
             return ModeHUDActionFamilyPalette.windowManagement
         case .quitApp:
             return RGBColor(red: 205, green: 56, blue: 72)
-        case .spotifySongRadio:
-            return RGBColor(red: 30, green: 215, blue: 96)
         case .pasteStoredPassword:
             return ModeHUDActionFamilyPalette.storedPassword
         case .rewindYouTubeFiveSeconds:
@@ -110,7 +106,6 @@ public enum ModeUtilityAction: Equatable, Sendable {
         case .extraUtilitiesTab: return .tab
         case .extraUtilitiesSave: return .save
         case .organizeWindows: return .organizeWindows
-        case .spotifySongRadio: return .spotifySongRadio
         case .quitApp: return .quitApp
         default: return nil
         }
@@ -122,7 +117,7 @@ public enum ModeUtilityAction: Equatable, Sendable {
     public var isDirectAction: Bool {
         switch self {
         case .selectAll, .tab, .save, .rewindYouTubeFiveSeconds, .openIntelligenceOnDemand,
-             .cycleCurrentAppWindows, .organizeWindows, .spotifySongRadio, .quitApp, .pasteStoredPassword:
+             .cycleCurrentAppWindows, .organizeWindows, .quitApp, .pasteStoredPassword:
             return true
         case .increaseDisplayBrightness, .decreaseDisplayBrightness,
              .zoomIn, .zoomOut, .moveToSpaceLeft, .moveToSpaceRight,

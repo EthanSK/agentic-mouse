@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import OSLog
 
 /// A finite client of Stay's supported scripting commands, called only by the
 /// existing explicit Organize Windows transaction. It owns no input or layout.
@@ -19,6 +20,7 @@ actor StayLayoutRecoveryController {
     }
     struct Operations: Sendable {
         var owner: @Sendable () -> Owner?
+        var openIfNeeded: @Sendable () async -> Owner? = { nil }
         var profile: @Sendable () throws -> StayLayoutProfile
         var displays: @Sendable () throws -> [StayLiveDisplay]
         var permission: @Sendable (Owner, Bool) -> Authorization
@@ -26,6 +28,7 @@ actor StayLayoutRecoveryController {
         var restore: @Sendable (Owner) throws -> Bool
     }
     private let operations: Operations
+    private let log = Logger(subsystem: "com.ethan.agentic-mouse", category: "Stay")
     private var hasTransaction = false
 
     init(operations: Operations = StayLayoutRecoveryController.production) { self.operations = operations }
@@ -41,8 +44,21 @@ actor StayLayoutRecoveryController {
         hasTransaction = true
         defer { hasTransaction = false }
         guard !Task.isCancelled, await isAllowed() else { return .notConfirmed("Organize Windows admission is no longer current") }
-        guard let owner = operations.owner(), let profile = try? operations.profile(),
-              let before = try? operations.displays() else { return .shortcutOnly("Saved display metadata or Stay owner is unavailable") }
+        let owner: Owner
+        if let running = operations.owner() {
+            owner = running
+        } else {
+            let started = ProcessInfo.processInfo.systemUptime
+            log.notice("Organize Windows waiting for Stay to launch in the background")
+            guard let opened = await operations.openIfNeeded(), !Task.isCancelled, await isAllowed(),
+                  operations.owner() == opened else {
+                return .notConfirmed("Stay failed to become ready or the request expired")
+            }
+            owner = opened
+            log.notice("Stay ready after \(Int((ProcessInfo.processInfo.systemUptime - started) * 1000)) ms")
+        }
+        guard let profile = try? operations.profile(),
+              let before = try? operations.displays() else { return .shortcutOnly("Saved display metadata is unavailable") }
         let plan = StayRecoveryPlan.make(profile: profile, live: before)
         guard case .activate(let pairs) = plan else {
             return .shortcutOnly(plan == .unchanged ? "Saved displays already match" : "Displays are unknown, incompatible or ambiguous")
@@ -86,14 +102,70 @@ actor StayLayoutRecoveryController {
         }
     }
 
+    private static let bundleID = "com.cordlessdog.Stay"
+
+    private static func runningApps() -> [NSRunningApplication] {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).filter { !$0.isTerminated }
+    }
+
+    private static func readyOwner() -> Owner? {
+        let apps = runningApps()
+        guard apps.count == 1, let app = apps.first, app.isFinishedLaunching, let executable = app.executableURL,
+              let owner = Owner.read(app.processIdentifier), owner.path == executable.path else { return nil }
+        return owner
+    }
+
+    /// Only an explicit Organize Windows press opens Stay. A late Launch
+    /// Services reply can never post the shortcut. Found and fixed by GPT-6.3 Astra.
+    private static func openForRestore() async -> Owner? {
+        guard !Task.isCancelled else { return nil }
+        let apps = runningApps()
+        guard apps.count <= 1 else { return nil }
+        let deadline = ContinuousClock.now.advanced(by: .seconds(8))
+        let pid: pid_t
+        if let app = apps.first {
+            pid = app.processIdentifier
+        } else {
+            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID),
+                  Bundle(url: url)?.bundleIdentifier == bundleID else { return nil }
+            let options = NSWorkspace.OpenConfiguration()
+            options.activates = false
+            options.createsNewApplicationInstance = false
+            options.promptsUserIfNeeded = false
+            let (events, reply) = AsyncStream<pid_t>.makeStream()
+            let timeout = Task {
+                try? await Task.sleep(until: deadline, clock: .continuous)
+                reply.finish()
+            }
+            defer { timeout.cancel(); reply.finish() }
+            NSWorkspace.shared.openApplication(at: url, configuration: options) { app, error in
+                if error == nil, let app, app.bundleIdentifier == bundleID { reply.yield(app.processIdentifier) }
+                reply.finish()
+            }
+            var iterator = events.makeAsyncIterator()
+            guard let launched = await iterator.next() else { return nil }
+            pid = launched
+        }
+        // Stay can report finished launching before its menu or shortcut
+        // exists. Only during this press, wait for the same process to serve
+        // its menu. Do not require Restore to be enabled before drift recovery.
+        // Observing a transient NSRunningApplication with KVO crashed on
+        // teardown. Found and fixed by GPT-6.3 Astra.
+        guard let launched = Owner.read(pid) else { return nil }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.12)
+        while !Task.isCancelled, ContinuousClock.now < deadline, Owner.read(pid) == launched {
+            var bar: CFTypeRef?
+            if readyOwner() == launched,
+               AXUIElementCopyAttributeValue(app, kAXExtrasMenuBarAttribute as CFString, &bar) == .success,
+               bar != nil, ContinuousClock.now < deadline { return launched }
+            do { try await Task.sleep(for: .milliseconds(75)) } catch { return nil }
+        }
+        return nil
+    }
+
     private static var production: Operations {
-        .init(owner: {
-            let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.cordlessdog.Stay")
-                .filter { !$0.isTerminated }
-            guard apps.count == 1, let app = apps.first, let executable = app.executableURL,
-                  let owner = Owner.read(app.processIdentifier), owner.path == executable.path else { return nil }
-            return owner
-        }, profile: {
+        .init(owner: { readyOwner() }, openIfNeeded: { await openForRestore() }, profile: {
             try StayLayoutMetadataReader().read(name: "Agentic Mouse Layout v1")
         }, displays: {
             var count: UInt32 = 0

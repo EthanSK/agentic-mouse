@@ -67,7 +67,7 @@ struct SystemOverviewActionExecutor {
              .rewindYouTubeFiveSeconds, .openIntelligenceOnDemand, .zoomIn, .zoomOut,
              .moveToSpaceLeft, .moveToSpaceRight, .selectAll, .tab, .save, .copy, .paste, .cycleCurrentAppWindows,
              .moveWindowLeftWithMagnet, .moveWindowRightWithMagnet,
-             .organizeWindows, .spotifySongRadio, .quitApp,
+             .organizeWindows, .quitApp,
              .pasteStoredPassword:
             preconditionFailure("SystemOverviewActionExecutor only owns macOS overview actions")
         }
