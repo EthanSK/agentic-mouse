@@ -313,12 +313,19 @@ enum WandRadialFocusStyle {
     }
 }
 
-/// One animation owner for the navigation shape. Live pull values still
-/// update immediately, but must not start a new 30 ms animation on the same
-/// animatable vector: that used to cut an in-flight card spring short.
+/// Ethan’s “jelly selector” can preview another wedge while the centre
+/// stays selected. Retarget the same spring on either change so a reversal
+/// starts from the displayed pose. Leave live pull out of the trigger:
+/// small changes in reach must not restart the spring on every packet.
+private struct WandNavigationTarget: Equatable {
+    let cell: PhysicalCell
+    let aim: PhysicalCell?
+}
+
 extension View {
     func wandNavigationMotion(focus: ModeHUDPointerFocus, reduceMotion: Bool) -> some View {
-        animation(WandRadialFocusStyle.slideAnimation(reduceMotion: reduceMotion), value: focus.cell)
+        animation(WandRadialFocusStyle.slideAnimation(reduceMotion: reduceMotion),
+                  value: WandNavigationTarget(cell: focus.cell, aim: focus.aim))
     }
 }
 

@@ -15,9 +15,10 @@ final class WandCreatingChatIndicatorTests: XCTestCase {
             WandReviewIndicatorView(content: .review("files"))
             WandReviewIndicatorView(content: .creatingChat)
             WandReviewIndicatorView(content: .repeatKeysHint)
-            WandReviewIndicatorView(content: .review("changes"), maximumWidth: 1024)
-            // Narrow-screen fallback: the clamped width still keeps one line each.
+            WandReviewIndicatorView(content: .review("changes"), maximumWidth: 420)
             WandReviewIndicatorView(content: .review("files"), maximumWidth: 420)
+            WandReviewIndicatorView(content: .review("changes"), maximumWidth: 300)
+            WandReviewIndicatorView(content: .review("files"), maximumWidth: 300)
         }.padding(24).background(Color(white: 0.14))
         let renderer = ImageRenderer(content: view)
         renderer.scale = 2
@@ -102,25 +103,20 @@ final class WandCreatingChatIndicatorTests: XCTestCase {
         XCTAssertEqual(slot.currentContent, .review("files"), "toggling swaps content in the same slot")
     }
 
-    /// Ethan, 2026-10-30: "This shouldn't be double line ... The subtext can be
-    /// smaller, and the whole pill can be wider ... single line for title and
-    /// then single line for the subtitle text ... separated by a dot ...
-    /// vertically centered". Then: "Hold to stage selection", not commit, and
-    /// "double click for stage files mode".
-    func testReviewReminderIsOneTitleLineThenOneDotSeparatedSubtitleLine() {
+    func testReviewReminderKeepsTheInstructionsAndTheOtherModeAsDestination() {
         let changes = WandIndicatorContent.review("changes"), files = WandIndicatorContent.review("files")
         XCTAssertEqual(changes.title, "Review changes")
-        XCTAssertEqual(changes.hints, ["Circle clockwise or anticlockwise to add; reverse to remove",
+        XCTAssertEqual(changes.hintRows(compact: false).flatMap { $0 }, ["Circle clockwise or anticlockwise to add; reverse to remove",
                                      "Hold to stage selection", "Single click to exit",
                                      "Double-click for Stage files mode"])
         XCTAssertEqual(files.title, "Stage files")
-        XCTAssertEqual(files.hints, ["Circle clockwise or anticlockwise to add; reverse to remove",
+        XCTAssertEqual(files.hintRows(compact: false).flatMap { $0 }, ["Circle clockwise or anticlockwise to add; reverse to remove",
                                    "Hold to stage selection", "Single click to exit",
                                    "Double-click for Review changes mode"])
-        XCTAssertEqual(WandIndicatorContent.creatingChat.hints, [])
-        XCTAssertEqual(WandIndicatorContent.repeatKeysHint.hints, [])
+        XCTAssertEqual(WandIndicatorContent.creatingChat.hintRows(compact: false).flatMap { $0 }, [])
+        XCTAssertEqual(WandIndicatorContent.repeatKeysHint.hintRows(compact: false).flatMap { $0 }, [])
         for content in [changes, files, .creatingChat, .repeatKeysHint] as [WandIndicatorContent] {
-            for text in [content.title] + content.hints {
+            for text in [content.title] + content.hintRows(compact: false).flatMap({ $0 }) {
                 XCTAssertFalse(text.contains("("), "no bracketed hint: \(text)")
                 XCTAssertFalse(text.lowercased().contains("commit"), "staging is never called commit: \(text)")
                 XCTAssertFalse(text.lowercased().contains("whether"), text)
@@ -134,17 +130,19 @@ final class WandCreatingChatIndicatorTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(V.titleSize, 20)
         XCTAssertLessThan(V.detailSize, V.titleSize)
         XCTAssertGreaterThanOrEqual(V.detailSize, 14)
-        for content in [.review("changes"), .review("files"), .creatingChat, .repeatKeysHint] as [WandIndicatorContent] {
-            let size = V.size(for: content)
-            let titleWidth = V.titleLineWidth(content.title)
-            let hintWidth = V.hintLineWidth(content.hints)
-            // Each line's ends stay clear of the capsule's curve at its row.
-            let room = size.width - 2 * V.contentInset(height: size.height, lines: content.hints.isEmpty ? 1 : 2)
-            XCTAssertLessThanOrEqual(titleWidth, room, content.title)
-            XCTAssertLessThanOrEqual(hintWidth, room, content.hints.joined(separator: " · "))
-            XCTAssertLessThanOrEqual(size.width, 1280, "the four requested instructions fit a Mac display")
+        for content in [WandIndicatorContent.review("changes"), .review("files")] {
+            let natural = V.layout(for: content)
+            XCTAssertEqual(natural.rows.map(\.count), [1, 2, 1])
+            XCTAssertEqual(natural.titleScale, 1)
+            XCTAssertEqual(natural.hintScale, 1)
+            XCTAssertLessThan(natural.size.width, 550)
+            XCTAssertLessThan(natural.size.height, 125)
         }
-        XCTAssertGreaterThan(V.size(for: .review("files")).width, 340, "the review pill grew instead of wrapping")
+        for status in [WandIndicatorContent.creatingChat, .repeatKeysHint] {
+            let layout = V.layout(for: status)
+            XCTAssertEqual(layout.size.height, V.singleLineHeight)
+            XCTAssertTrue(layout.rows.isEmpty)
+        }
         XCTAssertGreaterThan(V.hintLineWidth(["A", "B"]), V.hintLineWidth(["A"]) + V.hintLineWidth(["B"]), "the dot and its gaps take room")
     }
 
@@ -163,19 +161,26 @@ final class WandCreatingChatIndicatorTests: XCTestCase {
 
     /// The pill's width never exceeds the visible screen; placement still centres it.
     func testPillFrameStaysOnANarrowScreen() {
-        let size = WandReviewIndicatorView.size(for: .review("files"), maximumWidth: 300)
-        XCTAssertEqual(size.width, 300)
-        let natural = WandReviewIndicatorView.lineScales(for: .review("files"), maximumWidth: nil)
-        XCTAssertEqual(natural.title, 1); XCTAssertEqual(natural.hints, 1)
-        let narrow = WandReviewIndicatorView.lineScales(for: .review("files"), maximumWidth: 420)
-        XCTAssertLessThan(narrow.hints, 1, "a narrow screen shrinks the whole subtitle line evenly")
-        let clamped = WandReviewIndicatorView.size(for: .review("files"), maximumWidth: 420)
-        let room = clamped.width - 2 * WandReviewIndicatorView.contentInset(height: clamped.height, lines: 2)
-        XCTAssertLessThanOrEqual(WandReviewIndicatorView.hintLineWidth(WandIndicatorContent.review("files").hints, scale: narrow.hints), room,
-                                 "measured at its shrunken size, the whole subtitle still fits")
-        let smallDisplay = WandReviewIndicatorView.lineScales(for: .review("files"), maximumWidth: 1024)
-        XCTAssertGreaterThanOrEqual(WandReviewIndicatorView.detailSize * smallDisplay.hints, 12,
-                                   "a narrow Mac display keeps the four hints readable")
+        typealias V = WandReviewIndicatorView
+        for content in [WandIndicatorContent.review("changes"), .review("files")] {
+            let instructions = content.hintRows(compact: false).flatMap { $0 }.joined(separator: " ")
+            for width: CGFloat in [1440, 1024, 500, 420, 300] {
+                let plan = V.layout(for: content, maximumWidth: width)
+                let room = plan.size.width - 2 * plan.inset
+                XCTAssertLessThanOrEqual(plan.size.width, width)
+                XCTAssertEqual(plan.rows.flatMap { $0 }.joined(separator: " "), instructions)
+                XCTAssertEqual(plan.rows.count, width >= 420 ? 3 : 5)
+                XCTAssertGreaterThanOrEqual(V.detailSize * plan.hintScale, 12, "width \(width)")
+                XCTAssertLessThanOrEqual(V.titleLineWidth(content.title, scale: plan.titleScale), room)
+                for row in plan.rows {
+                    XCTAssertLessThanOrEqual(V.hintLineWidth(row, scale: plan.hintScale), room)
+                }
+                if ProcessInfo.processInfo.environment["AGENTIC_MOUSE_WAND_STATUS_RENDER"] != nil {
+                    print(content.title, width, plan.size, plan.rows.count, V.detailSize * plan.hintScale)
+                }
+            }
+        }
+        let size = V.size(for: .review("files"), maximumWidth: 300)
         let frame = WandHUDPlacement.frame(size: size, visible: NSRect(x: 0, y: 0, width: 324, height: 600), recorderFrames: [])
         XCTAssertGreaterThanOrEqual(frame.minX, 0)
         XCTAssertLessThanOrEqual(frame.maxX, 324)

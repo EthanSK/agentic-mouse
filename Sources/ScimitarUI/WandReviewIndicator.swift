@@ -26,7 +26,7 @@ enum WandIndicatorContent: Equatable {
         case .repeatKeysHint: return "cursorarrow.click.2"
         }
     }
-    /// Short hints for the one subtitle line, shown separated by a centred dot.
+    /// Keep related instructions together. Only hints sharing a row need a dot.
     /// Ethan (2026-10-30): "Just say hold to stage selection, do the actual
     /// action" (it stages the selection; it is not a Git commit), and
     /// "double click for stage files mode. ... Use the word mode for things
@@ -34,12 +34,15 @@ enum WandIndicatorContent: Equatable {
     /// Ethan (2026-12-11): "Single click to exit" and explain the circles.
     /// Either direction can build a selection; reversing removes from that
     /// pending selection, without staging it. — GPT-6.1 Sol
-    var hints:[String] {
-        guard case .review(let mode)=self else { return [] }
-        return ["Circle clockwise or anticlockwise to add; reverse to remove",
-                "Hold to stage selection",
-                "Single click to exit",
-                "Double-click for \(WandReviewIndicatorView.toggleDestination(for:mode)) mode"]
+    func hintRows(compact: Bool) -> [[String]] {
+        guard case .review(let mode) = self else { return [] }
+        let directions = "Circle clockwise or anticlockwise"
+        let selection = "to add; reverse to remove"
+        let hold = "Hold to stage selection"
+        let exit = "Single click to exit"
+        let toggle = "Double-click for \(WandReviewIndicatorView.toggleDestination(for: mode)) mode"
+        if compact { return [[directions], [selection], [hold], [exit], [toggle]] }
+        return [[directions + " " + selection], [hold, exit], [toggle]]
     }
 }
 
@@ -99,7 +102,7 @@ public final class WandReviewIndicator {
         let rootView=WandReviewIndicatorView(content:content,maximumWidth:maximumWidth)
         if let panel {
             // Same panel and anchor: swapping content keeps the pill's
-            // centre; only the review reminder's subtitle line makes it taller.
+            // centre; only the review reminder needs extra height.
             if panel.frame.size != frame.size { panel.setFrame(frame,display:true) }
             else { panel.setFrameOrigin(frame.origin) }
             if shown != content || hosting?.rootView.maximumWidth != maximumWidth {shown=content;hosting?.rootView=rootView}
@@ -119,12 +122,8 @@ public final class WandReviewIndicator {
     }
 
 }
-/// The wand's floating pill: one title line, then (only when there are hints)
-/// one smaller subtitle line of short hints separated by a vertically centred
-/// dot. Ethan (2026-10-30): "single line for title and then single line for
-/// the subtitle text. And they can be separated by a dot ... vertically
-/// centered ... do that everywhere". The pill widens to fit both lines at
-/// full size instead of wrapping; size, tests and drawing share these metrics.
+/// Ethan (2026-12-13): put the instructions over “two or three lines”
+/// instead of one very wide strip. Keep the status-only pills unchanged.
 struct WandReviewIndicatorView:View {
     let content:WandIndicatorContent
     /// The visible screen's limit; nil measures the natural width.
@@ -179,7 +178,7 @@ struct WandReviewIndicatorView:View {
         (iconSize+iconGap)*scale+textWidth(title,size:titleSize*scale,weight:.semibold)
     }
     private static func contentHeight(lines:Int)->CGFloat {
-        lines<2 ? lineHeight(titleFont) : lineHeight(titleFont)+lineSpacing+lineHeight(detailFont)
+        lineHeight(titleFont) + CGFloat(lines - 1) * (lineSpacing + lineHeight(detailFont))
     }
     /// Horizontal inset for a pill `height` tall: the side padding plus how far
     /// the capsule's round ends cut into the outermost rows.
@@ -187,46 +186,71 @@ struct WandReviewIndicatorView:View {
         let radius=height/2,reach=min(radius,contentHeight(lines:lines)/2)
         return ceil(sidePadding+radius-sqrt(radius*radius-reach*reach))
     }
-    static func size(for content:WandIndicatorContent,maximumWidth:CGFloat?=nil)->NSSize {
-        let lines=content.hints.isEmpty ? 1 : 2
-        let height=lines<2 ? singleLineHeight : ceil(contentHeight(lines:2)+2*verticalPadding)
-        var width=ceil(max(titleLineWidth(content.title),hintLineWidth(content.hints))+2*contentInset(height:height,lines:lines))
-        if lines<2 { width=max(width,singleLineMinimumWidth) }
-        if let maximumWidth { width=min(width,maximumWidth) }
-        return NSSize(width:width,height:height)
+    struct Layout {
+        let size: NSSize
+        let rows: [[String]]
+        let inset: CGFloat
+        let titleScale: CGFloat
+        let hintScale: CGFloat
+    }
+
+    /// The panel and SwiftUI use the same rows, including the separator widths
+    /// and clearance at the capsule ends. Reflow before shrinking below 12 pt.
+    static func layout(for content: WandIndicatorContent, maximumWidth: CGFloat? = nil) -> Layout {
+        func fit(compact: Bool) -> Layout {
+            let rows = content.hintRows(compact: compact)
+            let lines = 1 + rows.count
+            let height = rows.isEmpty ? singleLineHeight : ceil(contentHeight(lines: lines) + 2 * verticalPadding)
+            let fullInset = contentInset(height: height, lines: lines)
+            func widestHint(_ scale: CGFloat) -> CGFloat {
+                rows.map { hintLineWidth($0, scale: scale) }.max() ?? 0
+            }
+            let textWidth = max(titleLineWidth(content.title), widestHint(1))
+            let natural = max(singleLineMinimumWidth, ceil(textWidth + 2 * fullInset))
+            let width = min(maximumWidth ?? natural, natural)
+            // Spend optional side padding before reducing the font. Keep
+            // clearance for the full capsule curve even in a 300 pt window.
+            let minimumInset = fullInset - sidePadding + 2
+            let availableInset = floor((width - textWidth) / 2)
+            let inset = rows.isEmpty ? fullInset : min(fullInset, max(minimumInset, availableInset))
+            let room = width - 2 * inset
+            // Remeasure at the actual size: small type is relatively wider.
+            func scale(_ measure: (CGFloat) -> CGFloat) -> CGFloat {
+                if measure(1) <= room { return 1 }
+                var low: CGFloat = 0.1
+                var high: CGFloat = 1
+                for _ in 0..<10 {
+                    let mid = (low + high) / 2
+                    if measure(mid) <= room { low = mid } else { high = mid }
+                }
+                return low
+            }
+            return Layout(size: NSSize(width: width, height: height), rows: rows, inset: inset,
+                          titleScale: scale { titleLineWidth(content.title, scale: $0) },
+                          hintScale: scale(widestHint))
+        }
+        let regular = fit(compact: false)
+        return regular.hintScale * detailSize < 12 ? fit(compact: true) : regular
+    }
+
+    static func size(for content: WandIndicatorContent, maximumWidth: CGFloat? = nil) -> NSSize {
+        layout(for: content, maximumWidth: maximumWidth).size
     }
     /// The mode a double click switches to from `mode`.
     static func toggleDestination(for mode:String)->String {
         mode == "changes" ? "Stage files" : "Review changes"
     }
-    /// 1 at the natural width. Only a screen narrower than the pill shrinks a
-    /// whole line, its dot and gaps included, so all hints stay complete.
-    /// The extra exit/selection instructions may need less than the former
-    /// half-size floor on an exceptionally narrow screen. — GPT-6.1 Sol
-    static func lineScales(for content:WandIndicatorContent,maximumWidth:CGFloat?)->(title:CGFloat,hints:CGFloat) {
-        let size=size(for:content,maximumWidth:maximumWidth)
-        let room=size.width-2*contentInset(height:size.height,lines:content.hints.isEmpty ? 1 : 2)
-        // Measured at each candidate size: small type is relatively wider.
-        func scale(_ width:(CGFloat)->CGFloat)->CGFloat {
-            var s=max(0.1,min(1,room/max(1,width(1))))
-            while s>0.1 && width(s)>room { s-=0.01 }
-            return s
-        }
-        return (scale{titleLineWidth(content.title,scale:$0)},
-                content.hints.isEmpty ? 1 : scale{hintLineWidth(content.hints,scale:$0)})
-    }
     var body:some View {
-        let size=Self.size(for:content,maximumWidth:maximumWidth)
-        let scales=Self.lineScales(for:content,maximumWidth:maximumWidth)
+        let layout = Self.layout(for: content, maximumWidth: maximumWidth)
         VStack(spacing:Self.lineSpacing) {
-            HStack(spacing:Self.iconGap*scales.title) {
-                Image(systemName:content.systemImage).font(.system(size:Self.iconSize*scales.title,weight:.semibold))
-                Text(content.title).font(.system(size:Self.titleSize*scales.title,weight:.semibold,design:.rounded))
+            HStack(spacing:Self.iconGap*layout.titleScale) {
+                Image(systemName:content.systemImage).font(.system(size:Self.iconSize*layout.titleScale,weight:.semibold))
+                Text(content.title).font(.system(size:Self.titleSize*layout.titleScale,weight:.semibold,design:.rounded))
             }
-            if !content.hints.isEmpty {
-                let s=scales.hints
+            ForEach(Array(layout.rows.enumerated()), id: \.offset) { _, row in
+                let s = layout.hintScale
                 HStack(alignment:.center,spacing:Self.dotGap*s) {
-                    ForEach(Array(content.hints.enumerated()),id:\.offset) { index,hint in
+                    ForEach(Array(row.enumerated()),id:\.offset) { index,hint in
                         if index>0 {
                             Circle().frame(width:Self.dotDiameter*s,height:Self.dotDiameter*s)
                                 .offset(y:-Self.dotLift*s).accessibilityHidden(true)
@@ -238,8 +262,10 @@ struct WandReviewIndicatorView:View {
         }
             .foregroundStyle(Color.black)
             .lineLimit(1)
-            .padding(.horizontal,Self.contentInset(height:size.height,lines:content.hints.isEmpty ? 1 : 2))
-            .frame(width:size.width,height:size.height)
+            // A wide SF Symbol such as the eye must not truncate the title.
+            .fixedSize(horizontal: !layout.rows.isEmpty, vertical: false)
+            .padding(.horizontal,layout.inset)
+            .frame(width:layout.size.width,height:layout.size.height)
             .background(fill,in:Capsule())
             .overlay(Capsule().strokeBorder(.white.opacity(0.28),lineWidth:1))
             .accessibilityElement(children:.combine)
