@@ -5,7 +5,7 @@ import SwiftUI
 import XCTest
 
 /// Exercise the SwiftUI modifier with the navigator's actual focus packets.
-/// Inspect transactions offscreen so neither refresh rate nor timing decides the result.
+/// Observe the transaction for each packet, independent of the display refresh rate.
 @MainActor
 final class WandPreviewMotionTests: XCTestCase {
     func testPreviewRetargetsAcrossTwelveAndBackWithoutChangingSelection() throws {
@@ -39,17 +39,37 @@ final class WandPreviewMotionTests: XCTestCase {
         let trace = PreviewTrace()
         let host = NSHostingView(rootView: PreviewProbe(model: model, geometry: WandWheelGeometry(layout: layout),
                                                         reduceMotion: reduceMotion, trace: trace))
-        host.frame = NSRect(x: 0, y: 0, width: 820, height: 820)
+        // On the macOS 15 runner, a detached hosting view produced no
+        // transactions on layout. Mount and measure the initial pose, then
+        // wait for each focus update before submitting the next packet.
+        let panel = HUDPanel(contentRect: NSRect(x: 0, y: 0, width: 820, height: 820))
+        defer { panel.close() }
+        panel.contentView = host
+        if ProcessInfo.processInfo.environment["AGENTIC_MOUSE_ALLOW_VISIBLE_UI_TESTS"] == "1" {
+            panel.orderFrontRegardless()
+        }
+        _ = host.fittingSize
         host.layoutSubtreeIfNeeded()
 
+        func observe(_ focus: ModeHUDPointerFocus?, line: UInt = #line) throws -> Bool {
+            let target = try XCTUnwrap(focus, line: line)
+            host.layoutSubtreeIfNeeded()
+            if trace.focus != target {
+                let arrived = XCTestExpectation(description: "SwiftUI rendered the current Wand focus")
+                trace.onRender = { if $0 == target { arrived.fulfill() } }
+                defer { trace.onRender = nil }
+                wait(for: [arrived], timeout: 2)
+            }
+            XCTAssertEqual(trace.focus, target, line: line)
+            return try XCTUnwrap(trace.animated, line: line)
+        }
+
         func check(_ index: Int, reach: Double, changesTarget: Bool, line: UInt = #line) {
-            trace.animated = nil
             aim(index, reach: reach)
             let onCenter = reach < 1
             XCTAssertEqual(model.pointerFocus?.cell, onCenter ? center : layout.ring[index], line: line)
             XCTAssertEqual(model.pointerFocus?.aim, onCenter ? layout.ring[index] : nil, line: line)
-            host.layoutSubtreeIfNeeded()
-            XCTAssertEqual(trace.animated, changesTarget && !reduceMotion, line: line)
+            XCTAssertEqual(try observe(model.pointerFocus, line: line), changesTarget && !reduceMotion, line: line)
         }
 
         check(0, reach: 0.9, changesTarget: true)
@@ -63,7 +83,16 @@ final class WandPreviewMotionTests: XCTestCase {
 }
 
 private final class PreviewTrace {
-    var animated: Bool?
+    private(set) var focus: ModeHUDPointerFocus?
+    private(set) var animated: Bool?
+    var onRender: ((ModeHUDPointerFocus) -> Void)?
+
+    func record(_ next: ModeHUDPointerFocus, animated: Bool) {
+        guard next != focus else { return }
+        focus = next
+        self.animated = animated
+        onRender?(next)
+    }
 }
 
 private struct PreviewProbe: View {
@@ -80,7 +109,7 @@ private struct PreviewProbe: View {
                                    wedge: wedge.expanded(by: WandWheelMetrics.focusOutset),
                                    discRadius: WandWheelMetrics.centerRadius + WandWheelMetrics.focusOutset)
                 .stroke(Color.white)
-                .transaction { trace.animated = $0.animation != nil }
+                .transaction { trace.record(focus, animated: $0.animation != nil) }
                 .wandNavigationMotion(focus: focus, reduceMotion: reduceMotion)
         }
     }
