@@ -5,7 +5,7 @@ import ScimitarKit
 @MainActor
 final class YouTubeScrubHoldController {
     static let holdThreshold: TimeInterval = 0.35
-    static let lockThreshold: TimeInterval = 3
+    static let lockThreshold: TimeInterval = 2
 
     // A release can unlock only the request that was already locked at its
     // press. Overlapping presses on two mice must never unlock a later one. — GPT-6.3 Astra

@@ -4108,6 +4108,6 @@ The two approved top recording buttons now use Agent Flow's existing source-tagg
 
 ## 2026-12-13 — Lock the existing YouTube speed request on release
 
-For the Default YouTube button, count three seconds from the physical press using the two input timestamps. The 350 ms threshold still starts temporary speed. Retaining the original request keeps its player and original playback rate across release. Starting a second speed request can replace that saved rate. Only a later hold that started with the same lock may unlock it on release. Keep the fast rewind tap and Chrome mode’s separate double-click gesture independent.
+For the Default YouTube button, count two seconds from the physical press using the two input timestamps. The 350 ms threshold still starts temporary speed. Retaining the original request keeps its player and original playback rate across release. Starting a second speed request can replace that saved rate. Only a later hold that started with the same lock may unlock it on release. Keep the fast rewind tap and Chrome mode’s separate double-click gesture independent.
 
 The wheel monitor calls its clear callback when arming a new control, including the next YouTube press. Preserve the released lock through that transition. A real teardown clears the owning lock. The first wheel event, wheel click or volume chord ends speed before its own action. Check with a nonstandard starting rate such as 1.25×, overlapping mice and a delayed release callback.

@@ -232,7 +232,7 @@ final class YouTubeScrubHoldControllerTests: XCTestCase {
         XCTAssertEqual(h.events.last, ChromeYouTubeSpeedHoldController.endNotification)
     }
 
-    func testRepeatedSubThreeSecondHoldsStayMomentary() {
+    func testRepeatedSubTwoSecondHoldsStayMomentary() {
         let h = Harness()
         for _ in 0..<3 {
             h.press()
@@ -245,14 +245,14 @@ final class YouTubeScrubHoldControllerTests: XCTestCase {
         XCTAssertTrue(h.overrides.isEmpty)
     }
 
-    func testThreeSecondsLocksTheExistingSpeedUntilNextHoldReleaseOnEitherMouse() {
+    func testTwoSecondsLocksTheExistingSpeedUntilNextHoldReleaseOnEitherMouse() {
         for source in [MouseSource.corsair, .razer] {
             for next in [MouseSource.corsair, .razer] {
-                for duration in [0.4, 4.0] {
+                for duration in [0.4, 2.0, 4.0] {
                     let h = Harness()
                     h.press(source)
                     h.advance(0.35)
-                    h.advance(2.65)
+                    h.advance(1.65)
                     XCTAssertFalse(h.hold.release(source: source))
                     XCTAssertEqual(h.locks, [source])
                     XCTAssertTrue(h.renewal.isRunning)
@@ -277,11 +277,11 @@ final class YouTubeScrubHoldControllerTests: XCTestCase {
         let h = Harness()
         h.hold.press(source: .razer, volumeModifierActive: false, inputTime: 1)
         h.advance(6)
-        XCTAssertFalse(h.hold.release(source: .razer, inputTime: 3.999))
+        XCTAssertFalse(h.hold.release(source: .razer, inputTime: 2.999))
         XCTAssertFalse(h.renewal.isRunning)
         h.hold.press(source: .razer, volumeModifierActive: false, inputTime: 10)
         h.advance(0.4)
-        XCTAssertFalse(h.hold.release(source: .razer, inputTime: 13))
+        XCTAssertFalse(h.hold.release(source: .razer, inputTime: 12))
         XCTAssertTrue(h.renewal.isRunning)
         h.hold.press(source: .razer, volumeModifierActive: false, inputTime: 14)
         XCTAssertTrue(h.hold.release(source: .razer, inputTime: 14.1))
@@ -414,16 +414,16 @@ final class YouTubeScrubHoldControllerTests: XCTestCase {
                               didObserveWheelInput: release.didObserveWheelInput)
             }
             wheel.setActive(.youtubeScrub, for: source, inputTime: 10)
-            h.advance(3)
-            wheel.setActive(nil, for: source, inputTime: 13)
-            wheel.setActive(.youtubeScrub, for: source, inputTime: 13.1)
+            h.advance(2)
+            wheel.setActive(nil, for: source, inputTime: 12)
+            wheel.setActive(.youtubeScrub, for: source, inputTime: 12.1)
             XCTAssertTrue(h.renewal.isRunning)
             XCTAssertFalse(wheel.isYouTubeVolumeModifierActive(for: source))
             try h.scroll()
             XCTAssertEqual(h.steps.map(\.control), [.youtubeVolume])
             XCTAssertEqual(h.eventsAtSeek.first?.last, ChromeYouTubeSpeedHoldController.endNotification)
             h.advance(5)
-            wheel.setActive(nil, for: source, inputTime: 18.1)
+            wheel.setActive(nil, for: source, inputTime: 17.1)
             XCTAssertEqual(h.locks, [source])
             XCTAssertFalse(h.renewal.isRunning)
         }

@@ -237,10 +237,6 @@ public enum DefaultMapLegend {
     ) -> [ModeHUDLegendItem] {
         PhysicalCell.all.map { cell in
             let assignment = DefaultMouseMapping.assignment(for: cell, source: source)
-            // Ethan reported the held volume route broken. Software checks do
-            // not clear the physical-acceptance marker. — GPT-6.1 Sol
-            let controlStatus: ModeHUDControlStatus = source.isPhysicalAdapter && cell == .youtubeScrubWheelControl
-                ? .reportedBroken : .normal
             let title: String
             var gesture: ModeHUDGesture?
             if source == .wand, cell == .modeExit {
@@ -337,8 +333,7 @@ public enum DefaultMapLegend {
                     gesture: gesture,
                     accent: itemAccent,
                     destinationModeAccent: destinationModeAccent,
-                    appBackdrop: appBackdrop,
-                    controlStatus: controlStatus
+                    appBackdrop: appBackdrop
                 )
             }
             return ModeHUDLegendItem(
@@ -346,8 +341,7 @@ public enum DefaultMapLegend {
                 actionTitle: title,
                 accent: itemAccent,
                 destinationModeAccent: destinationModeAccent,
-                appBackdrop: appBackdrop,
-                controlStatus: controlStatus
+                appBackdrop: appBackdrop
             )
         }
     }

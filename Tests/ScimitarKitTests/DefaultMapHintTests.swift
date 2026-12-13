@@ -3,14 +3,19 @@ import XCTest
 @testable import ScimitarKit
 
 final class DefaultMapHintCommandTests: XCTestCase {
-    func testReportedVolumeFailureRemainsMarkedUntilPhysicalAcceptance() throws {
-        for source in [MouseSource.corsair, .razer] {
-            let item = try XCTUnwrap(DefaultMapLegend.snapshot(source: source).legend.first { $0.cell == .youtubeScrubWheelControl })
-            XCTAssertEqual(item.controlStatus, .reportedBroken)
+    func testAcceptedYouTubeControlShowsJustThePrintedButtonWithAndWithoutVolume() throws {
+        for (source, label) in [(MouseSource.corsair, "Corsair 6"), (.razer, "Razer 4")] {
+            for volume in [false, true] {
+                let hud = DefaultMapLegend.snapshot(source: source, youtubeVolumeModifierActive: volume)
+                let item = try XCTUnwrap(hud.legend.first { $0.cell == .youtubeScrubWheelControl })
+                XCTAssertEqual(item.controlStatus, .normal)
+                XCTAssertEqual(item.printedControlLabel(on: source), label)
+            }
         }
         let item = try XCTUnwrap(DefaultMapLegend.snapshot(source: .wand).legend.first { $0.cell == .youtubeScrubWheelControl })
         XCTAssertEqual(item.controlStatus, .normal)
     }
+
     func testDecoderAcceptsOnlyTheSourceSpecificToggleCellAndNamespace() throws {
         let corsair = Data(
             #"{"command":"agentic_mouse_default_map_toggle","source":"corsair","physical_cell":10}"#.utf8
