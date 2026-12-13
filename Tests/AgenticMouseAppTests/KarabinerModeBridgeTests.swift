@@ -328,7 +328,7 @@ final class KarabinerModeBridgeTests: XCTestCase {
             )
             let hold = YouTubeScrubHoldController(
                 scheduler: ManualTickScheduler(), inputAllowed: { true },
-                beginSpeed: { _ in }, endSpeed: { _ in }
+                beginSpeed: { _ in true }, endSpeed: { _ in }
             )
             monitor.onControlChange = { source, _, inputTime in
                 hold.press(source: source, volumeModifierActive: false, inputTime: inputTime)

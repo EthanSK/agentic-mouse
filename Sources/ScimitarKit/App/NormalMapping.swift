@@ -91,7 +91,7 @@ public struct ScimitarNormalMapping: Equatable, Sendable {
             Assignment(
                 button: 6,
                 action: "YouTube · Hold 2× / Scrub + Wheel",
-                implementation: "Click to rewind five seconds immediately on release; hold for 350 ms without scrolling for temporary 2×; the first scroll restores the prior rate and scrubs by five seconds per ratchet; release an unused long hold, then hold again within the Mac's double-click interval; every hold keeps temporary 2× until scrolling activates volume with feedback inside the video; no forward-click action"
+                implementation: "Click to rewind five seconds immediately on release; hold for 350 ms for 2×, keep holding for three seconds total to lock it, then hold and release again to restore the previous speed; the first scroll restores the prior rate and scrubs by five seconds per ratchet; release an unused long hold, then hold again within the Mac's double-click interval; scroll on that second hold for volume with feedback inside the video; no forward-click action"
             ),
             Assignment(
                 button: 7,

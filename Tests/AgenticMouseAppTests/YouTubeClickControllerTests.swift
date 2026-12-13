@@ -16,7 +16,7 @@ final class YouTubeClickControllerTests: XCTestCase {
             let click = YouTubeClickController(volumeFollowupInterval: { 0.5 }) { actions.append($0); return true }
             let wheel = WheelChordStateMachine(clock: clock)
             let speed = YouTubeScrubHoldController(clock: clock, scheduler: scheduler, inputAllowed: { true },
-                beginSpeed: { _ in speedEvents.append("begin") }, endSpeed: { _ in speedEvents.append("end") })
+                beginSpeed: { _ in speedEvents.append("begin"); return true }, endSpeed: { _ in speedEvents.append("end") })
             for index in 0..<6 {
                 let start = 1 + Double(index) * 0.5
                 wheel.setActive(.youtubeScrub, for: source)
@@ -48,7 +48,7 @@ final class YouTubeClickControllerTests: XCTestCase {
                     var volumeStates: [Bool] = []
                     let click = YouTubeClickController(volumeFollowupInterval: { 0.5 }) { actions.append($0); return true }
                     let speed = YouTubeScrubHoldController(clock: clock, scheduler: scheduler, inputAllowed: { true },
-                        beginSpeed: { _ in speedEvents.append("begin") }, endSpeed: { _ in speedEvents.append("end") })
+                        beginSpeed: { _ in speedEvents.append("begin"); return true }, endSpeed: { _ in speedEvents.append("end") })
                     let monitor = ScrollWheelChordMonitor(inputAllowed: { true }, log: Log(category: "youtube-scroll-entry", sink: RecordingLogSink()))
                     monitor.onControlChange = { source, control, time in
                         guard control == .youtubeScrub else { return }
@@ -190,7 +190,7 @@ final class YouTubeClickControllerTests: XCTestCase {
             var actions: [YouTubeClickController.Action] = []
             let click = YouTubeClickController(volumeFollowupInterval: { 0.5 }) { actions.append($0); return true }
             let speed = YouTubeScrubHoldController(clock: clock, scheduler: scheduler, inputAllowed: { true },
-                beginSpeed: { _ in speedEvents.append("begin") }, endSpeed: { _ in speedEvents.append("end") })
+                beginSpeed: { _ in speedEvents.append("begin"); return true }, endSpeed: { _ in speedEvents.append("end") })
             for start in [1.0, 2.5, 4.0] {
                 let volume = click.press(source: source, time: start) == true
                 XCTAssertFalse(volume)
@@ -233,7 +233,7 @@ final class YouTubeClickControllerTests: XCTestCase {
             var volumeStates: [Bool] = []
             let click = YouTubeClickController(volumeFollowupInterval: { 0.5 }) { actions.append($0); return true }
             let speed = YouTubeScrubHoldController(clock: clock, scheduler: scheduler, inputAllowed: { true },
-                beginSpeed: { _ in speedEvents.append("begin") }, endSpeed: { _ in speedEvents.append("end") })
+                beginSpeed: { _ in speedEvents.append("begin"); return true }, endSpeed: { _ in speedEvents.append("end") })
             let monitor = ScrollWheelChordMonitor(inputAllowed: { true },
                 log: Log(category: "youtube-volume-lifecycle", sink: RecordingLogSink()))
             monitor.onControlChange = { source, control, time in

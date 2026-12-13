@@ -285,14 +285,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var youtubeScrubHoldController = YouTubeScrubHoldController(
         inputAllowed: { [weak self] in self?.mouseCommandsAllowed == true },
         beginSpeed: { [weak self] source in
-            _ = self?.chromeYouTubeSpeedHoldController.beginMomentaryHold(source: source)
-            self?.defaultMapHintCoordinators[source]?.flashActionFeedback(
+            guard let self, self.chromeYouTubeSpeedHoldController.beginMomentaryHold(source: source) else { return false }
+            self.defaultMapHintCoordinators[source]?.flashActionFeedback(
                 source: source,
                 feedback: ModeHUDFeedback(message: "2× speed requested", tone: .informational)
             )
+            return true
         },
         endSpeed: { [weak self] source in
             self?.chromeYouTubeSpeedHoldController.cancel(source: source)
+        },
+        onLock: { [weak self] source in
+            self?.defaultMapHintCoordinators[source]?.flashActionFeedback(
+                source: source,
+                feedback: ModeHUDFeedback(message: "2× lock requested", tone: .informational)
+            )
         }
     )
     private lazy var chromeYouTubeSpeedHoldController: ChromeYouTubeSpeedHoldController = {
@@ -2669,7 +2676,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             self?.chromeVSCodeLayoutController.cancel(source: source)
             self?.windowResizeController.cancel(source: source)
-            self?.youtubeScrubHoldController.cancel(source: source)
+            // Arming a wheel control also clears the previous chord. Only
+            // an actual teardown should discard a released YouTube lock. — GPT-6.3 Astra
+            self?.youtubeScrubHoldController.cancel(source: source, preserveLock: nextControl != nil)
             if nextControl != .youtubeScrub { self?.youtubeClickController.cancel(source: source) }
         }
         monitor.onRelease = { [weak self] release, inputTime in
@@ -2703,11 +2712,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 WindowSnapController.shared.cancel(source: release.source)
             case .youtubeScrub:
                 guard let self else { return }
-                let isShortClick = self.youtubeScrubHoldController.release(source: release.source, inputTime: inputTime)
                 guard self.mouseCommandsAllowed, self.isDefaultWheelContext(release.source) else {
+                    self.youtubeScrubHoldController.cancel(source: release.source)
                     self.youtubeClickController.cancel(source: release.source)
                     return
                 }
+                if release.didObserveWheelInput { self.youtubeScrubHoldController.inhibitSpeed(source: release.source) }
+                let isShortClick = self.youtubeScrubHoldController.release(source: release.source, inputTime: inputTime)
                 self.youtubeClickController.release(source: release.source, time: inputTime,
                     isShortClick: isShortClick, didObserveWheelInput: release.didObserveWheelInput)
             case .screenshotPaste:
