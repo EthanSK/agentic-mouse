@@ -572,7 +572,11 @@ extension WheelChordControl {
     /// screen right or down; vertical keeps the existing tilt convention.
     public func wandDirection(positive: Bool) -> WheelChordDirection {
         switch wandAxis {
-        case .vertical: return positive ? .up : .down
+        case .vertical:
+            // Ethan: tilt up for Zoom In (+), down for Zoom Out. This is
+            // screen-signed Wand travel only. Physical wheels keep their mapping.
+            if self == .zoom { return positive ? .down : .up }
+            return positive ? .up : .down
         case .horizontal: return positive ? wandRightDirection : (wandRightDirection == .up ? .down : .up)
         }
     }
