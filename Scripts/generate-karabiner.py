@@ -281,6 +281,13 @@ def _expand_binding_placeholders(value: Any, binding_id: str, output_modifiers: 
     """Give multi-manipulator actions isolated Karabiner state per physical binding."""
     variable = _binding_variable(binding_id)
     if isinstance(value, str):
+        if value == "$binding_source":
+            # Keep each down/up pair on its own source, including simultaneous
+            # Corsair, Razer and Wand presses. Never guess an unknown owner.
+            source = binding_id.partition("-")[0]
+            if source not in ("corsair", "razer"):
+                raise GenerationError(f"binding {binding_id} has no supported mouse source")
+            return source
         if value == "$binding_output_modifiers":
             if output_modifiers is None:
                 raise GenerationError(f"binding {binding_id} needs outputModifiers")

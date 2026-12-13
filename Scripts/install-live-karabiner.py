@@ -74,6 +74,24 @@ def close_runtime_modes() -> None:
     print(f"closed Agentic Mouse runtime modes before reload: {', '.join(MOUSE_SOURCES)}")
 
 
+def resolve_recording_endpoints(rules: list[dict], home: Path) -> None:
+    """Karabiner 17 sends to a literal socket path. Expand only our paired commands."""
+    for rule in rules:
+        for manipulator in rule.get("manipulators", []):
+            for edge in ("to", "to_after_key_up"):
+                for event in manipulator.get(edge, []):
+                    command = event.get("send_user_command", {})
+                    if command.get("payload", {}).get("action") != "primaryRecordingMouse":
+                        continue
+                    path = command.get("endpoint", "")
+                    if not path.startswith("~/") or ".." in Path(path).parts:
+                        raise ValueError("invalid Agent Flow endpoint")
+                    resolved = str(home / path[2:])
+                    if len(os.fsencode(resolved)) >= 104:  # Darwin sockaddr_un.sun_path
+                        raise ValueError("Agent Flow endpoint exceeds the macOS socket path limit")
+                    command["endpoint"] = resolved
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--live", type=Path, required=True)
@@ -103,6 +121,7 @@ def main() -> int:
             "use Karabiner/generated/agentic-mouse-runtime.json"
         )
 
+    resolve_recording_endpoints(generated_rules, Path.home())
     rules = selected_rules(live, initialize=args.initialize)
     indices = [index for index, rule in enumerate(rules) if agentic(rule)]
     if args.initialize and indices:

@@ -201,14 +201,40 @@ enum KarabinerSetup {
         }
     }
 
-    static func runtimeRules(_ data: Data) throws -> [[String: Any]] {
+    static func runtimeRules(_ data: Data, home: URL = FileManager.default.homeDirectoryForCurrentUser) throws -> [[String: Any]] {
         guard let document = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let rules = document["rules"] as? [[String: Any]], !rules.isEmpty,
               rules.allSatisfy(isAgentic),
               rules.filter({ $0["description"] as? String == "Agentic Mouse — Modes (expiring, exact-device)" }).count == 1 else {
             throw SetupError.missingRuntime
         }
-        return rules
+        // Karabiner treats endpoint literally. Resolve only Agent Flow's recording
+        // messages, identically for setup status and installation. Keep user paths
+        // out of published rules and leave all other user commands alone.
+        return try rules.map { rule in
+            guard var entries = rule["manipulators"] as? [[String: Any]] else { return rule }
+            var result = rule
+            for index in entries.indices {
+                for edge in ["to", "to_after_key_up"] {
+                    guard var events = entries[index][edge] as? [[String: Any]] else { continue }
+                    for i in events.indices {
+                        guard var command = events[i]["send_user_command"] as? [String: Any],
+                              let payload = command["payload"] as? [String: Any],
+                              payload["action"] as? String == "primaryRecordingMouse" else { continue }
+                        guard let path = command["endpoint"] as? String, path.hasPrefix("~/"),
+                              !path.split(separator: "/").contains("..") else { throw SetupError.missingRuntime }
+                        let endpoint = home.appendingPathComponent(String(path.dropFirst(2))).path
+                        guard endpoint.utf8.count < MemoryLayout.size(ofValue: sockaddr_un().sun_path)
+                        else { throw SetupError.missingRuntime }
+                        command["endpoint"] = endpoint
+                        events[i]["send_user_command"] = command
+                    }
+                    entries[index][edge] = events
+                }
+            }
+            result["manipulators"] = entries
+            return result
+        }
     }
 
     private static func isAgentic(_ rule: [String: Any]) -> Bool {

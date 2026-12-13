@@ -378,7 +378,7 @@
     },
     {
       "id": "corsair-dpi-toggle-voiceink",
-      "description": "Corsair top DPI button uses its iCUE F19 transport to toggle VoiceInk++ only on physical release",
+      "description": "Corsair top DPI button uses its iCUE F19 transport to send press and release directly to Agent Flow",
       "action": "toggle-voiceink-speech-to-text",
       "rule": "Corsair base layer",
       "from": {
@@ -414,7 +414,7 @@
     },
     {
       "id": "razer-dpi-down-voiceink",
-      "description": "Razer lower DPI button uses its proven F22 transport to toggle VoiceInk++ only on physical release",
+      "description": "Razer lower DPI button uses its proven F22 transport to send press and release directly to Agent Flow",
       "action": "toggle-voiceink-speech-to-text",
       "rule": "Razer base layer",
       "from": {

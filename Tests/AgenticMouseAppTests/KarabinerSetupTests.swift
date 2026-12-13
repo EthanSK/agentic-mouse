@@ -18,6 +18,18 @@ final class KarabinerSetupTests: XCTestCase {
     }
     override func tearDownWithError() throws { try FileManager.default.removeItem(at: root) }
 
+    func testRecordingEndpointsBelongToInstallingUser() throws {
+        let data = try Data(contentsOf: runtime)
+        let home = URL(fileURLWithPath: "/Users/Test Owner")
+        let rules = try KarabinerSetup.runtimeRules(data, home: home)
+        let commands = rules.flatMap { $0["manipulators"] as? [[String: Any]] ?? [] }.flatMap {
+            ($0["to"] as? [[String: Any]] ?? []) + ($0["to_after_key_up"] as? [[String: Any]] ?? [])
+        }.compactMap { $0["send_user_command"] as? [String: Any] }
+        let paths = commands.compactMap { $0["endpoint"] as? String }
+        XCTAssertEqual(paths, Array(repeating: "/Users/Test Owner/Library/Application Support/VoiceInkPlusPlus/MouseInput/p.sock", count: 4))
+        XCTAssertThrowsError(try KarabinerSetup.runtimeRules(data, home: URL(fileURLWithPath: "/" + String(repeating: "a", count: 105))))
+    }
+
     func testInitialInstallPreservesOtherProfilesDevicesAndRulesAndExactBackup() throws {
         let original = fixture()
         let before = try JSONSerialization.data(withJSONObject: original)

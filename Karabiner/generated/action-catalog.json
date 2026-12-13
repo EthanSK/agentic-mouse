@@ -678,17 +678,34 @@
     {
       "id": "toggle-voiceink-speech-to-text",
       "title": "Toggle Agent Flow recording",
-      "description": "Toggle Agent Flow recording on physical button release using Control-Option-Shift-F.",
+      "description": "Start on press. Release the next click to stop. Your keyboard shortcut stays separate.",
       "source": "productivity/toggle-voiceink-speech-to-text.jsonc",
       "manipulator": {
+        "to": [
+          {
+            "send_user_command": {
+              "endpoint": "~/Library/Application Support/VoiceInkPlusPlus/MouseInput/p.sock",
+              "payload": {
+                "version": 1,
+                "action": "primaryRecordingMouse",
+                "source": "$binding_source",
+                "phase": "down"
+              }
+            },
+            "repeat": false
+          }
+        ],
         "to_after_key_up": [
           {
-            "key_code": "f",
-            "modifiers": [
-              "left_control",
-              "left_option",
-              "left_shift"
-            ],
+            "send_user_command": {
+              "endpoint": "~/Library/Application Support/VoiceInkPlusPlus/MouseInput/p.sock",
+              "payload": {
+                "version": 1,
+                "action": "primaryRecordingMouse",
+                "source": "$binding_source",
+                "phase": "up"
+              }
+            },
             "repeat": false
           }
         ]

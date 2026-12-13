@@ -106,7 +106,7 @@ final class NormalMappingTests: XCTestCase {
             ScimitarNormalMapping.untouchedControls.first { $0.contains("DPI Toggle") },
             "the DPI Toggle button must be listed among the controls this helper never touches"
         )
-        XCTAssertTrue(entry.contains("Agent Flow recording with Control–Option–Shift–F"))
+        XCTAssertTrue(entry.contains("Agent Flow recording directly"))
         XCTAssertTrue(entry.contains("does not change DPI"))
     }
 

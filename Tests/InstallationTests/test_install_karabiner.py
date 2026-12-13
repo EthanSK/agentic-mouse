@@ -23,7 +23,7 @@ class KarabinerInstallationTests(unittest.TestCase):
         self.live = self.root / "karabiner.json"
         self.backup = self.root / "backup.json"
         self.generated = ROOT / "Karabiner/generated/agentic-mouse-runtime.json"
-        self.runtime = json.loads(self.generated.read_text())["rules"]
+        self.runtime = json.loads(self.generated.read_text().replace("~/Library/", f"{Path.home()}/Library/"))["rules"]
         self.original = {
             "global": {"show_in_menu_bar": True},
             "profiles": [
@@ -45,6 +45,13 @@ class KarabinerInstallationTests(unittest.TestCase):
                      "--backup", str(self.backup), *flags]
         with patch("sys.argv", arguments):
             return INSTALLER.main()
+
+    def test_install_resolves_only_the_generated_recording_endpoints(self):
+        endpoints = [event["send_user_command"]["endpoint"]
+                     for rule in self.runtime for m in rule["manipulators"]
+                     for edge in ("to", "to_after_key_up") for event in m.get(edge, [])
+                     if "endpoint" in event.get("send_user_command", {})]
+        self.assertEqual(endpoints, [str(Path.home() / "Library/Application Support/VoiceInkPlusPlus/MouseInput/p.sock")] * 4)
 
     def test_first_install_dry_run_preserves_all_bytes_and_creates_no_backup(self):
         before = self.live.read_bytes()

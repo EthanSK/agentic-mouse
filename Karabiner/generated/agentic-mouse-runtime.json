@@ -13025,14 +13025,37 @@
               ]
             }
           },
+          "to": [
+            {
+              "send_user_command": {
+                "endpoint": "~/Library/Application Support/VoiceInkPlusPlus/MouseInput/p.sock",
+                "payload": {
+                  "version": 1,
+                  "action": "primaryRecordingMouse",
+                  "source": "corsair",
+                  "phase": "down"
+                }
+              },
+              "repeat": false,
+              "conditions": [
+                {
+                  "type": "expression_if",
+                  "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
+                }
+              ]
+            }
+          ],
           "to_after_key_up": [
             {
-              "key_code": "f",
-              "modifiers": [
-                "left_control",
-                "left_option",
-                "left_shift"
-              ],
+              "send_user_command": {
+                "endpoint": "~/Library/Application Support/VoiceInkPlusPlus/MouseInput/p.sock",
+                "payload": {
+                  "version": 1,
+                  "action": "primaryRecordingMouse",
+                  "source": "corsair",
+                  "phase": "up"
+                }
+              },
               "repeat": false,
               "conditions": [
                 {
@@ -15529,14 +15552,37 @@
               ]
             }
           },
+          "to": [
+            {
+              "send_user_command": {
+                "endpoint": "~/Library/Application Support/VoiceInkPlusPlus/MouseInput/p.sock",
+                "payload": {
+                  "version": 1,
+                  "action": "primaryRecordingMouse",
+                  "source": "razer",
+                  "phase": "down"
+                }
+              },
+              "repeat": false,
+              "conditions": [
+                {
+                  "type": "expression_if",
+                  "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
+                }
+              ]
+            }
+          ],
           "to_after_key_up": [
             {
-              "key_code": "f",
-              "modifiers": [
-                "left_control",
-                "left_option",
-                "left_shift"
-              ],
+              "send_user_command": {
+                "endpoint": "~/Library/Application Support/VoiceInkPlusPlus/MouseInput/p.sock",
+                "payload": {
+                  "version": 1,
+                  "action": "primaryRecordingMouse",
+                  "source": "razer",
+                  "phase": "up"
+                }
+              },
               "repeat": false,
               "conditions": [
                 {

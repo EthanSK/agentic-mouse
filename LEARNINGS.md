@@ -4099,3 +4099,9 @@ Keep the existing same-mouse native double-click gap only as invisible volume el
 The radial navigator can keep the centre selected while its aim crosses a wedge boundary. In an offscreen replay, three such flips moved the outline centroid about 10 points each in a single draw. Include both cell and aim in the same SwiftUI animation trigger. Keep pull strength out of that trigger so continuous movement preserves the existing spring. The same replay then started each interrupted turn at the previous displayed pose. Check both directions across twelve o’clock, a return through centre and Reduce Motion. Selection still belongs to the navigator.
 
 The four review instructions supersede the older one-row subtitle layout. Both modes share three rows at ordinary widths. Measure each row with its dots, allow for the rounded ends of the capsule and check a rendered eye icon beside the full title. A width calculation alone missed a truncated “Review changes” title at 300 points. At that width the two longer rows can split again to keep the type readable.
+
+## 2026-12-13 — Recording buttons and macOS Secure Input
+
+The shared simulated recording shortcut disappeared while Secure Input was on and returned without a mapping change after it cleared. This correlation does not diagnose every missed click. Chrome-mode shortcuts target an application process and are a different path.
+
+The two approved top recording buttons now use Agent Flow's existing source-tagged mouse protocol. Keep the device and session checks on both edges. Karabiner 17 treats a custom endpoint literally, so both installers must resolve the portable path before comparing or merging rules. Test both installers, compare every other rule and send generated payloads only to an isolated fixture. A live transport check must not start or end a recording. Physical acceptance requires the real buttons.

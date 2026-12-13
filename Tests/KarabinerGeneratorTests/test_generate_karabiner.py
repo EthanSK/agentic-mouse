@@ -769,31 +769,9 @@ class KarabinerGeneratorTests(unittest.TestCase):
                 ],
             )
 
-    def test_voiceink_action_fires_only_after_source_key_up(self):
-        action_path = ACTIONS / "productivity/toggle-voiceink-speech-to-text.jsonc"
-        action = json.loads(
-            "\n".join(
-                line
-                for line in action_path.read_text().splitlines()
-                if not line.lstrip().startswith("//")
-            )
-        )
-        manipulator = action["manipulator"]
-        self.assertNotIn("to", manipulator)
-        self.assertEqual(
-            manipulator["to_after_key_up"],
-            [
-                {
-                    "key_code": "f",
-                    "modifiers": ["left_control", "left_option", "left_shift"],
-                    "repeat": False,
-                }
-            ],
-        )
-
-    def test_recording_f_chord_preserves_both_exact_device_release_and_lock_gates(self):
-        # Ethan's paired recording controls fire once on release; F is part of
-        # the shortcut, so modifier-only Voice/End chords cannot trigger it.
+    def test_recording_buttons_send_balanced_agent_flow_commands_with_session_checks(self):
+        # Both physical sources enter Agent Flow's existing Primary reducer. An extra F
+        # or untagged release would toggle twice or stop a different device's recording.
         for filename in ("agentic-mouse.json", "agentic-mouse-runtime.json"):
             document = json.loads((ROOT / "Karabiner/generated" / filename).read_text())
             sink = document["rules"][0]
@@ -805,18 +783,20 @@ class KarabinerGeneratorTests(unittest.TestCase):
                 routes = [m for m in base["manipulators"] if m.get("from", {}).get("key_code") == key and device in m.get("conditions", [])]
                 self.assertEqual(len(routes), 1, (filename, layer))
                 route = routes[0]
-                for phase in ("to", "to_if_alone", "to_if_held_down"):
+                for phase in ("to_if_alone", "to_if_held_down", "to_delayed_action"):
                     self.assertNotIn(phase, route)
-                outputs = route["to_after_key_up"]
-                self.assertEqual(len(outputs), 1)
-                output = outputs[0]
-                self.assertEqual({k:v for k,v in output.items() if k != "conditions"}, {
-                    "key_code":"f", "modifiers":["left_control", "left_option", "left_shift"], "repeat":False,
-                })
                 lease = [c for c in route["conditions"] if "agentic_mouse_session_unlocked_expires_at" in c.get("expression", "")]
                 self.assertEqual(len(lease), 1)
                 self.assertEqual(lease[0]["type"], "expression_if")
-                self.assertEqual(output["conditions"], lease)
+                for edge, phase in (("to", "down"), ("to_after_key_up", "up")):
+                    self.assertEqual(route[edge], [{
+                        "send_user_command": {
+                            "endpoint": "~/Library/Application Support/VoiceInkPlusPlus/MouseInput/p.sock",
+                            "payload": {"version": 1, "action": "primaryRecordingMouse",
+                                        "source": layer.lower(), "phase": phase},
+                        },
+                        "repeat": False, "conditions": lease,
+                    }])
                 blocked = [m for m in sink["manipulators"] if m.get("from", {}).get("key_code") == key and device in m.get("conditions", [])]
                 self.assertEqual(len(blocked), 1)
                 self.assertEqual(blocked[0]["to"], [{"key_code":"vk_none"}])
@@ -1108,7 +1088,7 @@ class KarabinerGeneratorTests(unittest.TestCase):
             self.assertIs(manipulator["to"][0]["repeat"], False)
             self.assertIs(manipulator["to_after_key_up"][0]["repeat"], False)
 
-    def test_upper_razer_dpi_is_inert_and_lower_keeps_voiceink_on_release(self):
+    def test_upper_razer_dpi_is_inert_and_lower_uses_agent_flow(self):
         generated = json.loads(
             (ROOT / "Karabiner/generated/agentic-mouse.json").read_text()
         )
@@ -1130,12 +1110,8 @@ class KarabinerGeneratorTests(unittest.TestCase):
         self.assertNotIn("to_after_key_up", dpi["f21"])
         self.assertNotIn("to_if_held_down", dpi["f21"])
         self.assertNotIn("to_if_alone", dpi["f21"])
-        self.assertNotIn("to", dpi["f22"])
-        self.assertEqual(len(dpi["f22"]["to_after_key_up"]), 1)
-        lower = dpi["f22"]["to_after_key_up"][0]
-        self.assertEqual(lower["key_code"], "f")
-        self.assertEqual(lower["modifiers"], ["left_control", "left_option", "left_shift"])
-        self.assertIs(lower["repeat"], False)
+        self.assertEqual(dpi["f22"]["to"][0]["send_user_command"]["payload"]["phase"], "down")
+        self.assertEqual(dpi["f22"]["to_after_key_up"][0]["send_user_command"]["payload"]["phase"], "up")
         self.assertIn(exact_test_device_condition(), dpi["f21"]["conditions"])
         self.assertIn(exact_test_device_condition(), dpi["f22"]["conditions"])
 
@@ -1683,7 +1659,9 @@ class KarabinerGeneratorTests(unittest.TestCase):
                         "schemaVersion": 1,
                         "bindings": [
                             {
-                                "id": f"test-{action_id}",
+                                # This fixture uses the Razer device below. Recording
+                                # commands must carry that same owner through release.
+                                "id": f"razer-test-{action_id}",
                                 "description": f"Test-only {action_id}",
                                 "action": action_id,
                                 "outputModifiers": ["left_control", "left_option", "left_command"],

@@ -1,15 +1,24 @@
-// Taps the Agent Flow shortcut only after the mouse's source key is released.
+// Agent Flow consumes the release that belongs to an idle Start. The next press
+// still contributes the existing Stop or multi-click gesture on release.
+// The profile installers resolve ~/ for the login user. Karabiner uses a literal path.
 {
   "id": "toggle-voiceink-speech-to-text",
   "title": "Toggle Agent Flow recording",
-  "description": "Toggle Agent Flow recording on physical button release using Control-Option-Shift-F.",
+  "description": "Start on press. Release the next click to stop. Your keyboard shortcut stays separate.",
   "manipulator": {
-    "to_after_key_up": [
-      {
-        "key_code": "f",
-        "modifiers": ["left_control", "left_option", "left_shift"],
-        "repeat": false
-      }
-    ]
+    "to": [{
+      "send_user_command": {
+        "endpoint": "~/Library/Application Support/VoiceInkPlusPlus/MouseInput/p.sock",
+        "payload": {"version": 1, "action": "primaryRecordingMouse", "source": "$binding_source", "phase": "down"}
+      },
+      "repeat": false
+    }],
+    "to_after_key_up": [{
+      "send_user_command": {
+        "endpoint": "~/Library/Application Support/VoiceInkPlusPlus/MouseInput/p.sock",
+        "payload": {"version": 1, "action": "primaryRecordingMouse", "source": "$binding_source", "phase": "up"}
+      },
+      "repeat": false
+    }]
   }
 }
