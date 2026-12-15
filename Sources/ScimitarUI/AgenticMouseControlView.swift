@@ -10,6 +10,8 @@ public struct AgenticMouseControlView: View {
     @ObservedObject private var state: AgenticMouseControlState
     @ObservedObject private var scale: HUDScaleStore
     @ObservedObject private var placement: HUDPlacementStore
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var warningsExpanded = false
 
     public init(state: AgenticMouseControlState, scale: HUDScaleStore = .shared,
@@ -39,21 +41,28 @@ public struct AgenticMouseControlView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                if let issue = snapshot.setup.blockingIssue ?? (snapshot.health == .unavailable || snapshot.health == .attention ? snapshot.issue : nil) {
-                    Label(issue, systemImage: "exclamationmark.triangle.fill")
-                        .font(.callout.weight(.medium)).foregroundStyle(.orange)
-                } else { Text("Agentic Mouse").font(.headline) }
-                Spacer(minLength: 12)
+            ZStack(alignment: .trailing) {
+                Group {
+                    if let issue = snapshot.setup.blockingIssue ?? (snapshot.health == .unavailable || snapshot.health == .attention ? snapshot.issue : nil) {
+                        Label(issue, systemImage: "exclamationmark.triangle.fill")
+                            .font(.callout.weight(.medium)).foregroundStyle(.orange)
+                    } else {
+                        Text("Agentic Mouse").font(.system(size: 15, weight: .semibold, design: .rounded))
+                    }
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 84)
                 Button(state.setupVisible ? "Done" : "Setup…") {
                     state.setupVisible.toggle()
                     if state.setupVisible { state.onCheckSetup() }
                 }
             }.padding(.horizontal, 22).padding(.vertical, 12)
-            Divider()
             if state.setupVisible { AgenticMouseSetupView(state: state) }
             else { controls }
         }.frame(minWidth: 560, minHeight: 540)
+            .tint(scheme == .dark ? Color(red: 0.65, green: 0.63, blue: 1) : .indigo)
+            .background { MouseControlSurface().ignoresSafeArea() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 state.onCheckSetup()
             }
@@ -61,19 +70,26 @@ public struct AgenticMouseControlView: View {
 
     private var controls: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 22) {
-                plate(source: .razer, connected: snapshot.razerConnected,
-                      mode: snapshot.razerMode, accent: snapshot.razerAccent)
-                VStack(spacing: 7) {
-                    Image(systemName: healthSymbol).font(.system(size: 30))
-                        .foregroundStyle(healthColor).accessibilityHidden(true)
-                    Text(snapshot.headline).font(.system(size: 22, weight: .semibold, design: .rounded))
-                    Text(snapshot.summary).font(.system(size: 12)).foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                }.frame(maxWidth: .infinity).padding(.top, 8)
-                plate(source: .corsair, connected: snapshot.corsairConnected,
-                      mode: snapshot.corsairMode, accent: snapshot.corsairAccent)
-            }.padding(.horizontal, 28).padding(.top, 30).padding(.bottom, 14)
+            ZStack(alignment: .top) {
+                MouseSignalArtwork(leftConnected: snapshot.razerConnected, rightConnected: snapshot.corsairConnected)
+                    .frame(height: 102)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+                HStack(alignment: .top, spacing: 12) {
+                    plate(source: .razer, connected: snapshot.razerConnected,
+                          mode: snapshot.razerMode, accent: snapshot.razerAccent)
+                    VStack(spacing: 6) {
+                        PointerReadout(symbol: healthSymbol, status: healthColor)
+                        Text(snapshot.headline).font(.system(size: 22, weight: .semibold, design: .rounded))
+                        Text(snapshot.summary).font(.system(size: 12)).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: 196)
+                    .padding(.top, 8)
+                    .frame(maxWidth: .infinity)
+                    plate(source: .corsair, connected: snapshot.corsairConnected,
+                          mode: snapshot.corsairMode, accent: snapshot.corsairAccent)
+                }.padding(.horizontal, 28)
+            }.padding(.top, 16).padding(.bottom, 6)
 
             Form {
                 if snapshot.health == .unavailable {
@@ -103,13 +119,13 @@ public struct AgenticMouseControlView: View {
                 configurationSection
                 Text(snapshot.version).font(.caption).foregroundStyle(.secondary)
                     .monospacedDigit().frame(maxWidth: .infinity).textSelection(.enabled)
-            }.formStyle(.grouped)
+            }.formStyle(.grouped).scrollContentBackground(.hidden)
         }
-        .frame(minWidth: 560, minHeight: 540)
+        .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
     }
 
     private var hudSection: some View {
-        Section("HUD") {
+        Section {
             legendRow(source: .corsair, connected: snapshot.corsairConnected,
                       shown: snapshot.corsairLegend, mode: snapshot.corsairMode)
             legendRow(source: .razer, connected: snapshot.razerConnected,
@@ -144,21 +160,25 @@ public struct AgenticMouseControlView: View {
                         .disabled(placement.topSpacing == HUDPlacementStore.defaultTopSpacing)
                 }
             }
+        } header: {
+            MouseSectionHeading(title: "HUD", icon: "rectangle.on.rectangle")
         }
     }
 
     private var vsCodeSection: some View {
-        Section("VS Code") {
+        Section {
             Toggle("Legacy tap/hold delay", isOn: Binding(
                 get: { snapshot.hasVSCodeTapNavigation },
                 set: { state.onSetVSCodeTapNavigation($0) }))
             Text("Off: Eyes opens on press. Release without scrolling or another hold action to go Next/Previous once. On: tap to navigate, or hold for 200 ms to review. Applies to both mice in Default and VS Code modes. Requires current Better Git in every working VS Code window.")
                 .font(.callout).foregroundStyle(.secondary)
+        } header: {
+            MouseSectionHeading(title: "VS Code", icon: "chevron.left.forwardslash.chevron.right")
         }
     }
 
     private var staySection: some View {
-        Section("Window layout") {
+        Section {
             HStack {
                 Text("Stay recovery")
                 Spacer()
@@ -170,11 +190,13 @@ public struct AgenticMouseControlView: View {
             }
             Text("Normal restore works without this access. Recovery after a display reconnect needs access to Stay and runs only when you choose Organize Windows.")
                 .font(.callout).foregroundStyle(.secondary)
+        } header: {
+            MouseSectionHeading(title: "Window layout", icon: "macwindow")
         }
     }
 
     private var passwordSection: some View {
-        Section("Utility Password") {
+        Section {
             HStack {
                 Label(snapshot.passwordConfigured ? "Saved in Keychain" : "Not set", systemImage: "key")
                 Spacer()
@@ -183,11 +205,13 @@ public struct AgenticMouseControlView: View {
             }.disabled(!snapshot.sessionReady)
             Text("Utility Corsair \(PhysicalCell.storedPassword.printedSide(on: .corsair)!) / Razer \(PhysicalCell.storedPassword.printedSide(on: .razer)!) types it directly, without the clipboard.")
                 .font(.callout).foregroundStyle(.secondary)
+        } header: {
+            MouseSectionHeading(title: "Utility Password", icon: "key")
         }
     }
 
     private var systemSection: some View {
-        Section("System") {
+        Section {
             statusRow("Accessibility", value: snapshot.accessibilityGranted ? "On" : "Off",
                       ready: snapshot.accessibilityGranted) {
                 if !snapshot.accessibilityGranted { Button("Open Settings", action: state.onAccessibility) }
@@ -216,11 +240,13 @@ public struct AgenticMouseControlView: View {
             }
             Text("Also reopens Agentic Mouse after an unexpected exit. Quit keeps it closed until next login.")
                 .font(.callout).foregroundStyle(.secondary)
+        } header: {
+            MouseSectionHeading(title: "System", icon: "gearshape")
         }
     }
 
     private var configurationSection: some View {
-        Section("Configuration") {
+        Section {
             HStack {
                 Label("config.json", systemImage: "doc.text")
                 Spacer()
@@ -235,6 +261,8 @@ public struct AgenticMouseControlView: View {
                     }
                 }
             }
+        } header: {
+            MouseSectionHeading(title: "Configuration", icon: "slider.horizontal.3")
         }
     }
 
@@ -272,7 +300,9 @@ public struct AgenticMouseControlView: View {
     }
 
     private func plate(source: MouseSource, connected: Bool, mode: String?, accent: ScimitarKit.RGBColor?) -> some View {
-        VStack(spacing: 7) {
+        let shell = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let edge = source == .razer ? Color.cyan : Color(red: 0.64, green: 0.52, blue: 1)
+        return VStack(spacing: 4) {
             VStack(spacing: 6) {
                 ForEach(Array(PhysicalCell.displayRowsTopToBottom(for: source).enumerated()), id: \.offset) { _, row in
                     HStack(spacing: 6) {
@@ -280,18 +310,47 @@ public struct AgenticMouseControlView: View {
                             Text("\(cell.printedSide(on: source)!)")
                                 .font(.system(size: 9.5, weight: .semibold, design: .rounded)).monospacedDigit()
                                 .frame(width: 22, height: 22)
-                                .foregroundStyle(connected ? (accent == nil ? Color.black.opacity(0.7) : .white) : .white.opacity(0.45))
-                                .background(plateFill(connected: connected, accent: accent), in: RoundedRectangle(cornerRadius: 6))
+                                .foregroundStyle(keyInk(connected: connected, accent: accent))
+                                .background {
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(plateFill(connected: connected, accent: accent))
+                                        .overlay(alignment: .bottom) {
+                                            if connected && accent == nil {
+                                                Capsule().fill(edge.opacity(0.64)).frame(width: 10, height: 1).padding(.bottom, 1)
+                                            }
+                                        }
+                                        .shadow(color: .black.opacity(0.5), radius: 1, y: 1)
+                                }
                         }
                     }
                 }
-            }.padding(12).background(Color(red: 0.114, green: 0.106, blue: 0.145), in: RoundedRectangle(cornerRadius: 20))
-            Text(source.displayName).font(.system(size: 13, weight: .semibold))
+            }
+            .padding(12)
+            .background {
+                shell.fill(LinearGradient(colors: [Color(red: 0.20, green: 0.21, blue: 0.27),
+                                                   Color(red: 0.065, green: 0.064, blue: 0.105)],
+                                          startPoint: .top, endPoint: .bottom))
+                    .overlay(shell.strokeBorder(connected ? edge : .secondary, lineWidth: 1.25))
+                    .shadow(color: .black.opacity(0.22), radius: 4, y: 3)
+                    .shadow(color: connected ? edge.opacity(0.26) : .clear, radius: 11)
+            }
+            Text(source.displayName).font(.system(size: 14, weight: .semibold, design: .rounded)).padding(.top, 5)
             Text(mode ?? (connected ? "Connected" : "Not connected"))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-        }.accessibilityElement(children: .ignore)
+        }.frame(width: 130).accessibilityElement(children: .ignore)
             .accessibilityLabel(source.displayName)
             .accessibilityValue(mode ?? (connected ? "Connected" : "Not connected"))
+    }
+
+    private func keyInk(connected: Bool, accent: ScimitarKit.RGBColor?) -> Color {
+        guard connected else { return .white.opacity(contrast == .increased ? 1 : 0.76) }
+        guard let accent else { return .black.opacity(0.88) }
+        func linear(_ channel: UInt8) -> Double {
+            let value = Double(channel) / 255
+            return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear(accent.red) + 0.7152 * linear(accent.green) + 0.0722 * linear(accent.blue)
+        return luminance > 0.179 ? .black : .white
     }
 
     private func plateFill(connected: Bool, accent: ScimitarKit.RGBColor?) -> Color {

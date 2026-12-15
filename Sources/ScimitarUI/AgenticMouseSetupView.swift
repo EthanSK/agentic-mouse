@@ -26,6 +26,8 @@ public struct AgenticMouseSetupView: View {
     public var body: some View {
         VStack(spacing: 0) {
             HStack {
+                Image(systemName: "computermouse.fill").font(.title2).foregroundStyle(.tint).accessibilityHidden(true)
+                Text("Set Up Your Mouse").font(.system(.title2, design: .rounded).bold())
                 Spacer()
                 Button("Ask Agent") {
                     if let request = AgenticMouseSetupHandoff.request(snapshot: state.snapshot) {
@@ -43,7 +45,6 @@ public struct AgenticMouseSetupView: View {
                 .padding(.horizontal, 22).padding(.top, 14)
             Form {
                 Section {
-                    Text("Set Up Your Mouse").font(.title2.bold())
                     Text("Connect your side buttons, keep your existing mappings, then check the HUD.")
                         .foregroundStyle(.secondary)
                 }
@@ -57,7 +58,7 @@ public struct AgenticMouseSetupView: View {
                 if let message = state.setupMessage {
                     Section { Text(message).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
                 }
-            }.formStyle(.grouped)
+            }.formStyle(.grouped).scrollContentBackground(.hidden)
                 .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                 .id(step) // Each page owns its Form's scroll and disclosure state. — GPT-6.1 Sol
             HStack {
