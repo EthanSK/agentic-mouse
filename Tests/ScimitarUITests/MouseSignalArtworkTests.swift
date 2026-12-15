@@ -71,3 +71,56 @@ final class MouseSignalArtworkTests: XCTestCase {
         }
     }
 }
+
+extension MouseSignalArtworkTests {
+    func testEdgeLightsTravelAroundBothGridsWithoutMovingTheirKeys() throws {
+        for part in [MouseEdgeLighting.Part.razer, .corsair, .dial] {
+            let edge = MouseEdgeLighting(part)
+            let initial = CGPoint(x: 93, y: 75)
+            edge.update(center: initial, scale: 2, dark: true, animate: true)
+            let track = try XCTUnwrap(edge.layer.mask?.sublayers?.last as? CAShapeLayer)
+            let light = try XCTUnwrap(edge.layer.sublayers?.first as? CAGradientLayer)
+            let path = try XCTUnwrap(track.path)
+            let maskCentre = CGPoint(x: edge.layer.bounds.midX, y: edge.layer.bounds.midY)
+            XCTAssertEqual(edge.layer.position, initial)
+            XCTAssertEqual(light.position, maskCentre)
+            XCTAssertEqual(path.boundingBoxOfPath.width, part == .dial ? 68 : 133)
+            XCTAssertEqual(path.boundingBoxOfPath.height, part == .dial ? 68 : 105)
+            XCTAssertNotNil(track.shadowPath)
+            XCTAssertTrue(track.fillColor == nil)
+            XCTAssertGreaterThan(track.shadowOpacity, 0)
+            XCTAssertEqual(light.type, .conic)
+            let colors = try XCTUnwrap(light.colors as? [CGColor])
+            XCTAssertEqual(colors.first, colors.last)
+            XCTAssertEqual(colors.count, light.locations?.count)
+            XCTAssertGreaterThan(colors.count, 4)
+            XCTAssertTrue(edge.layer.animationKeys() == nil)
+            XCTAssertTrue(track.animationKeys() == nil)
+            let sweep = try XCTUnwrap(light.animation(forKey: "sweep") as? CABasicAnimation)
+            XCTAssertEqual(sweep.keyPath, "transform.rotation.z")
+            XCTAssertEqual(sweep.autoreverses, part == .dial)
+            XCTAssertTrue(sweep.repeatCount.isInfinite)
+            let turn = try XCTUnwrap(sweep.toValue as? Double)
+            if part == .dial {
+                XCTAssertLessThan(abs(turn), .pi)
+            } else {
+                XCTAssertEqual(turn, (part == .razer ? 2 : -2) * Double.pi, accuracy: 0.0001)
+            }
+            let pulse = try XCTUnwrap(light.animation(forKey: "glow") as? CABasicAnimation)
+            XCTAssertTrue(pulse.repeatCount.isInfinite)
+            XCTAssertTrue(pulse.autoreverses)
+            XCTAssertNotEqual(sweep.duration, pulse.duration)
+            edge.update(center: CGPoint(x: 300, y: 75), scale: 1, dark: false, animate: true)
+            XCTAssertTrue(sweep === light.animation(forKey: "sweep"))
+            XCTAssertNotEqual(light.colors as? [CGColor], colors)
+            XCTAssertEqual(track.contentsScale, 1)
+            XCTAssertEqual(edge.layer.position.x, 300)
+            edge.update(center: initial, scale: 1, dark: false, animate: false)
+            XCTAssertTrue(edge.layer.isHidden)
+            XCTAssertNil(light.animationKeys())
+            edge.update(center: initial, scale: 1, dark: false, animate: true)
+            XCTAssertFalse(edge.layer.isHidden)
+            XCTAssertNotNil(light.animation(forKey: "sweep"))
+        }
+    }
+}

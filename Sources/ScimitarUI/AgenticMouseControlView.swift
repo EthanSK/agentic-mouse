@@ -72,7 +72,8 @@ public struct AgenticMouseControlView: View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 MouseSignalArtwork(leftConnected: snapshot.razerConnected, rightConnected: snapshot.corsairConnected)
-                    .frame(height: 102)
+                    .frame(height: 102 + 2 * MouseSignalView.spill)
+                    .padding(.vertical, -MouseSignalView.spill)
                     .allowsHitTesting(false).accessibilityHidden(true)
                 HStack(alignment: .top, spacing: 12) {
                     plate(source: .razer, connected: snapshot.razerConnected,

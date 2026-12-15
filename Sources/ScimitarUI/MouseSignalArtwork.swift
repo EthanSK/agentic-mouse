@@ -21,6 +21,10 @@ struct MouseSignalArtwork: NSViewRepresentable {
 
 @MainActor
 final class MouseSignalView: NSView {
+    static let spill: CGFloat = 24
+    private let razer = MouseEdgeLighting(.razer)
+    private let corsair = MouseEdgeLighting(.corsair)
+    private let dial = MouseEdgeLighting(.dial)
     private let left = MouseSignalBank(mirrored: false)
     private let right = MouseSignalBank(mirrored: true)
     private var displayAsleep = false
@@ -33,6 +37,7 @@ final class MouseSignalView: NSView {
         super.init(frame: frameRect)
         wantsLayer = true
         setAccessibilityElement(false)
+        for edge in [razer, corsair, dial] { layer?.addSublayer(edge.layer) }
         layer?.addSublayer(left.gradient)
         layer?.addSublayer(right.gradient)
         // A SwiftUI reparent between sleep and wake must not lose the wake edge.
@@ -71,9 +76,16 @@ final class MouseSignalView: NSView {
         let scale = window?.backingScaleFactor ?? 2
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        let rails = bounds.insetBy(dx: 0, dy: Self.spill)
         for bank in [left, right] {
-            bank.update(in: bounds, scale: scale, dark: dark, contrast: contrast, animate: animate)
+            bank.update(in: rails, scale: scale, dark: dark, contrast: contrast, animate: animate)
         }
+        razer.update(center: CGPoint(x: rails.minX + 93, y: rails.midY),
+                     scale: scale, dark: dark, animate: left.isAnimating)
+        corsair.update(center: CGPoint(x: rails.maxX - 93, y: rails.midY),
+                       scale: scale, dark: dark, animate: right.isAnimating)
+        dial.update(center: CGPoint(x: rails.midX, y: rails.minY + 38),
+                    scale: scale, dark: dark, animate: left.isAnimating || right.isAnimating)
         CATransaction.commit()
     }
 
@@ -147,7 +159,7 @@ final class MouseSignalBank {
         for tip in tips {
             tip.opacity = 0
             tip.shadowOpacity = 1
-            tip.shadowRadius = 2.8
+            tip.shadowRadius = 4.4
             tip.shadowOffset = .zero
         }
     }
@@ -183,7 +195,7 @@ final class MouseSignalBank {
         if recolored || !isAnimating {
             let shift = CAKeyframeAnimation(keyPath: "colors")
             shift.values = [paint, [paint[1], paint[2], paint[3], paint[2]], Array(paint.reversed())]
-            shift.duration = mirrored ? 13 : 16
+            shift.duration = mirrored ? 7 : 9
             shift.autoreverses = true
             shift.repeatCount = .infinity
             gradient.add(shift, forKey: "spectrum")
@@ -207,10 +219,10 @@ final class MouseSignalBank {
         traces.frame = mask.bounds
         nodes.frame = mask.bounds
         let rails = CGMutablePath(), dots = CGMutablePath()
-        let length = min(23, width * 0.19)
+        let length = min(36, width * 0.34)
         let spark = CGMutablePath()
         spark.move(to: .zero)
-        spark.addArc(center: CGPoint(x: length, y: 0), radius: 1.9, startAngle: -.pi / 2, endAngle: .pi / 2, clockwise: false)
+        spark.addArc(center: CGPoint(x: length, y: 0), radius: 2.65, startAngle: -.pi / 2, endAngle: .pi / 2, clockwise: false)
         spark.closeSubpath()
         paths = tips.enumerated().map { index, tip in
             tip.bounds = spark.boundingBoxOfPath
@@ -243,7 +255,7 @@ final class MouseSignalBank {
 
     private func animateTips() {
         for (index, tip) in tips.enumerated() {
-            let period = [4.3, 3.7, 5.2][index] + (mirrored ? 0.43 : 0)
+            let period = [3.0, 2.4, 3.65][index] + (mirrored ? 0.43 : 0)
             let travel = CAKeyframeAnimation(keyPath: "position")
             travel.path = paths[index]
             travel.calculationMode = .paced
