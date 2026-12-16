@@ -32,9 +32,9 @@ The [personal setup walkthrough](https://ethansk.github.io/agentic-mouse/#engine
 
 Hold **both Command keys** and tap **↑** or **↓** to scroll a little without moving the pointer. Keep the arrow down for smooth scrolling. Release just the arrow and press it again quickly for a faster, steady speed. Only the first hold accelerates. A single Command key keeps its normal shortcuts.
 
-In **Agentic Mouse → Keyboard scrolling**, turn scrolling, acceleration or speed steps off, or exclude an app. All three switches start on. Scrolling targets the focused scroll area, then a clear main area. If the app exposes neither through Accessibility, or two panes are equally likely, the shortcut does nothing.
+In **Agentic Mouse → Keyboard scrolling**, turn scrolling, acceleration or speed steps off, or exclude an app. Those three switches start on. Scrolling targets the focused scroll area, then a clear main area. For apps that draw their own content, it can scroll the middle of a single identified window. Two equally likely scroll panes still cancel the shortcut.
 
-Codex and Agent Flow keep their existing [Codex Model Bar](https://ethansk.github.io/codex-model-bar/) shortcuts. If you already use Karabiner to turn right Command and W/S into arrows, preserve **both** Command modifiers on the two-key chord outside those apps. The mouse setup leaves personal keyboard mappings alone.
+Codex and Agent Flow keep their existing [Codex Model Bar](https://ethansk.github.io/codex-model-bar/) shortcuts. If Karabiner turns right Command and W/S into arrows, switch on **Also accept left Command and ↑ or ↓**. Both Command keys and W/S then work even when Karabiner sends only left Command with the arrow. This option also takes over left Command and the physical up and down arrows in included apps. It starts off on a new installation.
 
 ## Codex native controls
 

@@ -187,6 +187,9 @@ public struct AgenticMouseControlView: View {
             if options.enabled {
                 Text("Tap to scroll a little. Hold to keep scrolling in the active window. Codex Model Bar still handles Codex.")
                     .font(.callout).foregroundStyle(.secondary)
+                Toggle("Also accept left Command and ↑ or ↓", isOn: scrollOption(\.acceptsLeftCommand))
+                Text("Use this if Karabiner turns right Command and W or S into arrows. It replaces the usual left Command and arrow shortcuts in included apps.")
+                    .font(.callout).foregroundStyle(.secondary)
                 if snapshot.keyboardScrollUnavailable {
                     Text("Keyboard scrolling is unavailable. Check Accessibility access for Agentic Mouse.")
                         .font(.callout).foregroundStyle(.secondary)

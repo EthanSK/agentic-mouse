@@ -22,7 +22,13 @@ struct KeyboardScrollTarget: Equatable {
         for frame in samples.compactMap(visible) where !choices.contains(frame) { choices.append(frame) }
         func area(_ rect: CGRect) -> CGFloat { rect.width * rect.height }
         choices.sort { area($0) > area($1) }
-        guard let first = choices.first else { return nil }
+        // Some apps paint the entire document themselves. Scroll the middle
+        // of the confirmed content window if it exposes no scroll panes. A
+        // failed clip or two plausible panes must still refuse. — GPT-6.3 Astra
+        guard let first = choices.first else {
+            guard focused == nil, samples.isEmpty, window.width >= 160, window.height >= 140 else { return nil }
+            return window
+        }
         guard choices.count == 1 || area(first) > area(choices[1]) * 1.4 else { return nil }
         return first
     }
@@ -30,17 +36,21 @@ struct KeyboardScrollTarget: Equatable {
     static func resolve(pid: pid_t) -> Self? {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.06)
-        guard let window: AXUIElement = CodexAX.attribute(app, kAXFocusedWindowAttribute),
-              let frame = rect(window), frame.width >= 100, frame.height >= 80,
-              CodexAX.role(window) == kAXWindowRole,
-              CodexAX.string(window, kAXSubroleAttribute) != kAXDialogSubrole,
-              let id = windowNumber(pid: pid, frame: frame) else { return nil }
         let focus: AXUIElement? = CodexAX.attribute(app, kAXFocusedUIElementAttribute)
-        if let focus {
-            if let owner: AXUIElement = CodexAX.attribute(focus, kAXWindowAttribute),
-               !CFEqual(owner, window) { return nil }
-            if CodexAX.string(focus, kAXSubroleAttribute) == kAXSecureTextFieldSubrole { return nil }
+        if let focus, CodexAX.string(focus, kAXSubroleAttribute) == kAXSecureTextFieldSubrole { return nil }
+        let owner: AXUIElement? = focus.flatMap { CodexAX.attribute($0, kAXWindowAttribute) }
+        let focusedWindow: AXUIElement? = CodexAX.attribute(app, kAXFocusedWindowAttribute)
+        let candidates = visibleWindows(pid: pid)
+        guard let window = focusedWindow ?? owner else {
+            return soleWindow(candidates)
         }
+        if let owner, !CFEqual(owner, window) { return nil }
+        AXUIElementSetMessagingTimeout(window, 0.06)
+        guard CodexAX.role(window) == kAXWindowRole,
+              ![kAXDialogSubrole, kAXSystemDialogSubrole].contains(CodexAX.string(window, kAXSubroleAttribute)),
+              CodexAX.attribute(window, kAXModalAttribute) as Bool? != true,
+              let frame = rect(window), frame.width >= 100, frame.height >= 80,
+              let id = candidates.first(where: { matches($0.bounds, frame) })?.window else { return nil }
         let focused = focus.flatMap { scrollAncestor($0, window: window) }
         var samples: [CGRect] = []
         if focused == nil {
@@ -82,18 +92,28 @@ struct KeyboardScrollTarget: Equatable {
         return CGRect(origin: origin, size: size)
     }
 
-    private static func windowNumber(pid: pid_t, frame: CGRect) -> CGWindowID? {
+    static func soleWindow(_ windows: [Self]) -> Self? {
+        guard windows.count == 1, let only = windows.first,
+              only.bounds.width >= 160, only.bounds.height >= 140 else { return nil }
+        return only
+    }
+
+    private static func matches(_ rect: CGRect, _ frame: CGRect) -> Bool {
+        abs(frame.minX - rect.minX) < 2 && abs(frame.minY - rect.minY) < 2 &&
+            abs(frame.width - rect.width) < 2 && abs(frame.height - rect.height) < 2
+    }
+
+    private static func visibleWindows(pid: pid_t) -> [Self] {
         guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
-                                                       kCGNullWindowID) as? [[String: Any]] else { return nil }
-        for row in windows {
+                                                       kCGNullWindowID) as? [[String: Any]] else { return [] }
+        return windows.compactMap { row in
             guard row[kCGWindowOwnerPID as String] as? pid_t == pid,
                   row[kCGWindowLayer as String] as? Int == 0,
                   let raw = row[kCGWindowBounds as String] as? NSDictionary,
                   let rect = CGRect(dictionaryRepresentation: raw),
-                  abs(frame.minX - rect.minX) < 2, abs(frame.minY - rect.minY) < 2,
-                  abs(frame.width - rect.width) < 2, abs(frame.height - rect.height) < 2 else { continue }
-            return row[kCGWindowNumber as String] as? CGWindowID
+                  let number = row[kCGWindowNumber as String] as? CGWindowID,
+                  number > 0, !rect.isEmpty else { return nil }
+            return Self(window: number, bounds: rect, region: rect)
         }
-        return nil
     }
 }

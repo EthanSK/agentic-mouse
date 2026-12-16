@@ -3,6 +3,17 @@ import CodexNativeControls
 import ScimitarUI
 import os
 
+extension KeyboardScrollPreferences {
+    func makeScrollKeys() -> ArrowScrollKeys { ArrowScrollKeys(bothCommands: !acceptsLeftCommand) }
+
+    // The virtual arrow already proves right Command on Ethan's W/S layout.
+    // Requiring key 54 again can turn a real hold into a single tap. — GPT-6.3 Astra
+    func canHold(arrowDown: Bool, leftDown: Bool, rightDown: Bool, flags: CGEventFlags) -> Bool {
+        (acceptsLeftCommand || rightDown)
+            && ArrowScroll.canHold(arrowDown: arrowDown, leftDown: leftDown, flags: flags)
+    }
+}
+
 /// Global outside Codex. The old Model Bar remains the only keyboard scroll
 /// writer there, including when Agent Flow has the insertion point. — GPT-6.3 Astra
 @MainActor
@@ -51,7 +62,9 @@ final class KeyboardScrollController {
         private let live = OSAllocatedUnfairLock(initialState: true)
         private let loop = OSAllocatedUnfairLock<CFRunLoop?>(initialState: nil)
         private var tap: ArrowScrollTap?
-        private var keys = ArrowScrollKeys(bothCommands: true)
+        private var keys: ArrowScrollKeys
+        private let log = Logger(subsystem: "com.ethan.agentic-mouse", category: "keyboard-scroll")
+        private var firstWheel = false
         private var timer: Timer?
         private var generation: UInt64 = 0
         private var clicks: UInt32 = 0
@@ -65,6 +78,7 @@ final class KeyboardScrollController {
         init(pid: pid_t, options: KeyboardScrollPreferences) {
             self.pid = pid
             self.options = options
+            keys = options.makeScrollKeys()
             tap = ArrowScrollTap { [weak self] type, event in
                 autoreleasepool { self?.handle(type, event) ?? false }
             }
@@ -101,7 +115,7 @@ final class KeyboardScrollController {
         private func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
             if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
                 finish()
-                keys = ArrowScrollKeys(bothCommands: true)
+                keys = options.makeScrollKeys()
                 if let tap, live.withLock({ $0 }) { CGEvent.tapEnable(tap: tap.port, enable: true) }
                 return false
             }
@@ -111,6 +125,7 @@ final class KeyboardScrollController {
                 let continues = options.speedSteps && clicks == count && previous != nil
                 clearTimer()
                 clicks = count
+                firstWheel = true
                 checkedAt = now
                 resolve()
                 let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
@@ -143,7 +158,12 @@ final class KeyboardScrollController {
         private func receive(_ fresh: KeyboardScrollTarget?) {
             resolving = false
             guard let fresh, active, clicks == mousePresses, now - checkedAt < 0.25,
-                  target == nil || target == fresh else { previous = nil; finish(); return }
+                  target == nil || target == fresh else {
+                if firstWheel { log.info("Scroll stopped before first frame. Target unavailable or changed.") }
+                previous = nil
+                finish()
+                return
+            }
             if target == nil, previous != fresh, keys.motion.tier != .normal, let key = keys.motion.key {
                 let released = keys.motion.finishing
                 keys.motion.begin(key: key, at: now, accelerates: options.accelerate)
@@ -158,10 +178,11 @@ final class KeyboardScrollController {
             guard let key = keys.motion.key, active, clicks == mousePresses, now - checkedAt < 0.25
             else { finish(); return }
             if !keys.motion.finishing {
-                let held = ArrowScroll.canHold(arrowDown: CGEventSource.keyState(.hidSystemState, key: key),
+                let held = options.canHold(arrowDown: CGEventSource.keyState(.hidSystemState, key: key),
                     leftDown: CGEventSource.keyState(.hidSystemState, key: 55),
+                    rightDown: CGEventSource.keyState(.hidSystemState, key: 54),
                     flags: CGEventSource.flagsState(.hidSystemState))
-                if !held || !CGEventSource.keyState(.hidSystemState, key: 54) { keys.releaseMotion() }
+                if !held { keys.releaseMotion() }
             }
             guard keys.motion.key != nil else { finish(); return }
             guard let target else { return }
@@ -171,6 +192,10 @@ final class KeyboardScrollController {
                                                     bounds: target.bounds), active, clicks == mousePresses
                 else { finish(); return }
                 wheel.postToPid(pid)
+                if firstWheel {
+                    firstWheel = false
+                    log.info("Posted first scroll frame. Window fallback: \(target.region == target.bounds, privacy: .public)")
+                }
             }
             if keys.motion.key == nil { finish() }
         }

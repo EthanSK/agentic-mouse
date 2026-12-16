@@ -8,6 +8,13 @@ public struct KeyboardScrollPreferences: Codable, Equatable {
     public var accelerate = true
     public var speedSteps = true
     public var excludedApps = Set<String>()
+    // Keep the original saved choices readable when adding the optional
+    // left Command shortcut for Karabiner W/S. — GPT-6.3 Astra
+    private var allowLeftCommand: Bool?
+    public var acceptsLeftCommand: Bool {
+        get { allowLeftCommand == true }
+        set { allowLeftCommand = newValue ? true : nil }
+    }
 
     public init() {}
 

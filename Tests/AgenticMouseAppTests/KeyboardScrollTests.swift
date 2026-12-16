@@ -5,6 +5,43 @@ import ScimitarUI
 import XCTest
 
 final class KeyboardScrollTests: XCTestCase {
+    func testCompatibilityWithRightCommandMappedToArrow() throws {
+        let old = Data(#"{"enabled":true,"speedSteps":true,"accelerate":false,"excludedApps":["com.example.skip"]}"#.utf8)
+        var options = try JSONDecoder().decode(KeyboardScrollPreferences.self, from: old)
+        XCTAssertFalse(options.acceptsLeftCommand)
+        let down = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 125, keyDown: true))
+        down.flags = [.maskCommand, ArrowScroll.leftCommand]
+        var keys = options.makeScrollKeys()
+        XCTAssertFalse(keys.handle(.keyDown, down) { .init(time: 0, continuesTarget: false) })
+        XCTAssertFalse(options.canHold(arrowDown: true, leftDown: true, rightDown: false, flags: down.flags))
+        options.acceptsLeftCommand = true
+        let saved = try JSONDecoder().decode(KeyboardScrollPreferences.self, from: JSONEncoder().encode(options))
+        XCTAssertEqual(saved, options)
+        XCTAssertFalse(saved.allows("com.example.skip"))
+        XCTAssertFalse(saved.allows("com.openai.codex"))
+        XCTAssertFalse(saved.accelerate)
+        keys = saved.makeScrollKeys()
+        XCTAssertTrue(keys.handle(.keyDown, down) { .init(time: 0, continuesTarget: false) })
+        XCTAssertTrue(saved.canHold(arrowDown: true, leftDown: true, rightDown: false, flags: down.flags))
+        XCTAssertFalse(saved.canHold(arrowDown: false, leftDown: true, rightDown: true, flags: down.flags))
+        XCTAssertFalse(saved.canHold(arrowDown: true, leftDown: false, rightDown: true, flags: down.flags))
+        XCTAssertFalse(saved.canHold(arrowDown: true, leftDown: true, rightDown: true, flags: [.maskCommand, .maskShift]))
+        for i in 1...30 { _ = keys.motion.step(at: Double(i) / 60) }
+        XCTAssertEqual(keys.motion.step(at: 31.0 / 60.0), -12)
+        down.flags = [.maskCommand, ArrowScrollKeys.rightCommand]
+        XCTAssertFalse(keys.handle(.keyDown, down) { .init(time: 1, continuesTarget: false) })
+    }
+
+    func testOpaqueMainWindowAndAmbiguity() {
+        let frame = CGRect(x: 100, y: 240, width: 820, height: 500)
+        let candidate = KeyboardScrollTarget(window: 71, bounds: frame, region: frame)
+        XCTAssertEqual(KeyboardScrollTarget.region(in: frame, focused: nil, samples: []), frame)
+        XCTAssertEqual(KeyboardScrollTarget.soleWindow([candidate])?.point, CGPoint(x: 510, y: 490))
+        XCTAssertNil(KeyboardScrollTarget.soleWindow([]))
+        XCTAssertNil(KeyboardScrollTarget.soleWindow([candidate, candidate]))
+        XCTAssertNil(KeyboardScrollTarget.region(in: .zero, focused: nil, samples: []))
+    }
+
     func testOwnershipAndExclusions() {
         var options = KeyboardScrollPreferences()
         XCTAssertTrue(options.enabled && options.accelerate && options.speedSteps)
