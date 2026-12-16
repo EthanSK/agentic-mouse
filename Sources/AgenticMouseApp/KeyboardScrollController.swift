@@ -71,6 +71,9 @@ final class KeyboardScrollController {
         private var target: KeyboardScrollTarget?
         private var previous: KeyboardScrollTarget?
         private var checkedAt: TimeInterval = 0
+        private var requestedAt: TimeInterval = 0
+        private var hold = ArrowScrollHold()
+        private var resumed = false
         private var resolving = false
         private let resolver = DispatchQueue(label: "AgenticMouse.scrollTarget", qos: .userInteractive)
         var valid: Bool { tap?.valid == true }
@@ -142,6 +145,7 @@ final class KeyboardScrollController {
         private func resolve() {
             guard !resolving else { return }
             resolving = true
+            requestedAt = now
             let epoch = generation
             resolver.async { [weak self] in
                 guard let self, self.active else { return }
@@ -157,25 +161,51 @@ final class KeyboardScrollController {
 
         private func receive(_ fresh: KeyboardScrollTarget?) {
             resolving = false
-            guard let fresh, active, clicks == mousePresses, now - checkedAt < 0.25,
-                  target == nil || target == fresh else {
+            let time = now
+            guard active, clicks == mousePresses else { finish(); return }
+            if let bound = target {
+                let proof = bound.proof(from: fresh, age: time - requestedAt)
+                let wasPaused = hold.pausedAt != nil
+                switch hold.check(proof, at: time, released: keys.motion.finishing) {
+                case .stop:
+                    log.info("Scroll stopped. Destination changed or key released.")
+                    previous = nil
+                    finish()
+                case .pause:
+                    if !wasPaused { log.info("Scroll paused. Destination unconfirmed.") }
+                case .resume:
+                    checkedAt = requestedAt
+                    // A window-only first read may gain a confirmed web area.
+                    // Bind to that element without moving the original point.
+                    if bound.viewport == nil, let view = fresh?.viewport {
+                        target?.viewport = view
+                        previous = target
+                    }
+                    if wasPaused {
+                        log.info("Scroll resumed. Original destination confirmed.")
+                        resumed = true
+                    }
+                }
+                return
+            }
+            guard let fresh, time - checkedAt < KeyboardScrollTarget.freshFor else {
                 if firstWheel { log.info("Scroll stopped before first frame. Target unavailable or changed.") }
                 previous = nil
                 finish()
                 return
             }
-            if target == nil, previous != fresh, keys.motion.tier != .normal, let key = keys.motion.key {
+            if previous?.proof(from: fresh) != .same, keys.motion.tier != .normal, let key = keys.motion.key {
                 let released = keys.motion.finishing
                 keys.motion.begin(key: key, at: now, accelerates: options.accelerate)
                 if released { keys.releaseMotion() }
             }
-            checkedAt = now
+            checkedAt = requestedAt
             previous = fresh
             target = fresh
         }
 
         private func advance() {
-            guard let key = keys.motion.key, active, clicks == mousePresses, now - checkedAt < 0.25
+            guard let key = keys.motion.key, active, clicks == mousePresses
             else { finish(); return }
             if !keys.motion.finishing {
                 let held = options.canHold(arrowDown: CGEventSource.keyState(.hidSystemState, key: key),
@@ -185,9 +215,22 @@ final class KeyboardScrollController {
                 if !held { keys.releaseMotion() }
             }
             guard keys.motion.key != nil else { finish(); return }
-            guard let target else { return }
-            if now - checkedAt >= 0.1 { resolve() }
-            if let delta = keys.motion.step(at: now) {
+            let time = now
+            guard let target else {
+                if time - checkedAt >= KeyboardScrollTarget.freshFor { previous = nil; finish() }
+                return
+            }
+            if time - requestedAt >= 0.1 { resolve() }
+            // Expire a slow sample, not the physical hold. No scrolling on
+            // stale geometry, no distance accumulated while paused. — GPT-6.3 Astra
+            if hold.pausedAt != nil || time - checkedAt >= KeyboardScrollTarget.freshFor {
+                if hold.pausedAt == nil { log.info("Scroll paused. Slow destination check.") }
+                if hold.check(.unavailable, at: time, released: keys.motion.finishing) == .stop { finish() }
+                return
+            }
+            let delta = keys.motion.step(at: time, resuming: resumed)
+            resumed = false
+            if let delta {
                 guard let wheel = ArrowScroll.wheel(delta, at: target.point, window: target.window,
                                                     bounds: target.bounds), active, clicks == mousePresses
                 else { finish(); return }
@@ -211,6 +254,8 @@ final class KeyboardScrollController {
             timer = nil
             resolving = false
             target = nil
+            hold = ArrowScrollHold()
+            resumed = false
         }
     }
 }

@@ -56,6 +56,44 @@ final class KeyboardScrollTests: XCTestCase {
         XCTAssertFalse(options.allows("com.example.browser"))
     }
 
+    func testHeldPageAcceptsResizedSameViewportWithoutChangingAim() {
+        let window = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let content = CGRect(x: 10, y: 125, width: 980, height: 645)
+        let view = AXUIElementCreateApplication(713)
+        let page = KeyboardScrollTarget(window: 7, bounds: window, region: content, viewport: view)
+        let resized = KeyboardScrollTarget(window: 7, bounds: window, region: content.insetBy(dx: 0, dy: -8), viewport: view)
+        XCTAssertNotEqual(page, resized)
+        XCTAssertEqual(page.proof(from: resized), .same)
+        XCTAssertEqual(page.proof(from: resized, age: 0.249), .same)
+        XCTAssertEqual(page.proof(from: resized, age: 0.25), .unavailable)
+        XCTAssertEqual(page.proof(from: resized, age: 0.4), .unavailable)
+        let fallback = KeyboardScrollTarget(window: 7, bounds: window, region: window)
+        XCTAssertEqual(fallback.proof(from: page), .same)
+        XCTAssertEqual(fallback.proof(from: .init(window: 7, bounds: window,
+            region: CGRect(x: 0, y: 0, width: 200, height: 800), viewport: view)), .changed)
+        XCTAssertEqual(page.proof(from: .init(window: 8, bounds: window, region: content, viewport: view)), .changed)
+        XCTAssertEqual(page.proof(from: .init(window: 7, bounds: window, region: content,
+                                              viewport: AXUIElementCreateApplication(714))), .changed)
+        XCTAssertEqual(page.proof(from: .init(window: 7, bounds: window,
+            region: CGRect(x: 0, y: 125, width: 300, height: 645), viewport: view)), .changed)
+        XCTAssertEqual(page.proof(from: .init(window: 7, bounds: window, region: window)), .unavailable)
+        XCTAssertEqual(page.proof(from: nil), .unavailable)
+    }
+
+    func testPageReadStallNeverRestartsAfterReleaseOrChangesPane() {
+        let box = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let page = KeyboardScrollTarget(window: 7, bounds: box, region: box)
+        var hold = ArrowScrollHold()
+        XCTAssertEqual(hold.check(page.proof(from: nil), at: 0.85, released: false), .pause)
+        XCTAssertEqual(hold.check(page.proof(from: nil), at: 1.25, released: false), .pause)
+        var released = hold
+        var switched = hold
+        XCTAssertEqual(released.check(page.proof(from: page), at: 1.33, released: true), .stop)
+        XCTAssertEqual(switched.check(page.proof(from: .init(window: 8, bounds: box, region: box)),
+                                      at: 1.33, released: false), .stop)
+        XCTAssertEqual(hold.check(page.proof(from: page), at: 1.33, released: false), .resume)
+    }
+
     @MainActor func testSettingsSurviveRelaunchAndDoNotInstallATapWhileLocked() throws {
         let domain = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))

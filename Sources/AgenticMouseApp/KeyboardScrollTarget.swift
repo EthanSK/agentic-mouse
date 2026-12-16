@@ -7,8 +7,27 @@ struct KeyboardScrollTarget: Equatable {
     let window: CGWindowID
     let bounds: CGRect
     let region: CGRect
+    var viewport: AXUIElement?
 
     var point: CGPoint { CGPoint(x: region.midX, y: region.midY) }
+
+    // Keep the original wheel point during a hold. Scrolling can resize a web
+    // area, and a transient missing area must not select the whole window.
+    // A new window, different pane or lost anchor cancels. — GPT-6.3 Astra
+    func proof(from fresh: Self?, age: TimeInterval = 0) -> ArrowScrollHold.Proof {
+        guard let fresh else { return .unavailable }
+        guard fresh.window == window, fresh.bounds == bounds else { return .changed }
+        guard age >= 0, age < Self.freshFor else { return .unavailable }
+        switch (viewport, fresh.viewport) {
+        case let (old?, new?):
+            return CFEqual(old, new) && fresh.region.contains(point) ? .same : .changed
+        case (nil, nil): return region == fresh.region ? .same : .changed
+        case (_?, nil): return .unavailable
+        case (nil, _?): return fresh.region.contains(point) ? .same : .changed
+        }
+    }
+
+    static let freshFor: TimeInterval = 0.25
 
     // A focused scroll pane wins, even in a split view. Without one, favour a
     // single main viewport and decline two equally plausible panes. — GPT-6.3 Astra
@@ -52,7 +71,7 @@ struct KeyboardScrollTarget: Equatable {
               let frame = rect(window), frame.width >= 100, frame.height >= 80,
               let id = candidates.first(where: { matches($0.bounds, frame) })?.window else { return nil }
         let focused = focus.flatMap { scrollAncestor($0, window: window) }
-        var samples: [CGRect] = []
+        var samples: [Viewport] = []
         if focused == nil {
             // Hit-test the content rather than walking a long document. — GPT-6.3 Astra
             for x: CGFloat in [0.5, 0.28, 0.72] {
@@ -62,11 +81,13 @@ struct KeyboardScrollTarget: Equatable {
                 if let region = scrollAncestor(hit, window: window) { samples.append(region) }
             }
         }
-        guard let region = region(in: frame, focused: focused, samples: samples) else { return nil }
-        return .init(window: id, bounds: frame, region: region)
+        guard let region = region(in: frame, focused: focused?.frame, samples: samples.map(\.frame)) else { return nil }
+        let matched = focused ?? samples.first { $0.frame.intersection(frame) == region }
+        return .init(window: id, bounds: frame, region: region, viewport: matched?.element)
     }
 
-    private static func scrollAncestor(_ start: AXUIElement, window: AXUIElement) -> CGRect? {
+    private typealias Viewport = (frame: CGRect, element: AXUIElement)
+    private static func scrollAncestor(_ start: AXUIElement, window: AXUIElement) -> Viewport? {
         var current: AXUIElement? = start
         for _ in 0..<32 {
             guard let node = current, !CFEqual(node, window) else { return nil }
@@ -75,7 +96,7 @@ struct KeyboardScrollTarget: Equatable {
             if [kAXScrollAreaRole, "AXWebArea", kAXTableRole, kAXOutlineRole, kAXListRole].contains(role),
                let frame = rect(node), frame.width >= 60, frame.height >= 48,
                let owner: AXUIElement = CodexAX.attribute(node, kAXWindowAttribute), CFEqual(owner, window) {
-                return frame
+                return (frame, node)
             }
             current = CodexAX.parent(node)
         }
