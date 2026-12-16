@@ -5,16 +5,9 @@ import os
 
 extension KeyboardScrollPreferences {
     func makeScrollKeys() -> ArrowScrollKeys { ArrowScrollKeys(bothCommands: !acceptsLeftCommand) }
-
-    // The virtual arrow already proves right Command on Ethan's W/S layout.
-    // Requiring key 54 again can turn a real hold into a single tap. — GPT-6.3 Astra
-    func canHold(arrowDown: Bool, leftDown: Bool, rightDown: Bool, flags: CGEventFlags) -> Bool {
-        (acceptsLeftCommand || rightDown)
-            && ArrowScroll.canHold(arrowDown: arrowDown, leftDown: leftDown, flags: flags)
-    }
 }
 
-/// Global outside Codex. The old Model Bar remains the only keyboard scroll
+/// Global outside Codex. Model Bar remains the only keyboard scroll
 /// writer there, including when Agent Flow has the insertion point. — GPT-6.3 Astra
 @MainActor
 final class KeyboardScrollController {
@@ -63,6 +56,7 @@ final class KeyboardScrollController {
         private let loop = OSAllocatedUnfairLock<CFRunLoop?>(initialState: nil)
         private var tap: ArrowScrollTap?
         private var keys: ArrowScrollKeys
+        private var pointer: PointerArrowScroll?
         private let log = Logger(subsystem: "com.ethan.agentic-mouse", category: "keyboard-scroll")
         private var firstWheel = false
         private var timer: Timer?
@@ -82,6 +76,13 @@ final class KeyboardScrollController {
             self.pid = pid
             self.options = options
             keys = options.makeScrollKeys()
+            if options.followsPointer {
+                pointer = PointerArrowScroll(allowLeftVertical: options.acceptsLeftCommand,
+                    speedSteps: options.speedSteps, accelerates: options.accelerate) { [weak self] in
+                    guard let self, self.active else { return nil }
+                    return self.pid
+                }
+            }
             tap = ArrowScrollTap { [weak self] type, event in
                 autoreleasepool { self?.handle(type, event) ?? false }
             }
@@ -90,7 +91,7 @@ final class KeyboardScrollController {
                 Thread.current.name = "Agentic Mouse keyboard scrolling"
                 let worker = CFRunLoopGetCurrent()!
                 loop.withLock { $0 = worker }
-                defer { loop.withLock { $0 = nil }; finish() }
+                defer { loop.withLock { $0 = nil }; pointer?.stop(); finish() }
                 guard let tap, live.withLock({ $0 }) else { return }
                 CFRunLoopAddSource(worker, tap.source, .defaultMode)
                 CFRunLoopRun()
@@ -117,11 +118,13 @@ final class KeyboardScrollController {
 
         private func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
             if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                _ = pointer?.handle(type, event)
                 finish()
                 keys = options.makeScrollKeys()
                 if let tap, live.withLock({ $0 }) { CGEvent.tapEnable(tap: tap.port, enable: true) }
                 return false
             }
+            if let pointer { return pointer.handle(type, event) }
             let consumed = keys.handle(type, event) {
                 guard active else { return nil }
                 let count = mousePresses
@@ -207,13 +210,7 @@ final class KeyboardScrollController {
         private func advance() {
             guard let key = keys.motion.key, active, clicks == mousePresses
             else { finish(); return }
-            if !keys.motion.finishing {
-                let held = options.canHold(arrowDown: CGEventSource.keyState(.hidSystemState, key: key),
-                    leftDown: CGEventSource.keyState(.hidSystemState, key: 55),
-                    rightDown: CGEventSource.keyState(.hidSystemState, key: 54),
-                    flags: CGEventSource.flagsState(.hidSystemState))
-                if !held { keys.releaseMotion() }
-            }
+            if !keys.motion.finishing && !keys.stillHeld() { keys.releaseMotion() }
             guard keys.motion.key != nil else { finish(); return }
             let time = now
             guard let target else {

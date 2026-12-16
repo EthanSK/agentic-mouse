@@ -8,6 +8,11 @@ public struct KeyboardScrollPreferences: Codable, Equatable {
     public var accelerate = true
     public var speedSteps = true
     public var excludedApps = Set<String>()
+    private var useFocusedArea: Bool?
+    public var followsPointer: Bool {
+        get { useFocusedArea != true }
+        set { useFocusedArea = newValue ? nil : true }
+    }
     // Keep the original saved choices readable when adding the optional
     // left Command shortcut for Karabiner W/S. — GPT-6.3 Astra
     private var allowLeftCommand: Bool?
@@ -20,7 +25,7 @@ public struct KeyboardScrollPreferences: Codable, Equatable {
 
     public func allows(_ bundleID: String?) -> Bool {
         guard enabled, let bundleID, !bundleID.isEmpty else { return false }
-        // Model Bar owns the outlined Codex pane, including Agent Flow's editor. — GPT-6.3 Astra
+        // Model Bar owns keyboard scrolling while Codex or Agent Flow has the keyboard.
         switch bundleID {
         case "com.openai.codex", "com.ethansk.VoiceInkPlusPlus", "com.apple.loginwindow",
              "com.apple.ScreenSaver.Engine": return false

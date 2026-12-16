@@ -183,12 +183,13 @@ public struct AgenticMouseControlView: View {
     private var keyboardScrollSection: some View {
         let options = snapshot.keyboardScroll
         return Section {
-            Toggle("Scroll with both Command keys and ↑ or ↓", isOn: scrollOption(\.enabled))
+            Toggle("Scroll with both Command keys and the arrow keys", isOn: scrollOption(\.enabled))
             if options.enabled {
-                Text("Tap to scroll a little. Hold to keep scrolling in the active window. Codex Model Bar still handles Codex.")
+                Toggle("Scroll under the pointer", isOn: scrollOption(\.followsPointer))
+                Text("Point and scroll in any direction without clicking. Turn off to scroll the focused area with ↑ or ↓. Use Model Bar settings for Codex.")
                     .font(.callout).foregroundStyle(.secondary)
                 Toggle("Also accept left Command and ↑ or ↓", isOn: scrollOption(\.acceptsLeftCommand))
-                Text("Use this if Karabiner turns right Command and W or S into arrows. It replaces the usual left Command and arrow shortcuts in included apps.")
+                Text("This replaces the usual left Command and ↑ or ↓ shortcuts. Left Command and ← or → still move the cursor.")
                     .font(.callout).foregroundStyle(.secondary)
                 if snapshot.keyboardScrollUnavailable {
                     Text("Keyboard scrolling is unavailable. Check Accessibility access for Agentic Mouse.")

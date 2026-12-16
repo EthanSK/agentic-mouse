@@ -9,11 +9,22 @@ final class KeyboardScrollTests: XCTestCase {
         let old = Data(#"{"enabled":true,"speedSteps":true,"accelerate":false,"excludedApps":["com.example.skip"]}"#.utf8)
         var options = try JSONDecoder().decode(KeyboardScrollPreferences.self, from: old)
         XCTAssertFalse(options.acceptsLeftCommand)
+        XCTAssertTrue(options.followsPointer)
+        options.followsPointer = false
+        XCTAssertFalse(try JSONDecoder().decode(KeyboardScrollPreferences.self,
+            from: JSONEncoder().encode(options)).followsPointer)
+        options.followsPointer = true
         let down = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 125, keyDown: true))
         down.flags = [.maskCommand, ArrowScroll.leftCommand]
         var keys = options.makeScrollKeys()
         XCTAssertFalse(keys.handle(.keyDown, down) { .init(time: 0, continuesTarget: false) })
-        XCTAssertFalse(options.canHold(arrowDown: true, leftDown: true, rightDown: false, flags: down.flags))
+        XCTAssertFalse(keys.stillHeld(flags: down.flags, isDown: { _ in true }))
+        down.flags.insert(ArrowScrollKeys.rightCommand)
+        XCTAssertTrue(keys.handle(.keyDown, down) { .init(time: 0, continuesTarget: false) })
+        let mapped: (CGKeyCode) -> Bool = { $0 == 125 || $0 == 55 }
+        XCTAssertTrue(keys.stillHeld(flags: down.flags, isDown: mapped))
+        down.flags.remove(ArrowScrollKeys.rightCommand)
+        XCTAssertFalse(keys.stillHeld(flags: down.flags, isDown: mapped))
         options.acceptsLeftCommand = true
         let saved = try JSONDecoder().decode(KeyboardScrollPreferences.self, from: JSONEncoder().encode(options))
         XCTAssertEqual(saved, options)
@@ -22,10 +33,10 @@ final class KeyboardScrollTests: XCTestCase {
         XCTAssertFalse(saved.accelerate)
         keys = saved.makeScrollKeys()
         XCTAssertTrue(keys.handle(.keyDown, down) { .init(time: 0, continuesTarget: false) })
-        XCTAssertTrue(saved.canHold(arrowDown: true, leftDown: true, rightDown: false, flags: down.flags))
-        XCTAssertFalse(saved.canHold(arrowDown: false, leftDown: true, rightDown: true, flags: down.flags))
-        XCTAssertFalse(saved.canHold(arrowDown: true, leftDown: false, rightDown: true, flags: down.flags))
-        XCTAssertFalse(saved.canHold(arrowDown: true, leftDown: true, rightDown: true, flags: [.maskCommand, .maskShift]))
+        XCTAssertTrue(keys.stillHeld(flags: down.flags, isDown: mapped))
+        XCTAssertFalse(keys.stillHeld(flags: down.flags, isDown: { $0 != 125 }))
+        XCTAssertFalse(keys.stillHeld(flags: down.flags, isDown: { $0 != 55 }))
+        XCTAssertFalse(keys.stillHeld(flags: [.maskCommand, .maskShift], isDown: { _ in true }))
         for i in 1...30 { _ = keys.motion.step(at: Double(i) / 60) }
         XCTAssertEqual(keys.motion.step(at: 31.0 / 60.0), -12)
         down.flags = [.maskCommand, ArrowScrollKeys.rightCommand]
@@ -128,6 +139,26 @@ final class KeyboardScrollTests: XCTestCase {
     }
 
     // No posting. Exercise the same real Quartz events the session tap receives. — GPT-6.3 Astra
+    func testPointerShortcutFollowsScrollSettingsAndPreservesNormalArrows() throws {
+        let both: CGEventFlags = [.maskCommand, ArrowScroll.leftCommand, ArrowScrollKeys.rightCommand]
+        for code: CGKeyCode in [123, 124, 125, 126] {
+            var checks = 0
+            let pointer = PointerArrowScroll(speedSteps: true, accelerates: true) {
+                checks += 1
+                return nil // Refuse before scheduling anything in another app.
+            }
+            let arrow = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true))
+            for flags: CGEventFlags in [[], [.maskCommand, ArrowScroll.leftCommand], both.union(.maskShift)] {
+                arrow.flags = flags
+                XCTAssertFalse(pointer.handle(.keyDown, arrow))
+            }
+            XCTAssertEqual(checks, 0)
+            arrow.flags = both
+            XCTAssertFalse(pointer.handle(.keyDown, arrow))
+            XCTAssertEqual(checks, 1)
+        }
+    }
+
     func testTypingNavigationAndFastRepeat() throws {
         let both: CGEventFlags = [.maskCommand, ArrowScroll.leftCommand, ArrowScrollKeys.rightCommand]
         var keys = ArrowScrollKeys(bothCommands: true)

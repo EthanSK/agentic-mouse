@@ -30,11 +30,11 @@ The [personal setup walkthrough](https://ethansk.github.io/agentic-mouse/#engine
 
 ## Keyboard scrolling
 
-Hold **both Command keys** and tap **↑** or **↓** to scroll a little without moving the pointer. Keep the arrow down for smooth scrolling. Release just the arrow and press it again quickly for a faster, steady speed. Only the first hold accelerates. A single Command key keeps its normal shortcuts.
+Hold **both Command keys** and press an arrow to scroll under the pointer. There’s no need to click first. Use ← or → to scroll sideways. Tap to move a little, hold to speed up, or lift the arrow briefly and press it again for a faster, steady speed.
 
-In **Agentic Mouse → Keyboard scrolling**, turn scrolling, acceleration or speed steps off, or exclude an app. Those three switches start on. Scrolling targets the focused scroll area, then a clear main area. For apps that draw their own content, it can scroll the middle of a single identified window. Two equally likely scroll panes still cancel the shortcut.
+In **Agentic Mouse → Keyboard scrolling**, turn off **Scroll under the pointer** to scroll the focused area with ↑ or ↓. You can also turn off scrolling, acceleration or speed steps, or exclude an app when it has the keyboard.
 
-Codex and Agent Flow keep their existing [Codex Model Bar](https://ethansk.github.io/codex-model-bar/) shortcuts. If Karabiner turns right Command and W/S into arrows, switch on **Also accept left Command and ↑ or ↓**. Both Command keys and W/S then work even when Karabiner sends only left Command with the arrow. This option also takes over left Command and the physical up and down arrows in included apps. It starts off on a new installation.
+[Codex Model Bar](https://ethansk.github.io/codex-model-bar/) handles Codex and Agent Flow with the same scrolling code and its own settings. Plain arrows and single Command shortcuts keep their usual behaviour. If a remapper only sends left Command with ↑ or ↓, **Also accept left Command and ↑ or ↓** lets you use those two shortcuts for scrolling instead.
 
 ## Codex native controls
 
