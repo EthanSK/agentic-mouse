@@ -17,7 +17,7 @@ let package = Package(
         .executable(name: "agentic-mouse-site", targets: ["ShowcaseExporter"])
     ],
     dependencies: [
-        .package(url: "https://github.com/EthanSK/codex-model-bar.git", revision: "ddfb694010fa5ec8f87b1f237dc860d39b71b2f4"),
+        .package(url: "https://github.com/EthanSK/codex-model-bar.git", revision: "a3f9263e9e317fb01d296cca89483ce476258fda"),
         .package(url: "https://github.com/sparkle-project/Sparkle.git", exact: "2.10.1")],
     targets: [
         // Thin C shim that dlopen()s the proprietary iCUE SDK at runtime.
