@@ -153,6 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     private var defaultMapHintCoordinators: [MouseSource: DefaultMapHintCoordinator] = [:]
     private var sessionSecurityController: SessionSecurityController?
+    private let keyboardScroll = KeyboardScrollController()
     private var userCommandReceiver: KarabinerUserCommandReceiver?
     private let floatingMouseLeaseWriter = FloatingMouseKarabinerLeaseWriter()
     private lazy var floatingMouseClutch = FloatingMouseClutchController(
@@ -505,6 +506,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         controlState.onSetPassword = { [weak self] in self?.promptToStoreKeysPassword() }
         controlState.onClearPassword = { [weak self] in self?.confirmClearKeysPassword() }
+        controlState.onSetKeyboardScroll = { [weak self] options in
+            self?.keyboardScroll.save(options)
+            self?.refreshStatus()
+        }
         controlState.onSetVSCodeTapNavigation = { [weak self] enabled in
             guard let self else { return }
             // Ethan: single-tap navigation is an old, opt-in setting. A changed
@@ -682,6 +687,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             defaultMapHintCoordinators[source]?.cancel()
         }
         setupConfigurationWriteInProgress = true
+        keyboardScroll.stop()
         controlState.setupBusy = true
         controlState.setupTestSource = nil
         controlState.setupTestPassed = nil
@@ -717,6 +723,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Runs on every exit path, including signals.
     private func teardown() {
+        keyboardScroll.stop()
         vsCodeEyesReceiptObserver.stop()
         vsCodeEyesBeginGate.reset()
         wandNewChatService.stop()
@@ -832,6 +839,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func handleSessionLocked() {
+        keyboardScroll.stop()
         vsCodeModeGestureClassifiers.values.forEach { $0.cancel() }
         vsCodeEyesReceiptObserver.invalidate()
         vsCodeEyesBeginGate.reset()
@@ -871,6 +879,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func installWorkspaceObservers() {
         let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(self, selector: #selector(refreshKeyboardScroll),
+                           name: NSWorkspace.didActivateApplicationNotification, object: nil)
         center.addObserver(
             self,
             selector: #selector(systemWillSleep),
@@ -1051,6 +1061,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         guard disarmed else { return false }
         updatePrepared = true
+        keyboardScroll.stop()
         UserDefaults.standard.set(saved, forKey: Self.updateLegendsKey)
         return true
     }
@@ -3948,7 +3959,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Status
 
+    @objc private func refreshKeyboardScroll() {
+        keyboardScroll.update(allowed: mouseCommandsAllowed && !isQuitInProgress
+            && !updatePrepared && !intentionalQuitDisarmed && permission.isTrusted)
+    }
+
     private func refreshStatus() {
+        refreshKeyboardScroll()
         if controlWindow.window?.isVisible == true { refreshSetup() }
         updater?.resumeIfIdle()
         if mouseCommandsAllowed, let saved = UserDefaults.standard.stringArray(forKey: Self.updateLegendsKey),
@@ -3999,6 +4016,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         snapshot.passwordConfigured = StoredPasswordKeychain.isConfigured
         snapshot.hasVSCodeTapNavigation = vsCodeNavigationPreferences.hasTapNavigation
+        snapshot.keyboardScroll = keyboardScroll.options
+        snapshot.keyboardScrollUnavailable = keyboardScroll.unavailable
         snapshot.stayRecovery = stayRecoveryAuthorization?.rawValue ?? "Checking…"
         snapshot.hasStayRecoveryPermission = stayRecoveryAuthorization == .ready
         switch stayRecoveryAuthorization {

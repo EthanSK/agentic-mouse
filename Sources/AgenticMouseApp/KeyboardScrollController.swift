@@ -1,0 +1,191 @@
+import AppKit
+import CodexNativeControls
+import ScimitarUI
+import os
+
+/// Global outside Codex. The old Model Bar remains the only keyboard scroll
+/// writer there, including when Agent Flow has the insertion point. — GPT-6.3 Astra
+@MainActor
+final class KeyboardScrollController {
+    private static let preference = "keyboardScroll.v1"
+    private let defaults: UserDefaults
+    private var session: Session?
+    private(set) var options: KeyboardScrollPreferences
+    private(set) var unavailable = false
+    var listening: Bool { session?.valid == true }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        options = defaults.data(forKey: Self.preference).flatMap {
+            try? JSONDecoder().decode(KeyboardScrollPreferences.self, from: $0)
+        } ?? KeyboardScrollPreferences()
+    }
+
+    func save(_ options: KeyboardScrollPreferences) {
+        guard self.options != options, let data = try? JSONEncoder().encode(options) else { return }
+        stop()
+        defaults.set(data, forKey: Self.preference)
+        self.options = options
+    }
+
+    func update(allowed: Bool) {
+        guard allowed, let front = NSWorkspace.shared.frontmostApplication,
+              options.allows(front.bundleIdentifier) else { stop(); return }
+        if session?.pid == front.processIdentifier, session?.valid == true { return }
+        stop()
+        session = Session(pid: front.processIdentifier, options: options)
+        unavailable = session?.valid != true
+    }
+
+    func stop() {
+        session?.close()
+        session = nil
+        unavailable = false
+    }
+
+    // No Accessibility calls on the keyboard callback thread. An unresponsive app
+    // must never stall ordinary typing or trigger key replay. — GPT-6.3 Astra
+    private final class Session: @unchecked Sendable {
+        let pid: pid_t
+        private let options: KeyboardScrollPreferences
+        private let live = OSAllocatedUnfairLock(initialState: true)
+        private let loop = OSAllocatedUnfairLock<CFRunLoop?>(initialState: nil)
+        private var tap: ArrowScrollTap?
+        private var keys = ArrowScrollKeys(bothCommands: true)
+        private var timer: Timer?
+        private var generation: UInt64 = 0
+        private var clicks: UInt32 = 0
+        private var target: KeyboardScrollTarget?
+        private var previous: KeyboardScrollTarget?
+        private var checkedAt: TimeInterval = 0
+        private var resolving = false
+        private let resolver = DispatchQueue(label: "AgenticMouse.scrollTarget", qos: .userInteractive)
+        var valid: Bool { tap?.valid == true }
+
+        init(pid: pid_t, options: KeyboardScrollPreferences) {
+            self.pid = pid
+            self.options = options
+            tap = ArrowScrollTap { [weak self] type, event in
+                autoreleasepool { self?.handle(type, event) ?? false }
+            }
+            guard tap != nil else { return }
+            Thread.detachNewThread { [self] in
+                Thread.current.name = "Agentic Mouse keyboard scrolling"
+                let worker = CFRunLoopGetCurrent()!
+                loop.withLock { $0 = worker }
+                defer { loop.withLock { $0 = nil }; finish() }
+                guard let tap, live.withLock({ $0 }) else { return }
+                CFRunLoopAddSource(worker, tap.source, .defaultMode)
+                CFRunLoopRun()
+            }
+        }
+
+        func close() {
+            live.withLock { $0 = false }
+            if let tap { CFMachPortInvalidate(tap.port) }
+            if let worker = loop.withLock({ $0 }) { CFRunLoopStop(worker) }
+        }
+
+        private var active: Bool {
+            live.withLock { $0 } && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+        }
+
+        private var mousePresses: UInt32 {
+            CGEventSource.counterForEventType(.combinedSessionState, eventType: .leftMouseDown)
+                &+ CGEventSource.counterForEventType(.combinedSessionState, eventType: .rightMouseDown)
+                &+ CGEventSource.counterForEventType(.combinedSessionState, eventType: .otherMouseDown)
+        }
+
+        private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+        private func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
+            if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                finish()
+                keys = ArrowScrollKeys(bothCommands: true)
+                if let tap, live.withLock({ $0 }) { CGEvent.tapEnable(tap: tap.port, enable: true) }
+                return false
+            }
+            let consumed = keys.handle(type, event) {
+                guard active else { return nil }
+                let count = mousePresses
+                let continues = options.speedSteps && clicks == count && previous != nil
+                clearTimer()
+                clicks = count
+                checkedAt = now
+                resolve()
+                let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+                    autoreleasepool { self?.advance() }
+                }
+                self.timer = timer
+                RunLoop.current.add(timer, forMode: .default)
+                return .init(time: checkedAt, continuesTarget: continues, accelerates: options.accelerate)
+            }
+            if timer != nil, keys.motion.key == nil { finish() }
+            return consumed
+        }
+
+        private func resolve() {
+            guard !resolving else { return }
+            resolving = true
+            let epoch = generation
+            resolver.async { [weak self] in
+                guard let self, self.active else { return }
+                let result = KeyboardScrollTarget.resolve(pid: self.pid)
+                guard let worker = self.loop.withLock({ $0 }) else { return }
+                CFRunLoopPerformBlock(worker, CFRunLoopMode.defaultMode.rawValue) { [weak self] in
+                    guard let self, epoch == self.generation else { return }
+                    self.receive(result)
+                }
+                CFRunLoopWakeUp(worker)
+            }
+        }
+
+        private func receive(_ fresh: KeyboardScrollTarget?) {
+            resolving = false
+            guard let fresh, active, clicks == mousePresses, now - checkedAt < 0.25,
+                  target == nil || target == fresh else { previous = nil; finish(); return }
+            if target == nil, previous != fresh, keys.motion.tier != .normal, let key = keys.motion.key {
+                let released = keys.motion.finishing
+                keys.motion.begin(key: key, at: now, accelerates: options.accelerate)
+                if released { keys.releaseMotion() }
+            }
+            checkedAt = now
+            previous = fresh
+            target = fresh
+        }
+
+        private func advance() {
+            guard let key = keys.motion.key, active, clicks == mousePresses, now - checkedAt < 0.25
+            else { finish(); return }
+            if !keys.motion.finishing {
+                let held = ArrowScroll.canHold(arrowDown: CGEventSource.keyState(.hidSystemState, key: key),
+                    leftDown: CGEventSource.keyState(.hidSystemState, key: 55),
+                    flags: CGEventSource.flagsState(.hidSystemState))
+                if !held || !CGEventSource.keyState(.hidSystemState, key: 54) { keys.releaseMotion() }
+            }
+            guard keys.motion.key != nil else { finish(); return }
+            guard let target else { return }
+            if now - checkedAt >= 0.1 { resolve() }
+            if let delta = keys.motion.step(at: now) {
+                guard let wheel = ArrowScroll.wheel(delta, at: target.point, window: target.window,
+                                                    bounds: target.bounds), active, clicks == mousePresses
+                else { finish(); return }
+                wheel.postToPid(pid)
+            }
+            if keys.motion.key == nil { finish() }
+        }
+
+        private func finish() {
+            keys.motion = ArrowScroll()
+            clearTimer()
+        }
+
+        private func clearTimer() {
+            generation &+= 1
+            timer?.invalidate()
+            timer = nil
+            resolving = false
+            target = nil
+        }
+    }
+}

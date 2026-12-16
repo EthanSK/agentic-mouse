@@ -113,6 +113,7 @@ public struct AgenticMouseControlView: View {
                     }
                 }
                 hudSection
+                keyboardScrollSection
                 vsCodeSection
                 staySection
                 passwordSection
@@ -163,6 +164,60 @@ public struct AgenticMouseControlView: View {
             }
         } header: {
             MouseSectionHeading(title: "HUD", icon: "rectangle.on.rectangle")
+        }
+    }
+
+    private func scrollOption(_ key: WritableKeyPath<KeyboardScrollPreferences, Bool>) -> Binding<Bool> {
+        Binding(get: { snapshot.keyboardScroll[keyPath: key] }, set: { value in
+            var next = snapshot.keyboardScroll
+            next[keyPath: key] = value
+            state.onSetKeyboardScroll(next)
+        })
+    }
+
+    private func appName(_ id: String) -> String {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return id }
+        return url.deletingPathExtension().lastPathComponent
+    }
+
+    private var keyboardScrollSection: some View {
+        let options = snapshot.keyboardScroll
+        return Section {
+            Toggle("Scroll with both Command keys and ↑ or ↓", isOn: scrollOption(\.enabled))
+            if options.enabled {
+                Text("Tap to scroll a little. Hold to keep scrolling in the active window. Codex Model Bar still handles Codex.")
+                    .font(.callout).foregroundStyle(.secondary)
+                if snapshot.keyboardScrollUnavailable {
+                    Text("Keyboard scrolling is unavailable. Check Accessibility access for Agentic Mouse.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                Toggle("Speed up on the first hold", isOn: scrollOption(\.accelerate))
+                Toggle("Scroll faster with each quick re-press", isOn: scrollOption(\.speedSteps))
+                Menu("Exclude a running app…") {
+                    let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+                    let ids = Set(apps.compactMap(\.bundleIdentifier)).filter { options.allows($0) }
+                    ForEach(ids.sorted { appName($0) < appName($1) }, id: \.self) { id in
+                        Button(appName(id)) {
+                            var next = snapshot.keyboardScroll
+                            next.excludedApps.insert(id)
+                            state.onSetKeyboardScroll(next)
+                        }
+                    }
+                }.fixedSize()
+                ForEach(options.excludedApps.sorted(), id: \.self) { id in
+                    HStack {
+                        Text(appName(id))
+                        Spacer()
+                        Button("Remove exclusion") {
+                            var next = snapshot.keyboardScroll
+                            next.excludedApps.remove(id)
+                            state.onSetKeyboardScroll(next)
+                        }
+                    }
+                }
+            }
+        } header: {
+            MouseSectionHeading(title: "Keyboard scrolling", icon: "keyboard")
         }
     }
 

@@ -2,6 +2,26 @@ import AppKit
 import Combine
 import ScimitarKit
 
+/// Ethan's keyboard scrolling settings are independent of either mouse profile. — GPT-6.3 Astra
+public struct KeyboardScrollPreferences: Codable, Equatable {
+    public var enabled = true
+    public var accelerate = true
+    public var speedSteps = true
+    public var excludedApps = Set<String>()
+
+    public init() {}
+
+    public func allows(_ bundleID: String?) -> Bool {
+        guard enabled, let bundleID, !bundleID.isEmpty else { return false }
+        // Model Bar owns the outlined Codex pane, including Agent Flow's editor. — GPT-6.3 Astra
+        switch bundleID {
+        case "com.openai.codex", "com.ethansk.VoiceInkPlusPlus", "com.apple.loginwindow",
+             "com.apple.ScreenSaver.Engine": return false
+        default: return !excludedApps.contains(bundleID)
+        }
+    }
+}
+
 /// One runtime snapshot feeds the app window. It contains safe status values,
 /// never device identifiers, passwords, command payloads or environment data.
 public struct AgenticMouseControlSnapshot {
@@ -22,6 +42,8 @@ public struct AgenticMouseControlSnapshot {
     public var icueInstalled = false
     public var passwordConfigured = false
     public var hasVSCodeTapNavigation = false
+    public var keyboardScroll = KeyboardScrollPreferences()
+    public var keyboardScrollUnavailable = false
     public var stayRecovery = "Checking…"
     public var stayRecoverySetupTitle = "Set up…"
     public var hasStayRecoveryPermission = false
@@ -99,6 +121,7 @@ public final class AgenticMouseControlState: ObservableObject {
     public var onSetPassword: () -> Void = {}
     public var onClearPassword: () -> Void = {}
     public var onSetVSCodeTapNavigation: (Bool) -> Void = { _ in }
+    public var onSetKeyboardScroll: (KeyboardScrollPreferences) -> Void = { _ in }
     public var onSetUpStayRecovery: () -> Void = {}
     public var onReload: () -> Void = {}
     public var onSetLaunchAtLogin: (Bool) -> Void = { _ in }

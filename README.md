@@ -28,6 +28,14 @@ The [personal setup walkthrough](https://ethansk.github.io/agentic-mouse/#engine
 
 [AgentFlow](https://ethansk.github.io/AgentFlow/) handles dictation and transcript delivery so I can keep working. [Agent Bridge](https://github.com/EthanSK/agent-bridge) connects my agents across machines.
 
+## Keyboard scrolling
+
+Hold **both Command keys** and tap **↑** or **↓** to scroll a little without moving the pointer. Keep the arrow down for smooth scrolling. Release just the arrow and press it again quickly for a faster, steady speed. Only the first hold accelerates. A single Command key keeps its normal shortcuts.
+
+In **Agentic Mouse → Keyboard scrolling**, turn scrolling, acceleration or speed steps off, or exclude an app. All three switches start on. Scrolling targets the focused scroll area, then a clear main area. If the app exposes neither through Accessibility, or two panes are equally likely, the shortcut does nothing.
+
+Codex and Agent Flow keep their existing [Codex Model Bar](https://ethansk.github.io/codex-model-bar/) shortcuts. If you already use Karabiner to turn right Command and W/S into arrows, preserve **both** Command modifiers on the two-key chord outside those apps. The mouse setup leaves personal keyboard mappings alone.
+
 ## Codex native controls
 
 Razer 9 in Codex mode opens the standalone Claude Session plugin through Codex's **New tab → More tools… → Open Claude session** picker. Its HUD card says **Claude session**. Install that plugin separately and link a Claude Desktop Code pop-out in the new tab. Corsair 7 and the wand retain Enter. The command uses the current Codex window's native menu and Accessibility controls.
