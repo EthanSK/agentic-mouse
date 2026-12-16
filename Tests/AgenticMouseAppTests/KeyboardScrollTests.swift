@@ -37,8 +37,10 @@ final class KeyboardScrollTests: XCTestCase {
         XCTAssertFalse(keys.stillHeld(flags: down.flags, isDown: { $0 != 125 }))
         XCTAssertFalse(keys.stillHeld(flags: down.flags, isDown: { $0 != 55 }))
         XCTAssertFalse(keys.stillHeld(flags: [.maskCommand, .maskShift], isDown: { _ in true }))
-        for i in 1...30 { _ = keys.motion.step(at: Double(i) / 60) }
-        XCTAssertEqual(keys.motion.step(at: 31.0 / 60.0), -24)
+        XCTAssertEqual(keys.motion.step(at: 1.0 / 60), -24)
+        for i in 2...30 { _ = keys.motion.step(at: Double(i) / 60) }
+        XCTAssertEqual(keys.motion.reachedTier.multiplier, 1.5, accuracy: 0.001)
+        XCTAssertEqual(keys.motion.step(at: 31.0 / 60.0), -36)
         down.flags = [.maskCommand, ArrowScrollKeys.rightCommand]
         XCTAssertFalse(keys.handle(.keyDown, down) { .init(time: 1, continuesTarget: false) })
     }
