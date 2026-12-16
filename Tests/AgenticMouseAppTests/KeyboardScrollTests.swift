@@ -37,10 +37,10 @@ final class KeyboardScrollTests: XCTestCase {
         XCTAssertFalse(keys.stillHeld(flags: down.flags, isDown: { $0 != 125 }))
         XCTAssertFalse(keys.stillHeld(flags: down.flags, isDown: { $0 != 55 }))
         XCTAssertFalse(keys.stillHeld(flags: [.maskCommand, .maskShift], isDown: { _ in true }))
-        XCTAssertEqual(keys.motion.step(at: 1.0 / 60), -24)
+        XCTAssertEqual(keys.motion.step(at: 1.0 / 60), -22)
         for i in 2...30 { _ = keys.motion.step(at: Double(i) / 60) }
-        XCTAssertEqual(keys.motion.reachedTier.multiplier, 1.5, accuracy: 0.001)
-        XCTAssertEqual(keys.motion.step(at: 31.0 / 60.0), -36)
+        XCTAssertEqual(keys.motion.reachedTier.multiplier, 1_320.0 / 1_440 + 0.5, accuracy: 0.001)
+        XCTAssertEqual(keys.motion.step(at: 31.0 / 60.0), -34)
         down.flags = [.maskCommand, ArrowScrollKeys.rightCommand]
         XCTAssertFalse(keys.handle(.keyDown, down) { .init(time: 1, continuesTarget: false) })
     }
@@ -183,7 +183,7 @@ final class KeyboardScrollTests: XCTestCase {
             XCTAssertFalse(try feed(125, 2, flags: flags))
         }
         XCTAssertTrue(try feed(125, 100, flags: both))
-        XCTAssertEqual(keys.motion.tier.multiplier, 1)
+        XCTAssertEqual(keys.motion.tier.multiplier, 1_320.0 / 1_440)
         XCTAssertNil(keys.motion.step(at: 0.1))
         XCTAssertTrue(try feed(125, 180, false, flags: both))
         XCTAssertTrue(try feed(125, 300, flags: both))
@@ -196,6 +196,6 @@ final class KeyboardScrollTests: XCTestCase {
         XCTAssertEqual(keys.motion.tier.multiplier, 3.5)
         XCTAssertTrue(try feed(125, 1930, false, flags: both))
         XCTAssertTrue(try feed(125, 2000, flags: both, same: false))
-        XCTAssertEqual(keys.motion.tier.multiplier, 1)
+        XCTAssertEqual(keys.motion.tier.multiplier, 1_320.0 / 1_440)
     }
 }
