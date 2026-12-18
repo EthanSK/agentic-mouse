@@ -2687,7 +2687,7 @@ final class ModePickerTests: XCTestCase {
         XCTAssertEqual(controls, [.codexReasoningEffort, nil])
     }
 
-    func testCodexSwappedChatWheelAndMicWorkForBothMiceAndEntryJourneys() {
+    func testCodexSwappedChatWheelAndVoicePasteWorkForBothMiceAndEntryJourneys() {
         for source in MouseSource.allCases {
             for manual in [false, true] {
                 let hud = RecordingModeHUDPresenter()
@@ -2708,7 +2708,7 @@ final class ModePickerTests: XCTestCase {
                 }
 
                 let chatCell = CodexMode.chatHistoryWheelCell
-                let micCell = PhysicalCell(rawValue: 11)!
+                let voicePasteCell = PhysicalCell(rawValue: 11)!
                 coordinator.handle(.init(action: .select, source: source, physicalCell: chatCell))
                 XCTAssertEqual(coordinator.activeWheelControl, .codexChatHistory)
                 XCTAssertEqual(hud.snapshots.last?.selection?.title, "Chats Selection")
@@ -2716,13 +2716,13 @@ final class ModePickerTests: XCTestCase {
                 coordinator.handle(.init(action: .select, source: source, physicalCell: chatCell, phase: .release))
                 XCTAssertNil(coordinator.activeWheelControl)
 
-                coordinator.handle(.init(action: .select, source: source, physicalCell: micCell))
-                XCTAssertEqual(presses, [micCell])
-                XCTAssertEqual(CodexModeAction.action(for: micCell), .toggleMicrophoneMute)
-                XCTAssertEqual(hud.snapshots.last?.selection?.title, "Mute / unmute voice mic")
+                coordinator.handle(.init(action: .select, source: source, physicalCell: voicePasteCell))
+                XCTAssertEqual(presses, [voicePasteCell])
+                XCTAssertEqual(CodexModeAction.action(for: voicePasteCell, source: source), .pasteVoiceCommand)
+                XCTAssertEqual(hud.snapshots.last?.selection?.title, "Paste /voice")
                 XCTAssertNil(coordinator.activeWheelControl)
-                coordinator.handle(.init(action: .select, source: source, physicalCell: micCell, phase: .release))
-                XCTAssertEqual(presses, [micCell])
+                coordinator.handle(.init(action: .select, source: source, physicalCell: voicePasteCell, phase: .release))
+                XCTAssertEqual(presses, [voicePasteCell])
                 XCTAssertTrue(coordinator.isActive)
                 coordinator.handle(.init(action: .close, source: source, physicalCell: .modeExit))
             }
@@ -2799,14 +2799,14 @@ final class ModePickerTests: XCTestCase {
         XCTAssertEqual(CodexModeAction.newTask.cell.printedSide(on: .razer), 5)
         XCTAssertEqual(CodexModeAction.newTask.cell.printedSide(on: .corsair), 5)
         XCTAssertEqual(CodexModeAction.togglePin.cell.rawValue, 1)
-        XCTAssertEqual(CodexModeAction.toggleMicrophoneMute.cell.rawValue, 11)
-        XCTAssertEqual(CodexModeAction.toggleMicrophoneMute.cell.printedSide(on: .corsair), 11)
-        XCTAssertEqual(CodexModeAction.toggleMicrophoneMute.cell.printedSide(on: .razer), 11)
+        XCTAssertEqual(CodexModeAction.pasteVoiceCommand.cell.rawValue, 11)
+        XCTAssertEqual(CodexModeAction.pasteVoiceCommand.cell.printedSide(on: .corsair), 11)
+        XCTAssertEqual(CodexModeAction.pasteVoiceCommand.cell.printedSide(on: .razer), 11)
         XCTAssertEqual(CodexMode.chatHistoryWheelCell.printedSide(on: .corsair), 9)
         XCTAssertEqual(CodexMode.chatHistoryWheelCell.printedSide(on: .razer), 7)
         XCTAssertEqual(
-            CodexModeAction.toggleMicrophoneMute.title,
-            "Mute / unmute voice mic"
+            CodexModeAction.pasteVoiceCommand.title,
+            "Paste /voice"
         )
         XCTAssertEqual(CodexModeAction.togglePin.cell.printedSide(on: .razer), 3)
         XCTAssertEqual(CodexModeAction.togglePin.cell.printedSide(on: .corsair), 1)
@@ -2830,7 +2830,7 @@ final class ModePickerTests: XCTestCase {
         XCTAssertEqual(CodexModeAction.action(for: .modePickerEntry), .toggleVoiceMode)
         XCTAssertEqual(CodexModeAction.action(for: PhysicalCell(rawValue: 4)!), .openSideChat)
         XCTAssertNil(CodexModeAction.action(for: PhysicalCell(rawValue: 6)!))
-        XCTAssertEqual(CodexModeAction.action(for: PhysicalCell(rawValue: 11)!), .toggleMicrophoneMute)
+        XCTAssertEqual(CodexModeAction.action(for: PhysicalCell(rawValue: 11)!), .pasteVoiceCommand)
         XCTAssertNil(WheelChordControl.appSpecificControl(for: .codex, cell: PhysicalCell(rawValue: 11)!))
         XCTAssertEqual(
             WheelChordControl.appSpecificControl(
@@ -2850,7 +2850,7 @@ final class ModePickerTests: XCTestCase {
         XCTAssertEqual(CodexMode.definition.legend[4].actionTitle, "New chat")
         XCTAssertEqual(CodexMode.definition.legend[0].actionTitle, "Pin/Unpin")
         XCTAssertEqual(CodexMode.definition.legend[2].actionTitle, "Cycle speed · Speed")
-        XCTAssertEqual(CodexMode.definition.legend[10].actionTitle, "Mute / unmute voice mic")
+        XCTAssertEqual(CodexMode.definition.legend[10].actionTitle, "Paste /voice")
         XCTAssertEqual(CodexMode.definition.legend[3].actionTitle, "Open side chat")
         XCTAssertEqual(CodexMode.definition.legend[9].actionTitle, "Exit Codex mode")
         XCTAssertEqual(CodexMode.definition.legend[5].actionTitle, "Reasoning Effort")
@@ -2882,7 +2882,7 @@ final class ModePickerTests: XCTestCase {
         XCTAssertEqual(CodexMode.legend(for: .wand, from: baseline), baseline)
         XCTAssertEqual(ClaudeModeAction.action(for: cell), .pressEnter)
         XCTAssertEqual(CodexModeAction.action(for: PhysicalCell(rawValue: 9)!, source: .razer), nil)
-        XCTAssertEqual(CodexModeAction.action(for: PhysicalCell(rawValue: 11)!, source: .razer), .toggleMicrophoneMute)
+        XCTAssertEqual(CodexModeAction.action(for: PhysicalCell(rawValue: 11)!, source: .razer), .pasteVoiceCommand)
     }
 
     func testCellThreeNeverHidesAnActiveModeLegend() {

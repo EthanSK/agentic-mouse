@@ -13,7 +13,7 @@ public enum ClaudeModeAction: String, CaseIterable, Equatable, Sendable {
     public var cell: PhysicalCell {
         switch self {
         case .toggleDictation: return CodexModeAction.toggleVoiceMode.cell
-        case .speakToClaude: return CodexModeAction.toggleMicrophoneMute.cell // Claude has no mic-mute command, so Codex's mic cell opens Claude's own voice entry instead.
+        case .speakToClaude: return CodexModeAction.pasteVoiceCommand.cell
         case .newChat: return CodexModeAction.newTask.cell
         case .pressEnter: return CodexModeAction.pressEnter.cell
         case .toggleFastMode: return CodexMode.responseSpeedWheelCell
@@ -39,7 +39,7 @@ public enum ClaudeModeAction: String, CaseIterable, Equatable, Sendable {
     public var hudAccent: RGBColor {
         switch self {
         case .toggleDictation: return RGBColor(red: 29, green: 211, blue: 211)
-        case .speakToClaude: return CodexModeAction.toggleMicrophoneMute.hudAccent
+        case .speakToClaude: return CodexModeAction.pasteVoiceCommand.hudAccent
         case .newChat: return RGBColor(red: 52, green: 150, blue: 255)
         case .pressEnter: return CodexModeAction.pressEnter.hudAccent
         case .toggleFastMode: return WheelChordControl.codexResponseSpeed.hudAccent

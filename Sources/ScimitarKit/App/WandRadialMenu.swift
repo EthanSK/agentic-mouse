@@ -323,7 +323,7 @@ public enum WandRingOrder {
         CodexModeAction.togglePin.cell, CodexModeAction.pressEnter.cell,
         CodexModeAction.newTask.cell, CodexMode.chatHistoryWheelCell,
         CodexModeAction.openSideChat.cell, CodexModeAction.closeTab.cell,
-        CodexModeAction.toggleMicrophoneMute.cell, CodexModeAction.toggleVoiceMode.cell,
+        CodexModeAction.pasteVoiceCommand.cell, CodexModeAction.toggleVoiceMode.cell,
     ]
 
     public static func order(page: ModePickerPage, isHome: Bool, appTarget: AppSpecificTarget?) -> [PhysicalCell]? {

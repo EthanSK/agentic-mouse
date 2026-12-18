@@ -734,9 +734,16 @@ final class WandWheelTypographyTests: XCTestCase {
                 let normalized = item.displayTitle(on: .wand).split(separator: " ").joined(separator: " ")
                 XCTAssertEqual(unwrapped(text.lines.map(\.text).joined(separator: " ")), unwrapped(normalized), "whole words, in order")
                 XCTAssertLessThanOrEqual(text.lines.count, WandCardTypography.maximumLines)
+                // In "Paste /voice" the slash belongs to the command, even on a new line.
+                let isVoicePaste = normalized == CodexModeAction.pasteVoiceCommand.title
+                if isVoicePaste {
+                    XCTAssertTrue(text.lines.contains { $0.text.split(separator: " ").contains(Substring(CodexMode.voiceCommand)) })
+                }
                 for line in text.lines {
                     XCTAssertLessThanOrEqual(line.measured, line.room + 0.01, "\(line.text) fits its line")
-                    XCTAssertFalse(["·", "/", "+"].contains(String(line.text.prefix(1))), "no line starts with a separator: \(line.text)")
+                    if !(isVoicePaste && line.text == CodexMode.voiceCommand) {
+                        XCTAssertFalse(["·", "/", "+"].contains(String(line.text.prefix(1))), "no line starts with a separator: \(line.text)")
+                    }
                 }
                 XCTAssertEqual(text.label.text, item.printedControlLabel(on: .wand).uppercased(), "the printed label stays underneath")
                 XCTAssertGreaterThan(text.label.center.y, text.lines.last!.center.y)

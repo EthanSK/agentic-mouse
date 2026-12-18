@@ -3,7 +3,7 @@ import Foundation
 public enum CodexModeAction: String, CaseIterable, Equatable, Sendable {
     case newTask
     case togglePin
-    case toggleMicrophoneMute
+    case pasteVoiceCommand
     case toggleVoiceMode
     case openSideChat
     case closeTab
@@ -14,7 +14,7 @@ public enum CodexModeAction: String, CaseIterable, Equatable, Sendable {
         switch self {
         case .newTask: return PhysicalCell(rawValue: 5)!
         case .togglePin: return CodexMode.pinToggleCell
-        case .toggleMicrophoneMute: return PhysicalCell(rawValue: 11)!
+        case .pasteVoiceCommand: return PhysicalCell(rawValue: 11)!
         case .toggleVoiceMode: return PhysicalCell(rawValue: 12)!
         case .openSideChat: return PhysicalCell(rawValue: 4)!
         case .closeTab: return PhysicalCell(rawValue: 8)!
@@ -26,7 +26,7 @@ public enum CodexModeAction: String, CaseIterable, Equatable, Sendable {
         switch self {
         case .newTask: return "New chat"
         case .togglePin: return "Pin/Unpin"
-        case .toggleMicrophoneMute: return "Mute / unmute voice mic"
+        case .pasteVoiceCommand: return "Paste \(CodexMode.voiceCommand)"
         case .toggleVoiceMode: return "Voice mode"
         case .openSideChat: return "Open side chat"
         case .closeTab: return "⌘W Close tab"
@@ -39,7 +39,7 @@ public enum CodexModeAction: String, CaseIterable, Equatable, Sendable {
         switch self {
         case .newTask: return RGBColor(red: 52, green: 150, blue: 255)
         case .togglePin: return RGBColor(red: 255, green: 188, blue: 58)
-        case .toggleMicrophoneMute: return RGBColor(red: 255, green: 72, blue: 137)
+        case .pasteVoiceCommand: return RGBColor(red: 255, green: 72, blue: 137)
         case .toggleVoiceMode: return RGBColor(red: 29, green: 211, blue: 211)
         case .openSideChat: return RGBColor(red: 72, green: 189, blue: 255)
         case .closeTab: return RGBColor(red: 72, green: 189, blue: 255)
@@ -64,6 +64,9 @@ public enum CodexModeAction: String, CaseIterable, Equatable, Sendable {
 }
 
 public enum CodexMode {
+    // Ethan wants to press Enter himself. The label and paste share the exact command. — GPT-6.3 Astra
+    public static let voiceCommand = "/voice"
+
     public static func legend(for source: MouseSource, from legend: [ModeHUDLegendItem]) -> [ModeHUDLegendItem] {
         guard source == .razer else { return legend }
         return legend.map { item in

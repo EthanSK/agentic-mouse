@@ -16,6 +16,14 @@ const enter = (simulator, destination) => {
   simulator.press(control.cell, 0);
 };
 
+test("Codex button 11 shows Paste /voice on both mice", () => {
+  for (const source of ["corsair", "razer"]) {
+    const control = map.sources[source].modes.codex.controls.find((item) => item.cell === 11);
+    assert.equal(control.title, "Paste /voice");
+    assert.equal(control.effect, control.title);
+  }
+});
+
 test("Codex Enter cell shows and simulates the source-specific action", () => {
   for (const [source, title] of [["corsair", "Enter"], ["razer", "Claude session"]]) {
     const control = map.sources[source].modes.codex.controls.find((item) => item.cell === 7);

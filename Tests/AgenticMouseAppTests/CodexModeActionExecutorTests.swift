@@ -145,7 +145,6 @@ final class CodexModeActionExecutorTests: XCTestCase {
         let expected: [(CodexModeAction, CodexModeActionExecutor.Shortcut)] = [
             (.newTask, CodexModeActionExecutor.newTaskShortcut),
             (.togglePin, CodexModeActionExecutor.togglePinShortcut),
-            (.toggleMicrophoneMute, CodexModeActionExecutor.microphoneShortcut),
             (.pressEnter, CodexModeActionExecutor.submitShortcut),
         ]
 

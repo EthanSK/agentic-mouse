@@ -111,7 +111,7 @@ final class ClaudeModeActionExecutorTests: XCTestCase {
         )
         let executor = ClaudeModeActionExecutor(shortcutDispatcher: dispatcher)
         XCTAssertNil(ClaudeModeActionExecutor.shortcut(for: .speakToClaude))
-        XCTAssertEqual(ClaudeModeAction.speakToClaude.cell, CodexModeAction.toggleMicrophoneMute.cell)
+        XCTAssertEqual(ClaudeModeAction.speakToClaude.cell, CodexModeAction.pasteVoiceCommand.cell)
 
         guard case .failure = executor.perform(.speakToClaude) else {
             return XCTFail("a global shortcut must not post while another app is frontmost")

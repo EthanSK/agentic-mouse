@@ -32,7 +32,6 @@ final class CodexModeActionExecutor {
     /// those route to an open side panel before the main sidebar.
     static let previousChatShortcut = Shortcut(keyCode: 105, flags: hyper) // F13
     static let nextChatShortcut = Shortcut(keyCode: 107, flags: hyper) // F14
-    static let microphoneShortcut = Shortcut(keyCode: 90, flags: hyper) // F20
     static let newTaskShortcut = Shortcut(keyCode: 45, flags: .maskCommand)
     static let togglePinShortcut = Shortcut(
         keyCode: 35,
@@ -52,6 +51,9 @@ final class CodexModeActionExecutor {
     static let voiceModeShortcut = Shortcut(keyCode: 64, flags: hyper) // Codex's configured "Toggle voice chat", delivered privately like Ethan's HeyChat.
     static let submitShortcut = Shortcut(keyCode: 36, flags: [])
 
+    private let resolveCodex: TargetProcessResolver
+    private let isActive: ApplicationShortcutDispatcher.TargetProcessIsActive
+    private let pasteSession: ClipboardPasteSession
     private let shortcutDispatcher: ApplicationShortcutDispatcher
     private let voiceShortcutDispatcher: ApplicationShortcutDispatcher
     private let accessibilityTrusted: AccessibilityTrustProvider
@@ -85,8 +87,12 @@ final class CodexModeActionExecutor {
         requestNativeCommand: (@MainActor (CodexShortcuts.Command) -> Bool)? = nil,
         adjustmentFeedback: @escaping CodexMouseAdjustment.Feedback = { _, _ in },
         readNativeShortcut: @escaping CodexMouseAdjustment.ShortcutReader = CodexShortcuts.load,
-        postNativeShortcut: CodexMouseAdjustment.ShortcutPoster? = nil
+        postNativeShortcut: CodexMouseAdjustment.ShortcutPoster? = nil,
+        pasteSession: ClipboardPasteSession = ClipboardPasteSession()
     ) {
+        self.resolveCodex = targetProcessResolver
+        self.isActive = targetProcessIsActive
+        self.pasteSession = pasteSession
         self.shortcutDispatcher = ApplicationShortcutDispatcher(
             targetProcessResolver: { _ in targetProcessResolver() },
             postEvent: postEvent,
@@ -160,8 +166,8 @@ final class CodexModeActionExecutor {
             result = postShortcut(Self.newTaskShortcut)
         case .togglePin:
             result = postShortcut(Self.togglePinShortcut)
-        case .toggleMicrophoneMute:
-            result = postShortcut(Self.microphoneShortcut)
+        case .pasteVoiceCommand:
+            result = pasteVoiceCommand(requestAllowed: requestAllowed)
         case .toggleVoiceMode:
             result = voiceShortcutDispatcher.perform(
                 Self.voiceModeShortcut,
@@ -270,6 +276,33 @@ final class CodexModeActionExecutor {
                 ? Self.nextChatShortcut
                 : Self.previousChatShortcut
         )
+    }
+
+    // Ethan's “just paste /voice” uses the current insertion point. Never
+    // activate another chat, select the draft or send Return. — GPT-6.3 Astra
+    private func pasteVoiceCommand(requestAllowed: InputAllowedProvider) -> Result<Void, ActionError> {
+        guard requestAllowed(), let pid = resolveCodex(), isActive(pid) else {
+            return .failure(ActionError(description: "Click the Codex chat box first"))
+        }
+        do {
+            return try pasteSession.paste(CodexMode.voiceCommand) { ownsClipboard in
+                guard requestAllowed(), inputAllowed(), accessibilityTrusted(),
+                      resolveCodex() == pid, isActive(pid), ownsClipboard() else {
+                    throw TextOutputError.targetChanged
+                }
+                // The dispatcher rechecks the session, OS permission and foreground
+                // PID before posting. Even a failed key-up may follow a delivered
+                // paste, so keep the normal restoration window and never retry.
+                return shortcutDispatcher.perform(
+                    Shortcut(keyCode: 9, flags: .maskCommand),
+                    targetBundleIdentifier: CodexMode.bundleIdentifier,
+                    targetDisplayName: "Codex",
+                    targetProcessIdentifier: pid
+                )
+            }
+        } catch {
+            return .failure(ActionError(description: "Could not paste into Codex"))
+        }
     }
 
     private func postShortcut(_ shortcut: Shortcut) -> Result<Void, ActionError> {

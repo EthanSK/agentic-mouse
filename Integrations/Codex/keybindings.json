@@ -30,9 +30,5 @@
   {
     "command": "composer.startVoiceMode",
     "key": "Ctrl+Shift+V"
-  },
-  {
-    "command": "realtimeVoice.toggleMicrophoneMute",
-    "key": "Command+Control+Option+Shift+F20"
   }
 ]

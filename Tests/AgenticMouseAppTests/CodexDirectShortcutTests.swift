@@ -8,8 +8,8 @@ import XCTest
 /// real Voice call, changing a chat or borrowing focus. — GPT-6.1 Sol
 @MainActor
 final class CodexDirectShortcutTests: XCTestCase {
-    func testVoicePinAndMicSendExactlyOnePairAndOnlyDispatchFeedback() {
-        for action in [CodexModeAction.toggleVoiceMode, .togglePin, .toggleMicrophoneMute] {
+    func testVoiceAndPinSendExactlyOnePairAndOnlyDispatchFeedback() {
+        for action in [CodexModeAction.toggleVoiceMode, .togglePin] {
             var events: [(CGKeyCode, Bool)] = []
             var feedback: [CodexActionFeedback] = []
             let executor = CodexModeActionExecutor(
@@ -23,14 +23,95 @@ final class CodexDirectShortcutTests: XCTestCase {
                 }
             }
             let shortcut = action == .toggleVoiceMode ? CodexModeActionExecutor.voiceModeShortcut
-                : action == .togglePin ? CodexModeActionExecutor.togglePinShortcut
-                : CodexModeActionExecutor.microphoneShortcut
+                : CodexModeActionExecutor.togglePinShortcut
             XCTAssertEqual(events.map(\.0), Array(repeating: shortcut.keyCode, count: 6))
             XCTAssertEqual(events.map(\.1), [true, false, true, false, true, false])
             XCTAssertEqual(feedback, Array(repeating: .sentUnverified("\(action.title) sent — not checked"), count: 3))
             executor.cancelPendingActions()
             XCTAssertEqual(events.count, 6, "Cleanup must not replay or toggle anything")
         }
+    }
+
+    func testVoiceCommandPastesOnlyOneLiteralIntoActiveCodexAndLeavesEnterToEthan() throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        board.setString("old clipboard", forType: .string)
+        var restores: [() -> Void] = []
+        let session = ClipboardPasteSession(pasteboard: board) { _, action in restores.append(action) }
+        var keys: [CGKeyCode] = []
+        var phases: [Bool] = []
+        var feedback: [CodexActionFeedback] = []
+        let executor = CodexModeActionExecutor(
+            targetProcessResolver: { 4242 },
+            postEvent: { pid, key, flags, down in
+                XCTAssertEqual(pid, 4242)
+                XCTAssertEqual(flags, .maskCommand)
+                XCTAssertEqual(board.string(forType: .string), "/voice")
+                keys.append(key)
+                phases.append(down)
+                return true
+            },
+            targetProcessIsActive: { $0 == 4242 },
+            postSystemShortcut: { _ in XCTFail("No global shortcut"); return false },
+            postHardwareSystemShortcut: { _ in XCTFail("No global shortcut"); return false },
+            accessibilityTrusted: { true },
+            pasteSession: session
+        )
+        try executor.perform(.pasteVoiceCommand, feedback: { feedback.append($0) }).get()
+        executor.cancelPendingActions()
+        XCTAssertEqual(keys, [9, 9])
+        XCTAssertEqual(phases, [true, false])
+        XCTAssertEqual(feedback, [.sentUnverified("Paste /voice sent — not checked")])
+        XCTAssertEqual(restores.count, 1)
+        restores.forEach { $0() }
+        XCTAssertEqual(board.string(forType: .string), "old clipboard")
+    }
+
+    func testVoicePasteRefusesMissingInactiveLockedOrReplacedCodexAndExpiredMode() {
+        enum Loss: CaseIterable { case missing, inactive, locked, permission, mode, replaced, lateLock, lateFocus }
+        for loss in Loss.allCases {
+            let board = NSPasteboard.withUniqueName()
+            defer { board.releaseGlobally() }
+            board.setString("preserve me", forType: .string)
+            let started = { board.string(forType: .string) == "/voice" }
+            let executor = CodexModeActionExecutor(
+                targetProcessResolver: { loss == .missing ? nil : (loss == .replaced && started() ? 43 : 42) },
+                postEvent: { _, _, _, _ in XCTFail("Refused paste posted a key: \(loss)"); return false },
+                targetProcessIsActive: { _ in loss != .inactive && !(loss == .lateFocus && started()) },
+                accessibilityTrusted: { loss != .permission },
+                inputAllowed: { loss != .locked && !(loss == .lateLock && started()) },
+                pasteSession: ClipboardPasteSession(pasteboard: board)
+            )
+            let result = executor.perform(.pasteVoiceCommand, requestAllowed: { loss != .mode || !started() })
+            guard case .failure = result else { return XCTFail("Expected refusal: \(loss)") }
+            XCTAssertEqual(board.string(forType: .string), "preserve me")
+        }
+    }
+
+    func testVoicePasteNeverRetriesAnUncertainPairOrOverwritesANewerCopy() {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        board.setString("original", forType: .string)
+        var restores: [() -> Void] = []
+        var phases: [Bool] = []
+        let executor = CodexModeActionExecutor(
+            targetProcessResolver: { 42 },
+            postEvent: { _, key, _, down in
+                XCTAssertEqual(key, 9)
+                phases.append(down)
+                return down
+            },
+            targetProcessIsActive: { _ in true },
+            accessibilityTrusted: { true },
+            pasteSession: ClipboardPasteSession(pasteboard: board) { _, action in restores.append(action) }
+        )
+        guard case .failure = executor.perform(.pasteVoiceCommand) else { return XCTFail("Key-up failed") }
+        XCTAssertEqual(phases, [true, false])
+        XCTAssertEqual(board.string(forType: .string), "/voice")
+        board.clearContents()
+        board.setString("newer copy", forType: .string)
+        restores.forEach { $0() }
+        XCTAssertEqual(board.string(forType: .string), "newer copy")
     }
 
     func testNativeFeedbackNamesTheDispatchedDirectionWithoutClaimingAnEffect() async {

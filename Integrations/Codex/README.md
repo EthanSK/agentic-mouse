@@ -26,27 +26,20 @@ Verify with multiple side chats open and a side-chat composer focused: each
 wheel detent must select the adjacent main-sidebar task, leaving side-tab
 selection unchanged. The transport is shared by Corsair 6 and Razer 4.
 
-## Voice and microphone
+## Voice
 
-The same fragment includes the two dedicated shortcuts used by Agentic Mouse:
+Focus the chat box in Codex and press **11** on either mouse to paste
+`/voice`. Check the text and press **Enter** yourself. This works like a
+normal paste at the cursor, so start with an empty chat box for a slash command.
+Button 11 needs no custom shortcut. Keep any microphone shortcut you use elsewhere.
 
-| Action | Codex command | Mouse shortcut |
-| --- | --- | --- |
-| Start voice | `composer.startVoiceMode` | Hyper-F17 |
-| Mute / unmute the voice microphone | `realtimeVoice.toggleMicrophoneMute` | Hyper-F20 |
+The separate **Voice mode** button (Corsair 12 or Razer 10) still uses
+Hyper-F17 for `composer.startVoiceMode`. Preserve the shortcuts you use when
+merging the fragment. It includes Control-Shift-V, which you can omit if you
+previously removed it. Check for conflicting bindings first.
 
-Merge these entries into the same `~/.codex/keybindings.json`; do not replace
-the whole file. Preserve each command's existing custom bindings and defaults
-you still use. The fragment retains Control-Shift-V, the installed Codex app's
-default for `composer.startVoiceMode`. Do not restore it if you deliberately
-removed it. No microphone default is assumed; retain any one your Codex version
-already provides. Reject a Hyper shortcut assigned to a different command.
-
-These bindings need a Codex version/account with the corresponding voice
-feature and commands. They do not add voice support to an unavailable receiver.
-Switch away from Codex and back after saving. When ready to make a real call,
-start voice normally and verify its microphone indicator changes for both mute
-and unmute. Do not test by sending voice shortcuts during someone else's call.
+Switch away from Codex and back after saving. Voice availability depends on
+your Codex version and account.
 
 Pin uses Command-Option-P in the supported app; it needs no extra binding in
 this fragment. Speed and reasoning read Codex's configured native shortcuts.

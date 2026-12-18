@@ -101,7 +101,7 @@ Install [Codex](https://developers.openai.com/codex/app/) or [Claude for Mac](ht
 
 For Codex Chats Selection + Wheel, follow the included public [Codex shortcut instructions and keybindings fragment](https://github.com/EthanSK/agentic-mouse/tree/main/Integrations/Codex). Merge the fragment into ~/.codex/keybindings.json, preserving existing entries. Put Hyper–F13 first for previousThread and Hyper–F14 first for nextThread. Hyper means Command–Control–Option–Shift. Check those shortcuts are not assigned to another command. Switch to another app and return to Codex to refresh its menu; no Codex restart is required.
 
-The same fragment includes Hyper–F17 for composer.startVoiceMode and Hyper–F20 for realtimeVoice.toggleMicrophoneMute. Merge those too if you use Codex voice, preserving existing custom shortcuts and defaults as the instructions describe. These bindings require that Codex exposes the voice feature; they do not enable an unavailable feature. Pin uses Command–Option–P in the supported Codex and Claude apps.
+In Codex mode, click the empty chat box and press **11** on either mouse to paste `/voice`. Press Enter yourself when you’re ready. The separate Voice mode button uses Hyper–F17 for `composer.startVoiceMode` in the same fragment. Keep your existing keyboard shortcuts. Voice availability depends on your Codex version and account. Pin uses Command–Option–P in the supported Codex and Claude apps.
 
 Claude's Speak to Claude action is on shared cell 11 in Claude mode. In Claude Settings, open Desktop app (General in some versions), find Voice shortcut, choose Custom and set Command–Shift–Option–Space. Test that keyboard shortcut with Claude frontmost, then use the printed-button map for your mouse. It opens Claude's Quick Entry voice prompt; it does not start voice in the current Code session or mute a microphone. If your Claude version does not expose that shortcut, leave the optional action unused.
 
@@ -109,7 +109,7 @@ Codex's Claude Session action requires a separate plugin that provides New tab �
 
 Codex speed and reasoning use native controls with configured Cycle speed and Increase/Decrease reasoning effort shortcuts. No running Codex Model Bar is required. Intelligence on Demand uses Codex's Option–Space floating-window binding; test the physical keyboard shortcut first if the mouse action does nothing.
 
-Custom chat navigation, microphone/voice and Pin shortcuts depend on the target app exposing and configuring the corresponding actions. A missing shortcut is a receiver limitation, not proof the mouse button failed. Do not replace it with an unrelated key or claim it is configured automatically.
+Custom chat navigation, Voice mode and Pin shortcuts depend on the target app exposing and configuring the corresponding actions. A missing shortcut is a receiver limitation, not proof the mouse button failed. Do not replace it with an unrelated key or claim it is configured automatically.
 
 Some app commands use physical key positions. The personal setup uses Dvorak with QWERTY Command shortcuts; another keyboard layout or changed app shortcut can need its own matching binding. Test the actual keyboard command and the mouse action before relying on it. The button map is a command reference, not proof that every third-party app version supports every action.
 
