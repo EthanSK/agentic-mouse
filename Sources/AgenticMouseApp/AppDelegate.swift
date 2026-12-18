@@ -3491,8 +3491,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if let command = try? YouTubePlaybackToggleCommand.decode(data) {
                     guard self.isDefaultWheelContext(command.source),
                           self.activeWheelControl(for: command.source) == .youtubeScrub else { return }
-                    self.youtubeScrubHoldController.inhibitSpeed(source: command.source)
-                    _ = self.youtubeClickController.wheelClick(source: command.source)
+                    _ = self.youtubeClickController.wheelClick(
+                        source: command.source, time: inputTime, speed: self.youtubeScrubHoldController
+                    )
                     return
                 }
                 if let command = try? YouTubeVolumeModifierCommand.decode(data) {

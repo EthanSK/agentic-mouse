@@ -5,7 +5,7 @@ import ScimitarKit
 @MainActor
 final class YouTubeScrubHoldController {
     static let holdThreshold: TimeInterval = 0.35
-    static let lockThreshold: TimeInterval = 2
+    enum WheelClick { case lock, togglePlayback, ignore }
 
     // A release can unlock only the request that was already locked at its
     // press. Overlapping presses on two mice must never unlock a later one. — GPT-6.3 Astra
@@ -20,7 +20,8 @@ final class YouTubeScrubHoldController {
         let lockAtPress: SpeedLock?
         var hasAttemptedSpeed = false
         var speedEligible: Bool
-        var hasSpeedRequest = false
+        var speedRequestedAt: TimeInterval?
+        var keepSpeed = false
     }
 
     private let clock: MonotonicClock
@@ -60,12 +61,30 @@ final class YouTubeScrubHoldController {
         }
     }
 
+    /// Ethan's wheel click locks an existing 2× hold. A quick chord still plays/pauses.
+    /// Compare arrival times so a queued early click can't lock a later boost. — GPT-6.3 Astra
+    func wheelClick(source: MouseSource, inputTime: TimeInterval) -> WheelClick {
+        guard inputAllowed(), source.isPhysicalAdapter, var hold = holds[source],
+              inputTime.isFinite, inputTime >= hold.inputStarted else { return .ignore }
+
+        let afterBoost = hold.speedRequestedAt.map { inputTime >= $0 } ?? false
+        let alreadyLocked = hold.lockAtPress != nil && speedLock === hold.lockAtPress
+        if afterBoost || (alreadyLocked && inputTime - hold.inputStarted >= Self.holdThreshold) {
+            hold.keepSpeed = true
+            holds[source] = hold
+            return .lock
+        }
+        inhibitSpeed(source: source)
+        return .togglePlayback
+    }
+
     /// Scrubbing or the same-source volume modifier inhibits speed until release. — GPT-6.1 Sol
     func inhibitSpeed(source: MouseSource) {
         guard var hold = holds[source] else { return }
         hold.speedEligible = false
-        let wasRequested = hold.hasSpeedRequest
-        hold.hasSpeedRequest = false
+        let wasRequested = hold.speedRequestedAt != nil
+        hold.speedRequestedAt = nil
+        hold.keepSpeed = false
         holds[source] = hold
         if wasRequested { endSpeed(source) }
         unlock(hold.lockAtPress)
@@ -78,15 +97,14 @@ final class YouTubeScrubHoldController {
         defer { stopIfSettled() }
         let duration = (inputTime ?? clock.now) - hold.inputStarted
         guard inputAllowed(), duration.isFinite, duration >= 0 else {
-            if hold.hasSpeedRequest { endSpeed(source) }
+            if hold.speedRequestedAt != nil { endSpeed(source) }
             unlock(hold.lockAtPress)
             return false
         }
-        if duration >= Self.holdThreshold { unlock(hold.lockAtPress) }
-        if hold.hasSpeedRequest {
-            // Count from physical down. Keep the original browser request alive
-            // so the next hold restores the exact rate from before the lock.
-            if source.isPhysicalAdapter, duration >= Self.lockThreshold, speedLock == nil {
+        if duration >= Self.holdThreshold && !hold.keepSpeed { unlock(hold.lockAtPress) }
+        if hold.speedRequestedAt != nil {
+            // Retain the original request, including its exact pre-boost rate.
+            if hold.keepSpeed, speedLock == nil {
                 speedLock = SpeedLock(source)
                 onLock(source)
             } else {
@@ -99,7 +117,7 @@ final class YouTubeScrubHoldController {
     }
 
     func cancel(source: MouseSource, preserveLock: Bool = false) {
-        if holds.removeValue(forKey: source)?.hasSpeedRequest == true { endSpeed(source) }
+        if holds.removeValue(forKey: source)?.speedRequestedAt != nil { endSpeed(source) }
         if !preserveLock, speedLock?.source == source { unlock(speedLock) }
         stopIfSettled()
     }
@@ -120,7 +138,9 @@ final class YouTubeScrubHoldController {
             guard var hold = holds[source], hold.speedEligible, !hold.hasAttemptedSpeed,
                   clock.now - hold.started >= Self.holdThreshold else { continue }
             hold.hasAttemptedSpeed = true
-            hold.hasSpeedRequest = beginSpeed(source)
+            // beginSpeed also renders the HUD. A click can arrive while that work finishes.
+            let requestedAt = clock.now
+            if beginSpeed(source) { hold.speedRequestedAt = requestedAt }
             holds[source] = hold
         }
         stopIfSettled()

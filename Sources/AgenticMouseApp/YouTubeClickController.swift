@@ -47,13 +47,15 @@ final class YouTubeClickController {
     }
 
     @discardableResult
-    func wheelClick(source: MouseSource) -> Bool {
+    func wheelClick(source: MouseSource, time: TimeInterval, speed: YouTubeScrubHoldController) -> Bool {
         guard inputAllowed(source), source.isPhysicalAdapter, var press = presses[source] else { return false }
+        let action = speed.wheelClick(source: source, inputTime: time)
+        guard action != .ignore else { return false }
         press.usedWheelClick = true
         press.canArmLongPress = false
         presses[source] = press
         longReleases[source] = nil
-        return emit(.togglePlayback, source: source)
+        return action == .lock || emit(.togglePlayback, source: source)
     }
 
     func release(source: MouseSource, time: TimeInterval, isShortClick: Bool, didObserveWheelInput: Bool) {

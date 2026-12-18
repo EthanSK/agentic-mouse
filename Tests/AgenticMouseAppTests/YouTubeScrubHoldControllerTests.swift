@@ -232,7 +232,134 @@ final class YouTubeScrubHoldControllerTests: XCTestCase {
         XCTAssertEqual(h.events.last, ChromeYouTubeSpeedHoldController.endNotification)
     }
 
-    func testRepeatedSubTwoSecondHoldsStayMomentary() {
+    func testQuickChordPlaysButClickAfterSpeedLocksEvenOnQuickFollowup() {
+        for source in [MouseSource.corsair, .razer] {
+            for boosted in [true, false] {
+                let h = Harness()
+                var actions: [YouTubeClickController.Action] = []
+                let click = YouTubeClickController(volumeFollowupInterval: { 0.5 }) { actions.append($0); return true }
+                click.press(source: source, time: 0)
+                h.press(source)
+                h.advance(0.4)
+                click.release(source: source, time: h.clock.now, isShortClick: h.hold.release(source: source),
+                              didObserveWheelInput: false)
+                XCTAssertEqual(click.press(source: source, time: h.clock.now), true)
+                h.press(source)
+                h.advance(boosted ? 0.45 : 0.02)
+                XCTAssertTrue(click.wheelClick(source: source, time: h.clock.now, speed: h.hold))
+                if boosted {
+                    XCTAssertTrue(click.wheelClick(source: source, time: h.clock.now, speed: h.hold))
+                }
+                h.advance(10)
+                click.release(source: source, time: h.clock.now, isShortClick: h.hold.release(source: source),
+                              didObserveWheelInput: false)
+                XCTAssertEqual(actions, boosted ? [] : [.togglePlayback])
+                XCTAssertEqual(h.locks, boosted ? [source] : [])
+                XCTAssertEqual(h.renewal.isRunning, boosted)
+                XCTAssertEqual(click.press(source: source, time: h.clock.now), false, "A used chord cannot arm volume")
+                XCTAssertEqual(h.events.count, boosted ? 3 : 2, "Locking must reuse the original request")
+            }
+        }
+    }
+
+    func testClickAfterDispatchWhileHUDIsBusyStillLocks() {
+        let clock = ManualClock()
+        let scheduler = ManualTickScheduler()
+        var locked = false
+        let speed = YouTubeScrubHoldController(clock: clock, scheduler: scheduler, inputAllowed: { true },
+            beginSpeed: { _ in clock.advance(by: 0.2); return true }, endSpeed: { _ in },
+            onLock: { _ in locked = true })
+        speed.press(source: .razer, volumeModifierActive: false)
+        clock.advance(by: 0.4)
+        scheduler.fire()
+        XCTAssertEqual(speed.wheelClick(source: .razer, inputTime: 0.5), .lock)
+        XCTAssertFalse(speed.release(source: .razer))
+        XCTAssertTrue(locked)
+    }
+
+    func testQueuedEarlyClickUsesArrivalTimeEvenWhenProcessedAfterBoost() {
+        let h = Harness()
+        h.press()
+        h.advance(0.6)
+        XCTAssertEqual(h.hold.wheelClick(source: .corsair, inputTime: 0.42), .togglePlayback)
+        h.advance(3)
+        XCTAssertFalse(h.hold.release(source: .corsair))
+        XCTAssertTrue(h.locks.isEmpty)
+        XCTAssertFalse(h.renewal.isRunning)
+        XCTAssertEqual(h.events.count, 2)
+    }
+
+    func testUnstartedOrRejectedBoostCannotLockFromElapsedTimeAlone() {
+        for rejected in [true, false] {
+            let h = Harness()
+            h.acceptsSpeed = false
+            h.press()
+            h.clock.advance(by: 5)
+            if rejected { h.scheduler.fire() }
+            XCTAssertEqual(h.hold.wheelClick(source: .corsair, inputTime: h.clock.now), .togglePlayback)
+            h.advance(3)
+            XCTAssertFalse(h.hold.release(source: .corsair))
+            XCTAssertTrue(h.locks.isEmpty)
+            XCTAssertFalse(h.renewal.isRunning)
+        }
+    }
+
+    func testScrollModifierCancelAndSessionLossOverrideLockClickBeforeRelease() throws {
+        for source in [MouseSource.corsair, .razer] {
+            for interrupt in 0..<4 {
+                let h = Harness()
+                h.wheel.setActive(.youtubeScrub, for: source)
+                h.press(source)
+                h.advance(0.5)
+                XCTAssertEqual(h.hold.wheelClick(source: source, inputTime: h.clock.now), .lock)
+                switch interrupt {
+                case 0: try h.scroll()
+                case 1: h.hold.inhibitSpeed(source: source)
+                case 2: h.hold.cancel(source: source)
+                default: h.allowed = false
+                }
+                XCTAssertFalse(h.hold.release(source: source))
+                XCTAssertTrue(h.locks.isEmpty)
+                XCTAssertFalse(h.renewal.isRunning)
+                XCTAssertEqual(h.events.count, 2)
+            }
+        }
+    }
+
+    func testRepeatLockGestureKeepsCurrentRateUntilPlainHoldRelease() {
+        let h = Harness()
+        for source in [MouseSource.razer, .corsair] {
+            h.press(source)
+            h.advance(0.6)
+            XCTAssertEqual(h.hold.wheelClick(source: source, inputTime: h.clock.now), .lock)
+            XCTAssertFalse(h.hold.release(source: source))
+            XCTAssertTrue(h.renewal.isRunning)
+        }
+        XCTAssertEqual(h.events.count, 1)
+        h.press()
+        h.advance(0.4)
+        _ = h.hold.release(source: .corsair)
+        XCTAssertFalse(h.renewal.isRunning)
+        XCTAssertEqual(h.events.count, 2)
+    }
+
+    func testHoldAloneNeverLocksEvenAfterTheOldDeadline() {
+        for source in [MouseSource.corsair, .razer] {
+            for duration in [0.35, 1.999, 2, 30] {
+                let h = Harness()
+                h.press(source)
+                h.advance(duration)
+                XCTAssertFalse(h.hold.release(source: source))
+                XCTAssertTrue(h.locks.isEmpty)
+                XCTAssertFalse(h.renewal.isRunning)
+                XCTAssertEqual(h.events, [ChromeYouTubeSpeedHoldController.beginNotification,
+                                          ChromeYouTubeSpeedHoldController.endNotification])
+                XCTAssertTrue(h.overrides.isEmpty)
+            }
+        }
+    }
+
+    func testRepeatedHoldsStayMomentary() {
         let h = Harness()
         for _ in 0..<3 {
             h.press()
@@ -245,14 +372,14 @@ final class YouTubeScrubHoldControllerTests: XCTestCase {
         XCTAssertTrue(h.overrides.isEmpty)
     }
 
-    func testTwoSecondsLocksTheExistingSpeedUntilNextHoldReleaseOnEitherMouse() {
+    func testWheelClickLocksTheExistingSpeedUntilNextHoldReleaseOnEitherMouse() {
         for source in [MouseSource.corsair, .razer] {
             for next in [MouseSource.corsair, .razer] {
                 for duration in [0.4, 2.0, 4.0] {
                     let h = Harness()
                     h.press(source)
                     h.advance(0.35)
-                    h.advance(1.65)
+                    XCTAssertEqual(h.hold.wheelClick(source: source, inputTime: h.clock.now), .lock)
                     XCTAssertFalse(h.hold.release(source: source))
                     XCTAssertEqual(h.locks, [source])
                     XCTAssertTrue(h.renewal.isRunning)
@@ -281,6 +408,7 @@ final class YouTubeScrubHoldControllerTests: XCTestCase {
         XCTAssertFalse(h.renewal.isRunning)
         h.hold.press(source: .razer, volumeModifierActive: false, inputTime: 10)
         h.advance(0.4)
+        XCTAssertEqual(h.hold.wheelClick(source: .razer, inputTime: 10.4), .lock)
         XCTAssertFalse(h.hold.release(source: .razer, inputTime: 12))
         XCTAssertTrue(h.renewal.isRunning)
         h.hold.press(source: .razer, volumeModifierActive: false, inputTime: 14)
@@ -326,6 +454,7 @@ final class YouTubeScrubHoldControllerTests: XCTestCase {
             h.allowed = true
             h.press(source)
             h.advance(3)
+            XCTAssertEqual(h.hold.wheelClick(source: source, inputTime: h.clock.now), .lock)
             XCTAssertFalse(h.hold.release(source: source))
             XCTAssertEqual(h.locks, [source])
             h.hold.cancel(source: source == .corsair ? .razer : .corsair)
@@ -347,6 +476,7 @@ final class YouTubeScrubHoldControllerTests: XCTestCase {
         h.advance(0.5)
         h.press(.corsair)
         h.advance(3)
+        XCTAssertEqual(h.hold.wheelClick(source: .razer, inputTime: h.clock.now), .lock)
         XCTAssertFalse(h.hold.release(source: .razer))
         XCTAssertFalse(h.hold.release(source: .corsair))
         XCTAssertEqual(h.locks, [.razer])
@@ -360,6 +490,7 @@ final class YouTubeScrubHoldControllerTests: XCTestCase {
         let h = Harness()
         h.press()
         h.advance(3)
+        XCTAssertEqual(h.hold.wheelClick(source: .corsair, inputTime: h.clock.now), .lock)
         _ = h.hold.release(source: .corsair)
         h.press(.razer)
         h.press()
@@ -367,6 +498,7 @@ final class YouTubeScrubHoldControllerTests: XCTestCase {
         _ = h.hold.release(source: .corsair)
         h.press()
         h.advance(3)
+        XCTAssertEqual(h.hold.wheelClick(source: .corsair, inputTime: h.clock.now), .lock)
         _ = h.hold.release(source: .corsair)
         _ = h.hold.release(source: .razer)
         XCTAssertTrue(h.renewal.isRunning)
@@ -382,9 +514,12 @@ final class YouTubeScrubHoldControllerTests: XCTestCase {
                 let h = Harness()
                 h.press(source)
                 h.advance(3)
+                XCTAssertEqual(h.hold.wheelClick(source: source, inputTime: h.clock.now), .lock)
                 _ = h.hold.release(source: source)
                 h.press(source, volume: modifier)
-                if !modifier { h.hold.inhibitSpeed(source: source) }
+                if !modifier {
+                    XCTAssertEqual(h.hold.wheelClick(source: source, inputTime: h.clock.now), .togglePlayback)
+                }
                 XCTAssertFalse(h.renewal.isRunning)
                 h.advance(4)
                 XCTAssertFalse(h.hold.release(source: source))
@@ -413,8 +548,13 @@ final class YouTubeScrubHoldControllerTests: XCTestCase {
                 click.release(source: release.source, time: time, isShortClick: short,
                               didObserveWheelInput: release.didObserveWheelInput)
             }
+            // Arm a quick volume follow-up on this mouse while the other locks 2×.
+            let other: MouseSource = source == .corsair ? .razer : .corsair
             wheel.setActive(.youtubeScrub, for: source, inputTime: 10)
+            h.press(other)
             h.advance(2)
+            XCTAssertEqual(h.hold.wheelClick(source: other, inputTime: h.clock.now), .lock)
+            _ = h.hold.release(source: other)
             wheel.setActive(nil, for: source, inputTime: 12)
             wheel.setActive(.youtubeScrub, for: source, inputTime: 12.1)
             XCTAssertTrue(h.renewal.isRunning)
@@ -424,7 +564,7 @@ final class YouTubeScrubHoldControllerTests: XCTestCase {
             XCTAssertEqual(h.eventsAtSeek.first?.last, ChromeYouTubeSpeedHoldController.endNotification)
             h.advance(5)
             wheel.setActive(nil, for: source, inputTime: 17.1)
-            XCTAssertEqual(h.locks, [source])
+            XCTAssertEqual(h.locks, [other])
             XCTAssertFalse(h.renewal.isRunning)
         }
     }
@@ -435,6 +575,7 @@ final class YouTubeScrubHoldControllerTests: XCTestCase {
                 let h = Harness()
                 h.press(source)
                 h.advance(3)
+                XCTAssertEqual(h.hold.wheelClick(source: source, inputTime: h.clock.now), .lock)
                 XCTAssertFalse(h.hold.release(source: source))
                 XCTAssertTrue(h.renewal.isRunning)
                 h.wheel.setActive(.youtubeScrub, for: source)

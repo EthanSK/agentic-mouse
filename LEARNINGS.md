@@ -1,3 +1,21 @@
+## 2026-12-18 — Classify the YouTube wheel click when it arrived
+
+The wheel click and the hold timer can wait on the main thread. Compare
+the receiver timestamp with the start of the accepted speed request.
+Elapsed time alone can mistake a delayed Play/Pause click for a lock.
+Sampling after the HUD draws can make the opposite mistake. The two
+queue-delay cases in YouTubeScrubHoldControllerTests cover both orders.
+Keep the original speed request alive to preserve the player's previous rate.
+
+## 2026-12-18 — Check npm's path when VS Code packaging reports a missing file
+
+The packaging tool uses npm's list of absolute paths. On Node 24 with
+npm 11.19.1, a scratch directory name containing a UUID was masked in
+that output. The resulting path did not exist, so the tool reported a
+missing extension.js even though the file was present. Using the same
+Node 22 line as the release workflow returned the real path and included
+extension.js in the package listing without changing the ignore list.
+
 ## 2026-12-12 — Check the Stay listener before changing a layout
 
 A posted shortcut can succeed with Stay closed. Check the running process,

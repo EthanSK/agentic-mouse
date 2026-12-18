@@ -288,6 +288,14 @@ final class YouTubeClickControllerTests: XCTestCase {
         }
     }
 
+    private func pendingHold(_ source: MouseSource, at time: TimeInterval) -> YouTubeScrubHoldController {
+        let speed = YouTubeScrubHoldController(clock: ManualClock(), scheduler: ManualTickScheduler(),
+            inputAllowed: { true }, beginSpeed: { _ in XCTFail("Early chord started speed"); return false },
+            endSpeed: { _ in XCTFail("Early chord ended speed") })
+        speed.press(source: source, volumeModifierActive: false, inputTime: time)
+        return speed
+    }
+
     func testWheelVolumeAndCanceledFirstHoldsCannotArmFollowup() {
         for source in [MouseSource.corsair, .razer] {
             for kind in 0..<5 {
@@ -295,7 +303,9 @@ final class YouTubeClickControllerTests: XCTestCase {
                 let c = YouTubeClickController { actions.append($0); return true }
                 c.press(source: source, time: 1, canArmLongPress: kind != 0)
                 if kind == 1 { c.inhibitLongPressSequence(source: source) }
-                if kind == 2 { _ = c.wheelClick(source: source) }
+                if kind == 2 {
+                    _ = c.wheelClick(source: source, time: 1.1, speed: pendingHold(source, at: 1))
+                }
                 if kind == 3 { c.cancel(source: source) }
                 c.release(source: source, time: 1.4, isShortClick: false, didObserveWheelInput: kind == 4)
                 XCTAssertEqual(c.press(source: source, time: 1.5), false)
@@ -334,8 +344,9 @@ final class YouTubeClickControllerTests: XCTestCase {
                     c.release(source: source, time: 1.4, isShortClick: false, didObserveWheelInput: false)
                 }
                 c.press(source: source, time: 1.5)
-                XCTAssertTrue(c.wheelClick(source: source))
-                XCTAssertTrue(c.wheelClick(source: source))
+                let speed = pendingHold(source, at: 1.5)
+                XCTAssertTrue(c.wheelClick(source: source, time: 1.51, speed: speed))
+                XCTAssertTrue(c.wheelClick(source: source, time: 1.52, speed: speed))
                 c.release(source: source, time: 1.55, isShortClick: true, didObserveWheelInput: false)
                 XCTAssertEqual(actions, [.togglePlayback, .togglePlayback])
             }
@@ -347,9 +358,10 @@ final class YouTubeClickControllerTests: XCTestCase {
         let c = YouTubeClickController { attempts.append($0); return false }
         XCTAssertNil(c.press(source: .corsair, time: .nan))
         c.press(source: .corsair, time: 1)
-        XCTAssertFalse(c.wheelClick(source: .razer))
-        XCTAssertFalse(c.wheelClick(source: .wand))
-        XCTAssertFalse(c.wheelClick(source: .corsair))
+        let speed = pendingHold(.corsair, at: 1)
+        XCTAssertFalse(c.wheelClick(source: .razer, time: 1.01, speed: speed))
+        XCTAssertFalse(c.wheelClick(source: .wand, time: 1.01, speed: speed))
+        XCTAssertFalse(c.wheelClick(source: .corsair, time: 1.01, speed: speed))
         c.release(source: .corsair, time: 1.1, isShortClick: true, didObserveWheelInput: false)
         c.press(source: .corsair, time: 2)
         c.release(source: .corsair, time: 1.9, isShortClick: true, didObserveWheelInput: false)
