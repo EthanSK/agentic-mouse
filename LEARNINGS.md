@@ -4129,3 +4129,9 @@ The two approved top recording buttons now use Agent Flow's existing source-tagg
 For the Default YouTube button, count two seconds from the physical press using the two input timestamps. The 350 ms threshold still starts temporary speed. Retaining the original request keeps its player and original playback rate across release. Starting a second speed request can replace that saved rate. Only a later hold that started with the same lock may unlock it on release. Keep the fast rewind tap and Chrome mode’s separate double-click gesture independent.
 
 The wheel monitor calls its clear callback when arming a new control, including the next YouTube press. Preserve the released lock through that transition. A real teardown clears the owning lock. The first wheel event, wheel click or volume chord ends speed before its own action. Check with a nonstandard starting rate such as 1.25×, overlapping mice and a delayed release callback.
+
+## 2026-12-19 — Switch App and wheel-click lifetime
+
+Holding Default 11 kept Command down, yet six clicks on the same mouse reached Play/Pause. Karabiner sends an immediate key-up for a nonfinal item in a `to` sequence. The first item set the pending flag and its inline `key_up_value` cleared it before the click. Command, the last output, remained held.
+
+In 1.3.58 (472) the shared action clears the per-mouse flag in `to_after_key_up` on physical release. The first wheel click can claim the gesture and subsequent clicks stay consumed until release. The generator tests check the order on both mice and reject early resets in both exports. For a physical check, hold 11, click the same wheel and verify the current app’s windows appear without toggling media. Also check 11 alone and a plain wheel click after release.

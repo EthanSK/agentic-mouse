@@ -1,4 +1,6 @@
-// Opens macOS App Switcher once, then keeps Command held until the physical trigger is released; physical acceptance is still required.
+// Switch App uses the last output to hold Command. Karabiner immediately releases
+// earlier outputs, so clear the wheel-click flag only on the actual button release.
+// Found and fixed by GPT-6.3 Astra.
 {
   "id": "hold-open-app-switcher",
   "title": "Hold open App Switcher",
@@ -6,7 +8,7 @@
   "manipulator": {
     "to": [
       {
-        "set_variable": { "name": "$binding_variable", "value": 1, "key_up_value": 0 }
+        "set_variable": { "name": "$binding_variable", "value": 1 }
       },
       {
         "key_code": "tab",
@@ -17,6 +19,9 @@
         "key_code": "left_command",
         "repeat": true
       }
+    ],
+    "to_after_key_up": [
+      { "set_variable": { "name": "$binding_variable", "value": 0 } }
     ]
   }
 }

@@ -2842,8 +2842,7 @@
             {
               "set_variable": {
                 "name": "agentic_mouse_corsair_side_11_switch_app_pending",
-                "value": 1,
-                "key_up_value": 0
+                "value": 1
               }
             },
             {
@@ -2868,6 +2867,14 @@
                   "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
                 }
               ]
+            }
+          ],
+          "to_after_key_up": [
+            {
+              "set_variable": {
+                "name": "agentic_mouse_corsair_side_11_switch_app_pending",
+                "value": 0
+              }
             }
           ],
           "conditions": [
@@ -5281,8 +5288,7 @@
             {
               "set_variable": {
                 "name": "agentic_mouse_razer_side_11_switch_app_pending",
-                "value": 1,
-                "key_up_value": 0
+                "value": 1
               }
             },
             {
@@ -5307,6 +5313,14 @@
                   "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
                 }
               ]
+            }
+          ],
+          "to_after_key_up": [
+            {
+              "set_variable": {
+                "name": "agentic_mouse_razer_side_11_switch_app_pending",
+                "value": 0
+              }
             }
           ],
           "conditions": [

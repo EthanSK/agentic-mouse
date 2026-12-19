@@ -1,3 +1,4 @@
+# Run with make test-karabiner to check the Switch App and wheel-click lifetimes.
 import json
 import unittest
 from pathlib import Path
@@ -31,7 +32,7 @@ class SwitchAppLifecycleTests(unittest.TestCase):
         self.assertEqual(
             manipulator["to"],
             [
-                {"set_variable": {"name": "$binding_variable", "value": 1, "key_up_value": 0}},
+                {"set_variable": {"name": "$binding_variable", "value": 1}},
                 {
                     "key_code": "tab",
                     "modifiers": ["left_command"],
@@ -48,10 +49,27 @@ class SwitchAppLifecycleTests(unittest.TestCase):
         self.assertNotIn("sticky_modifier", serialized)
         self.assertNotIn("send_user_command", serialized)
         self.assertNotIn("parameters", manipulator)
-        self.assertNotIn("to_after_key_up", manipulator)
+        self.assertEqual(manipulator["to_after_key_up"], [
+            {"set_variable": {"name": "$binding_variable", "value": 0}},
+        ])
         self.assertNotIn("to_delayed_action", manipulator)
         self.assertNotIn("to_if_held_down", manipulator)
         self.assertNotIn("to_if_alone", manipulator)
+
+    def test_release_bound_variables_survive_the_press_in_both_exports(self):
+        # Karabiner releases non-final outputs immediately. An inline key_up_value
+        # on one of those would clear a hold before the wheel arrives. Found and fixed by GPT-6.3 Astra.
+        for filename in ("agentic-mouse.json", "agentic-mouse-runtime.json"):
+            document = json.loads((ROOT / "Karabiner/generated" / filename).read_text())
+            for rule in document["rules"]:
+                for binding in rule["manipulators"]:
+                    outputs = binding.get("to", [])
+                    for index, output in enumerate(outputs):
+                        flag = output.get("set_variable", {})
+                        if "key_up_value" in flag or "key_up_expression" in flag:
+                            with self.subTest(filename=filename, flag=flag["name"]):
+                                self.assertEqual(index, len(outputs) - 1)
+                                self.assertTrue(output.get("repeat", True))
 
     def test_youtube_modifier_consumes_middle_click_before_global_media_and_releases_cleanly(self):
         runtime = json.loads((ROOT / "Karabiner/generated/agentic-mouse-runtime.json").read_text())
@@ -89,7 +107,11 @@ class SwitchAppLifecycleTests(unittest.TestCase):
                 rule = next(r for r in runtime["rules"] if r["description"] == f"Agentic Mouse — {name.title()} base layer")
                 hold = next(m for m in rule["manipulators"] if m["from"].get("key_code") == switch_key)
                 variable = hold["to"][0]["set_variable"]
-                self.assertEqual((variable["value"], variable["key_up_value"]), (1, 0))
+                flag = f"agentic_mouse_{name}_side_11_switch_app_pending"
+                self.assertEqual(variable, {"name": flag, "value": 1})
+                self.assertEqual(hold["to_after_key_up"], [
+                    {"set_variable": {"name": flag, "value": 0}},
+                ])
                 wheel_routes = [m for m in rule["manipulators"] if m["from"].get("pointing_button") == "button3"]
                 expose = next(m for m in wheel_routes if m["from"]["modifiers"].get("mandatory") == ["left_command"])
                 suppress = wheel_routes[wheel_routes.index(expose)+1]
@@ -117,6 +139,7 @@ class SwitchAppLifecycleTests(unittest.TestCase):
                 ])
                 self.assertTrue(all(e["conditions"] for e in expose["to"][:2]), "native output must stay unlock-gated")
                 self.assertEqual(suppress["to"], [])
+                self.assertIn({"type": "expression_if", "expression": f"{flag} != 0"}, suppress["conditions"])
                 self.assertEqual(play_pause["from"]["modifiers"], {"optional": ["any"]})
                 self.assertEqual(play_pause["to"][0]["consumer_key_code"], "play_or_pause")
 
