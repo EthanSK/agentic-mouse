@@ -1,3 +1,12 @@
+## 2026-12-19 — Check the Zoom action after translating Wand motion
+
+The 25 August wheel reversal and 13 December Wand reversal changed
+different parts of the same route. Both end in the Utility Zoom action.
+Reversing the wheel again on 19 December removed the need for a separate
+Wand direction exception. Check the shortcut on each mouse and the final
+magnification action on the Wand. An internal direction alone can pass
+while a tilt does the opposite of what the user wanted.
+
 ## 2026-12-19 — Separate a seek burst from a completed click
 
 The wheel-use flag stays set until release so a scrub cannot rewind again.

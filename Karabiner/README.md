@@ -102,18 +102,18 @@ Physical cell 12 opens the shared Modes lease immediately:
 Corsair printed 12 or Razer printed 10. While active, all twelve exact-device transports send ordered
 press/release `agentic_mouse_mode_picker` payloads, independent of frontmost-app
 base conditions. Keys cell 6 selects Keypad; top-level cell 2 opens the current
-frontmost app's mode, while Utility cell 11 opens the manual configured-app
+frontmost app's mode, while Utility cell 2 opens the manual configured-app
 selector. Cell 10 exits from every page; app children also use their matching
 entry cell 2 as Exit, while the parent selector keeps cell 2 for Terminal. App
 children keep cell 12 available for a real app action. VS Code, Terminal, and iTerm use it for one app-targeted
 Ctrl-C interrupt, while Utility uses it to open Extra Utilities. Top-level cell 9 and Utility cell 9 open Keys. Utility
-uses held wheel chords on cell 1 for Brightness and cell 2 for Zoom. Top-level
+uses held wheel chords on cell 1 for Brightness and cell 11 for Zoom. Top-level
 cell 4 owns Copy / Paste directly, while top-level cell 1 owns Horizontal Scroll. Utility cell 3 holds Spaces + Wheel, cell 4
 holds Mission Control / Show Desktop + Wheel, cell 5 holds App Exposé + Wheel,
 and cell 6 holds Magnet + Wheel. Utility cell 8 opens Intelligence on Demand
-with one hardware-shaped Option-Space lifecycle. Wheel up means decrease / zoom in / Paste /
+with one hardware-shaped Option-Space lifecycle. Wheel up means decrease / zoom out / Paste /
 Mission Control / Magnet Left / Space right; wheel down means
-increase / zoom out / Copy / Show Desktop / App Exposé / Magnet Right /
+increase / zoom in / Copy / Show Desktop / App Exposé / Magnet Right /
 Space left. Cell 7 types the optional
 device-local Keychain password.
 Agentic Mouse lets only the first accepted Space ratchet in each physical hold

@@ -260,12 +260,12 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
 
     public func utilityAction(for direction: WheelChordDirection) -> ModeUtilityAction? {
         switch (self, direction) {
-        // Each family keeps its explicitly chosen physical polarity; Zoom
-        // follows the standard computer convention of wheel up in, down out.
         case (.brightness, .up): return .decreaseDisplayBrightness
         case (.brightness, .down): return .increaseDisplayBrightness
-        case (.zoom, .up): return .zoomIn
-        case (.zoom, .down): return .zoomOut
+        // Ethan's "flip it" applies to Zoom on both normal mice. Keep the
+        // shared Quartz direction and every other wheel control unchanged.
+        case (.zoom, .up): return .zoomOut
+        case (.zoom, .down): return .zoomIn
         case (.clipboard, .up): return .paste
         case (.clipboard, .down): return .copy
         case (.systemOverview, .up): return .missionControl

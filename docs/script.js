@@ -66,7 +66,7 @@ const LAYERS = {
       ["Cycle windows · App Exposé ↕", "Tap to cycle the current app’s windows. Hold and scroll either way to toggle App Exposé once."],
       ["Keys mode", "Move directly into the shared Keys page."],
       ["Exit Utility mode", "Clear the mode lease and return to Default."],
-      ["Zoom + Wheel", "Hold and ratchet: up zooms in, down zooms out."],
+      ["Zoom + Wheel", "Hold and scroll to change the zoom in the current app."],
       ["Extra Utilities", "Open the nested page for manual layout restore and safe app quit."],
     ],
   },

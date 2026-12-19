@@ -5,6 +5,35 @@ import XCTest
 
 @MainActor
 final class ApplicationZoomActionExecutorTests: XCTestCase {
+    func testBothMiceReverseZoomOnUtilityElevenWithoutChangingFreeScrolling() throws {
+        for source in [MouseSource.corsair, .razer] {
+            let cell = try XCTUnwrap(PhysicalCell.fromPrintedSide(11, source: source))
+            let zoom = try XCTUnwrap(WheelChordControl.utilityControl(for: cell, source: source))
+            XCTAssertEqual(zoom, .zoom)
+            let state = WheelChordStateMachine()
+            state.setActive(zoom, for: source)
+            var keys: [CGKeyCode] = []
+            let executor = ApplicationZoomActionExecutor { code, _, isDown in
+                if isDown { keys.append(code) }
+                return true
+            }
+            // Exercise the signed wheel events and the actual shortcut resolver, including a quick reversal.
+            for delta: Int64 in [1, -1, 1] {
+                guard case .consume(let step) = state.route(verticalDelta: delta, isContinuous: false) else {
+                    return XCTFail("Each held turn should act on \(source)")
+                }
+                XCTAssertEqual(step.source, source)
+                let action = try XCTUnwrap(step.control.utilityAction(for: step.direction))
+                try executor.perform(action).get()
+            }
+            XCTAssertEqual(keys, [27, 24, 27], "Command-minus, Command-plus, Command-minus on \(source)")
+            _ = state.release(zoom, for: source)
+            for delta: Int64 in [-1, 1] {
+                XCTAssertEqual(state.route(verticalDelta: delta, isContinuous: false), .passThrough)
+            }
+        }
+    }
+
     func testZoomInPostsOneCommandShiftEqualsDownUpCycle() {
         var events: [(CGKeyCode, CGEventFlags, Bool)] = []
         let executor = ApplicationZoomActionExecutor { keyCode, flags, isDown in
