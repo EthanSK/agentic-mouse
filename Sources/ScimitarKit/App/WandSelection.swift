@@ -573,8 +573,12 @@ extension WheelChordControl {
     public func wandDirection(positive: Bool) -> WheelChordDirection {
         switch wandAxis {
         case .vertical:
-            // Zoom now uses the ordinary vertical mapping too. An upward
-            // tilt still increases magnification after the mouse wheel flip.
+            // An upward tilt always magnifies. Resolve it through the same
+            // action table so a mouse wheel change cannot reverse the Wand.
+            if self == .zoom {
+                let action: ModeUtilityAction = positive ? .zoomOut : .zoomIn
+                return utilityAction(for: .up) == action ? .up : .down
+            }
             return positive ? .up : .down
         case .horizontal: return positive ? wandRightDirection : (wandRightDirection == .up ? .down : .up)
         }

@@ -5,7 +5,7 @@ import XCTest
 
 @MainActor
 final class ApplicationZoomActionExecutorTests: XCTestCase {
-    func testBothMiceReverseZoomOnUtilityElevenWithoutChangingFreeScrolling() throws {
+    func testPullingZoomWheelInOnBothMiceMagnifiesUntilUtilityElevenIsReleased() throws {
         for source in [MouseSource.corsair, .razer] {
             let cell = try XCTUnwrap(PhysicalCell.fromPrintedSide(11, source: source))
             let zoom = try XCTUnwrap(WheelChordControl.utilityControl(for: cell, source: source))
@@ -26,7 +26,7 @@ final class ApplicationZoomActionExecutorTests: XCTestCase {
                 let action = try XCTUnwrap(step.control.utilityAction(for: step.direction))
                 try executor.perform(action).get()
             }
-            XCTAssertEqual(keys, [27, 24, 27], "Command-minus, Command-plus, Command-minus on \(source)")
+            XCTAssertEqual(keys, [24, 27, 24], "Command-plus, Command-minus, Command-plus on \(source)")
             _ = state.release(zoom, for: source)
             for delta: Int64 in [-1, 1] {
                 XCTAssertEqual(state.route(verticalDelta: delta, isContinuous: false), .passThrough)

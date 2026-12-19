@@ -262,10 +262,10 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
         switch (self, direction) {
         case (.brightness, .up): return .decreaseDisplayBrightness
         case (.brightness, .down): return .increaseDisplayBrightness
-        // Ethan's "flip it" applies to Zoom on both normal mice. Keep the
-        // shared Quartz direction and every other wheel control unchanged.
-        case (.zoom, .up): return .zoomOut
-        case (.zoom, .down): return .zoomIn
+        // Ethan pulls the wheel towards himself to bring the content closer.
+        // With natural scrolling, that pull gives a positive Quartz delta (.up).
+        case (.zoom, .up): return .zoomIn
+        case (.zoom, .down): return .zoomOut
         case (.clipboard, .up): return .paste
         case (.clipboard, .down): return .copy
         case (.systemOverview, .up): return .missionControl
