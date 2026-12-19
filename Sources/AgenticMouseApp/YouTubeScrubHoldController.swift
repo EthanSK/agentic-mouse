@@ -15,11 +15,11 @@ final class YouTubeScrubHoldController {
     }
 
     private struct Hold {
-        let started: TimeInterval
+        var waitingSince: TimeInterval?
         let inputStarted: TimeInterval
         let lockAtPress: SpeedLock?
         var hasAttemptedSpeed = false
-        var speedEligible: Bool
+        var canResumeAfterSeek = true
         var speedRequestedAt: TimeInterval?
         var keepSpeed = false
     }
@@ -52,10 +52,14 @@ final class YouTubeScrubHoldController {
     func press(source: MouseSource, volumeModifierActive: Bool, inputTime: TimeInterval? = nil) {
         guard inputAllowed(), holds[source] == nil else { return }
         let lock = source.isPhysicalAdapter ? speedLock : nil
-        holds[source] = Hold(started: clock.now, inputStarted: inputTime ?? clock.now,
-                             lockAtPress: lock, speedEligible: !volumeModifierActive && lock == nil)
+        holds[source] = Hold(waitingSince: lock == nil ? clock.now : nil,
+                             inputStarted: inputTime ?? clock.now, lockAtPress: lock)
         if volumeModifierActive { inhibitSpeed(source: source) }
         guard lock == nil, !volumeModifierActive else { return }
+        startIfNeeded()
+    }
+
+    private func startIfNeeded() {
         if !scheduler.isRunning {
             scheduler.start(interval: 0.025) { [weak self] in self?.tick() }
         }
@@ -78,17 +82,20 @@ final class YouTubeScrubHoldController {
         return .togglePlayback
     }
 
-    /// Scrubbing or the same-source volume modifier inhibits speed until release. — GPT-6.1 Sol
-    func inhibitSpeed(source: MouseSource) {
+    /// Ethan: "stop scrolling" while still holding Corsair 6 / Razer 4 returns to 2×.
+    /// Only a seek resets the hold threshold. Volume, Play/Pause and ambiguous
+    /// input stay inhibited until release, even if another detent follows.
+    func inhibitSpeed(source: MouseSource, resumingAfterSeek: Bool = false) {
         guard var hold = holds[source] else { return }
-        hold.speedEligible = false
+        if !resumingAfterSeek || !source.isPhysicalAdapter { hold.canResumeAfterSeek = false }
+        hold.waitingSince = hold.canResumeAfterSeek ? clock.now : nil
         let wasRequested = hold.speedRequestedAt != nil
         hold.speedRequestedAt = nil
         hold.keepSpeed = false
         holds[source] = hold
         if wasRequested { endSpeed(source) }
         unlock(hold.lockAtPress)
-        stopIfSettled()
+        if hold.waitingSince != nil { startIfNeeded() } else { stopIfSettled() }
     }
 
     /// Returns whether the ordinary click remains eligible; the wheel monitor also checks scroll use.
@@ -135,19 +142,21 @@ final class YouTubeScrubHoldController {
             return
         }
         for source in Array(holds.keys) {
-            guard var hold = holds[source], hold.speedEligible, !hold.hasAttemptedSpeed,
-                  clock.now - hold.started >= Self.holdThreshold else { continue }
+            guard var hold = holds[source], let since = hold.waitingSince,
+                  clock.now - since >= Self.holdThreshold else { continue }
+            hold.waitingSince = nil
             hold.hasAttemptedSpeed = true
             // beginSpeed also renders the HUD. A click can arrive while that work finishes.
             let requestedAt = clock.now
             if beginSpeed(source) { hold.speedRequestedAt = requestedAt }
+            else { hold.canResumeAfterSeek = false }
             holds[source] = hold
         }
         stopIfSettled()
     }
 
     private func stopIfSettled() {
-        if !holds.values.contains(where: { $0.speedEligible && !$0.hasAttemptedSpeed }) {
+        if !holds.values.contains(where: { $0.waitingSince != nil }) {
             scheduler.stop()
         }
     }

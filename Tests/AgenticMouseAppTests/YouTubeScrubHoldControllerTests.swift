@@ -47,7 +47,9 @@ final class YouTubeScrubHoldControllerTests: XCTestCase {
                 inputAllowed: { [unowned self] in allowed },
                 log: Log(category: "youtube-scroll-speed-test", sink: RecordingLogSink())
             )
-            monitor.onYouTubeScrubWheelInput = { [unowned self] in hold.inhibitSpeed(source: $0) }
+            monitor.onYouTubeScrubWheelInput = { [unowned self] source, isSeek in
+                hold.inhibitSpeed(source: source, resumingAfterSeek: isSeek)
+            }
             monitor.onStep = { [unowned self] step, _ in
                 steps.append(step)
                 eventsAtSeek.append(events)
@@ -110,46 +112,140 @@ final class YouTubeScrubHoldControllerTests: XCTestCase {
         XCTAssertFalse(h.hold.release(source: .corsair))
     }
 
-    func testScrollBeforeThresholdPreventsSpeedUntilFreshHoldOnBothMice() throws {
+    func testEarlySeekRestartsTheHoldThresholdOnBothMice() throws {
         for source in [MouseSource.corsair, .razer] {
             let h = Harness()
             h.wheel.setActive(.youtubeScrub, for: source)
             h.press(source)
             h.advance(0.1)
             try h.scroll()
-            h.advance(2)
-            h.renewal.fire()
+            h.advance(0.34)
             XCTAssertTrue(h.events.isEmpty)
             XCTAssertEqual(h.steps.map(\.source), [source])
             XCTAssertTrue(h.wheel.didObserveWheelInput(.youtubeScrub, for: source))
-            _ = h.hold.release(source: source)
-            h.wheel.clear(source: source)
-            h.press(source)
-            h.advance(0.4)
+            h.advance(0.02)
             XCTAssertEqual(h.events, [ChromeYouTubeSpeedHoldController.beginNotification])
-            _ = h.hold.release(source: source)
+            XCTAssertFalse(h.hold.release(source: source))
+            XCTAssertFalse(h.renewal.isRunning)
         }
     }
 
-    func testFirstScrollEndsBoostBeforeSeekingAndNeverRearmsOnBothMice() throws {
+    func testSeekRestoresBeforeEachBurstAndResumesOnlyAfterTheLastTurnOnBothMice() throws {
         for source in [MouseSource.corsair, .razer] {
             let h = Harness()
             h.wheel.setActive(.youtubeScrub, for: source)
             h.press(source)
             h.advance(0.4)
             try h.scroll(-1)
+            h.advance(0.15)
             try h.scroll(1)
             let expected = [ChromeYouTubeSpeedHoldController.beginNotification,
                             ChromeYouTubeSpeedHoldController.endNotification]
             XCTAssertEqual(h.eventsAtSeek, [expected, expected])
             XCTAssertEqual(h.steps.map(\.direction), [.down, .up])
-            h.advance(2)
+            h.advance(0.34)
             h.renewal.fire()
             XCTAssertEqual(h.events, expected)
+            h.advance(0.02)
+            XCTAssertEqual(h.events, expected + [ChromeYouTubeSpeedHoldController.beginNotification])
+            XCTAssertFalse(h.scheduler.isRunning)
+            XCTAssertTrue(h.renewal.isRunning)
+            try h.scroll(-1)
+            XCTAssertEqual(h.eventsAtSeek.last, expected + expected)
+            h.advance(0.36)
+            h.advance(2)
             XCTAssertFalse(h.hold.release(source: source))
-            XCTAssertEqual(h.events, expected)
+            XCTAssertEqual(h.events, expected + expected + expected)
+            XCTAssertFalse(h.renewal.isRunning)
+            XCTAssertTrue(h.locks.isEmpty)
             XCTAssertTrue(h.overrides.isEmpty, "Restore the exact original rate, not a forced 1×")
         }
+    }
+
+    func testSameDirectionWheelBurstsRestartTheQuietInterval() throws {
+        for source in [MouseSource.corsair, .razer] {
+            let h = Harness()
+            h.wheel.setActive(.youtubeScrub, for: source)
+            h.press(source)
+            for _ in 0..<5 {
+                try h.scroll()
+                h.advance(0.30)
+                XCTAssertTrue(h.events.isEmpty)
+            }
+            h.advance(0.06)
+            XCTAssertEqual(h.events, [ChromeYouTubeSpeedHoldController.beginNotification])
+            XCTAssertFalse(h.hold.release(source: source))
+            XCTAssertFalse(h.renewal.isRunning)
+        }
+    }
+
+    func testSeekReleaseCancellationAndConflictingActionsCannotRestartSpeed() throws {
+        for source in [MouseSource.corsair, .razer] {
+            for interruption in 0..<6 {
+                let h = Harness()
+                h.wheel.setActive(.youtubeScrub, for: source)
+                h.press(source)
+                h.advance(0.4)
+                try h.scroll()
+                h.advance(0.25)
+                switch interruption {
+                case 0: XCTAssertFalse(h.hold.release(source: source))
+                case 1: h.hold.cancel(source: source)
+                case 2: h.allowed = false
+                case 3:
+                    h.hold.inhibitSpeed(source: source)
+                    try h.scroll(-1)
+                case 4: try h.scroll(1, phase: 1)
+                default:
+                    XCTAssertEqual(h.hold.wheelClick(source: source, inputTime: h.clock.now), .togglePlayback)
+                    try h.scroll(-1)
+                }
+                h.advance(1)
+                XCTAssertEqual(h.events, [ChromeYouTubeSpeedHoldController.beginNotification,
+                                          ChromeYouTubeSpeedHoldController.endNotification])
+                XCTAssertFalse(h.scheduler.isRunning)
+                XCTAssertFalse(h.renewal.isRunning)
+            }
+        }
+    }
+
+    func testLockAfterResumingNeedsANewWheelClickAndZeroDeltaDoesNothing() throws {
+        for source in [MouseSource.corsair, .razer] {
+            let h = Harness()
+            h.wheel.setActive(.youtubeScrub, for: source)
+            h.press(source)
+            h.advance(0.4)
+            XCTAssertEqual(h.hold.wheelClick(source: source, inputTime: h.clock.now), .lock)
+            try h.scroll()
+            h.advance(0.2)
+            try h.scroll(0)
+            h.advance(0.16)
+            XCTAssertTrue(h.renewal.isRunning)
+            try h.scroll(0)
+            XCTAssertEqual(h.hold.wheelClick(source: source, inputTime: h.clock.now), .lock)
+            XCTAssertFalse(h.hold.release(source: source))
+            XCTAssertEqual(h.locks, [source])
+            XCTAssertTrue(h.renewal.isRunning)
+            h.hold.cancel(source: source)
+            XCTAssertEqual(h.events.count, 4)
+        }
+    }
+
+    func testFailedResumeDoesNotRetryOrCreateALock() throws {
+        let h = Harness()
+        h.wheel.setActive(.youtubeScrub, for: .razer)
+        h.press(.razer)
+        h.advance(0.4)
+        try h.scroll()
+        h.acceptsSpeed = false
+        h.advance(0.36)
+        h.acceptsSpeed = true
+        try h.scroll(-1)
+        h.advance(1)
+        XCTAssertFalse(h.hold.release(source: .razer))
+        XCTAssertEqual(h.events.count, 3)
+        XCTAssertFalse(h.scheduler.isRunning)
+        XCTAssertFalse(h.renewal.isRunning)
     }
 
     func testPhasedAndAmbiguousScrollingAlsoInhibitSpeedWithoutSeeking() throws {
@@ -569,7 +665,7 @@ final class YouTubeScrubHoldControllerTests: XCTestCase {
         }
     }
 
-    func testScrollAfterLockRestoresBeforeSeekAndCannotRelock() throws {
+    func testScrollAfterLockRestoresBeforeSeekAndResumesMomentarily() throws {
         for source in [MouseSource.corsair, .razer] {
             for delay in [0.05, 0.4] {
                 let h = Harness()
@@ -587,7 +683,10 @@ final class YouTubeScrubHoldControllerTests: XCTestCase {
                 XCTAssertEqual(h.eventsAtSeek, [[ChromeYouTubeSpeedHoldController.beginNotification,
                                                  ChromeYouTubeSpeedHoldController.endNotification]])
                 XCTAssertFalse(h.renewal.isRunning)
-                XCTAssertEqual(h.events.count, 2)
+                XCTAssertEqual(h.events, [ChromeYouTubeSpeedHoldController.beginNotification,
+                                          ChromeYouTubeSpeedHoldController.endNotification,
+                                          ChromeYouTubeSpeedHoldController.beginNotification,
+                                          ChromeYouTubeSpeedHoldController.endNotification])
             }
         }
     }

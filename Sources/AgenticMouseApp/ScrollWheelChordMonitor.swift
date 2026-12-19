@@ -32,7 +32,7 @@ final class ScrollWheelChordMonitor {
     private let diagnosticThrottle: WheelChordDiagnosticThrottle
 
     var onStep: StepHandler?
-    var onYouTubeScrubWheelInput: ((MouseSource) -> Void)?
+    var onYouTubeScrubWheelInput: ((_ source: MouseSource, _ isSeek: Bool) -> Void)?
     var onRelease: ReleaseHandler?
     var onYouTubeVolumeModifierRelease: YouTubeVolumeModifierReleaseHandler?
     var onYouTubeVolumeModifierChange: YouTubeVolumeModifierChangeHandler?
@@ -246,17 +246,23 @@ final class ScrollWheelChordMonitor {
             momentumPhase: momentumPhase,
             stagePreviewSource: stagePreviewSource
         )
-        // Ethan: 2× is only for holding without scrolling. Reuse the wheel-use
-        // truth before dispatch, including filtered and ambiguous input, so no
-        // later timer can boost this same hold. — GPT-6.1 Sol
-        for source in MouseSource.allCases where source.isPhysicalAdapter
+        // Restore speed before dispatch. A filtered duplicate is still movement
+        // in the current seek burst. Ignore zero deltas even after prior scrolls.
+        let seekSource: MouseSource?
+        switch routing {
+        case .consume(let step), .consumeDebounced(let step):
+            seekSource = step.control == .youtubeScrub ? step.source : nil
+        default:
+            seekSource = nil
+        }
+        for source in MouseSource.allCases where delta != 0 && source.isPhysicalAdapter
             && state.didObserveWheelInput(.youtubeScrub, for: source) {
             // The first scroll activates the armed follow-up before dispatch,
             // so speed stops and the existing HUD updates together. — GPT-6.1 Sol
             if !previousVolumeSources.contains(source), state.isYouTubeVolumeModifierActive(for: source) {
                 onYouTubeVolumeModifierChange?(source)
             }
-            onYouTubeScrubWheelInput?(source)
+            onYouTubeScrubWheelInput?(source, seekSource == source)
         }
         switch routing {
         case .passThrough:

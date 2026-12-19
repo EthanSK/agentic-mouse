@@ -1,3 +1,11 @@
+## 2026-12-19 — Separate a seek burst from a completed click
+
+The wheel-use flag stays set until release so a scrub cannot rewind again.
+Use the current wheel route to restart temporary 2× after the last seek.
+Even filtered duplicates count as movement. Volume, ambiguous input and
+Play/Pause still consume the hold. Reapplying the wheel-use flag as a speed
+cancel at release also cancels a new wheel-click lock after resuming.
+
 ## 2026-12-18 — Classify the YouTube wheel click when it arrived
 
 The wheel click and the hold timer can wait on the main thread. Compare

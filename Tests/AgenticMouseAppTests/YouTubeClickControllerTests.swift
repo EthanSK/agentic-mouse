@@ -61,8 +61,9 @@ final class YouTubeClickControllerTests: XCTestCase {
                         volumeStates.append(active)
                         if active { speed.inhibitSpeed(source: source); click.inhibitLongPressSequence(source: source) }
                     }
-                    monitor.onYouTubeScrubWheelInput = { source in
-                        speed.inhibitSpeed(source: source); click.inhibitLongPressSequence(source: source)
+                    monitor.onYouTubeScrubWheelInput = { source, isSeek in
+                        speed.inhibitSpeed(source: source, resumingAfterSeek: isSeek)
+                        click.inhibitLongPressSequence(source: source)
                     }
                     monitor.onRelease = { release, time in
                         click.release(source: release.source, time: time,
@@ -252,8 +253,9 @@ final class YouTubeClickControllerTests: XCTestCase {
                     isShortClick: speed.release(source: release.source, inputTime: time),
                     didObserveWheelInput: release.didObserveWheelInput)
             }
-            monitor.onYouTubeScrubWheelInput = { source in
-                speed.inhibitSpeed(source: source); click.inhibitLongPressSequence(source: source)
+            monitor.onYouTubeScrubWheelInput = { source, isSeek in
+                speed.inhibitSpeed(source: source, resumingAfterSeek: isSeek)
+                click.inhibitLongPressSequence(source: source)
             }
             monitor.onStep = { step, _ in steps.append(step); return true }
             monitor.handle(.init(control: .youtubeScrub, source: source, phase: .press), inputTime: 1)

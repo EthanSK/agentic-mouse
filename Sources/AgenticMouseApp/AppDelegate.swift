@@ -286,7 +286,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var youtubeScrubHoldController = YouTubeScrubHoldController(
         inputAllowed: { [weak self] in self?.mouseCommandsAllowed == true },
         beginSpeed: { [weak self] source in
-            guard let self, self.chromeYouTubeSpeedHoldController.beginMomentaryHold(source: source) else { return false }
+            guard let self,
+                  !source.isPhysicalAdapter || (self.isDefaultWheelContext(source)
+                      && self.activeWheelControl(for: source) == .youtubeScrub),
+                  self.chromeYouTubeSpeedHoldController.beginMomentaryHold(source: source) else { return false }
             self.defaultMapHintCoordinators[source]?.flashActionFeedback(
                 source: source,
                 feedback: ModeHUDFeedback(message: "2× speed requested", tone: .informational)
@@ -2624,8 +2627,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.scheduleUtilityWheelAction(action, step: step)
             return true
         }
-        monitor.onYouTubeScrubWheelInput = { [weak self] source in
-            self?.youtubeScrubHoldController.inhibitSpeed(source: source)
+        monitor.onYouTubeScrubWheelInput = { [weak self] source, isSeek in
+            self?.youtubeScrubHoldController.inhibitSpeed(source: source, resumingAfterSeek: isSeek)
             self?.youtubeClickController.inhibitLongPressSequence(source: source)
         }
         monitor.onControlChange = { [weak self] source, control, inputTime in
@@ -2728,7 +2731,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.youtubeClickController.cancel(source: release.source)
                     return
                 }
-                if release.didObserveWheelInput { self.youtubeScrubHoldController.inhibitSpeed(source: release.source) }
+                // The wheel already ended the old boost. Preserve a deliberate
+                // wheel-click lock made after 2× resumed on this same hold.
                 let isShortClick = self.youtubeScrubHoldController.release(source: release.source, inputTime: inputTime)
                 self.youtubeClickController.release(source: release.source, time: inputTime,
                     isShortClick: isShortClick, didObserveWheelInput: release.didObserveWheelInput)
