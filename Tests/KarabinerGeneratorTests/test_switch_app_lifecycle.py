@@ -114,7 +114,8 @@ class SwitchAppLifecycleTests(unittest.TestCase):
                 ])
                 wheel_routes = [m for m in rule["manipulators"] if m["from"].get("pointing_button") == "button3"]
                 expose = next(m for m in wheel_routes if m["from"]["modifiers"].get("mandatory") == ["left_command"])
-                suppress = wheel_routes[wheel_routes.index(expose)+1]
+                index = wheel_routes.index(expose)
+                first_cycle, cycle, suppress = wheel_routes[index+1:index+4]
                 play_pause = wheel_routes[-1]
                 self.assertLess(wheel_routes.index(suppress), next(i for i,m in enumerate(wheel_routes) if any(e.get("send_user_command", {}).get("payload", {}).get("command") == "agentic_mouse_vscode_stage_preview_play" for e in m.get("to", []))))
                 for route in wheel_routes:
@@ -138,6 +139,21 @@ class SwitchAppLifecycleTests(unittest.TestCase):
                     {"set_variable": {"name": variable["name"], "value": 2}},
                 ])
                 self.assertTrue(all(e["conditions"] for e in expose["to"][:2]), "native output must stay unlock-gated")
+                # After App Exposé, leave the overview once. More wheel clicks
+                # must advance one window each, without Escape reaching the app.
+                advance = {"key_code": "grave_accent_and_tilde", "modifiers": ["left_command"], "repeat": False}
+                for route, state, expected in (
+                    (first_cycle, 2, [outputs[0], advance, {"set_variable": {"name": flag, "value": 3}}]),
+                    (cycle, 3, [advance]),
+                ):
+                    self.assertEqual(route["from"], expose["from"])
+                    self.assertEqual(route["conditions"], [
+                        {**c, "value": state} if c.get("name") == flag else c for c in expose["conditions"]
+                    ])
+                    self.assertEqual([{k: v for k, v in e.items() if k != "conditions"} for e in route["to"]], expected)
+                    for event in route["to"]:
+                        if "key_code" in event:
+                            self.assertEqual(event["conditions"], expose["to"][0]["conditions"])
                 self.assertEqual(suppress["to"], [])
                 self.assertIn({"type": "expression_if", "expression": f"{flag} != 0"}, suppress["conditions"])
                 self.assertEqual(play_pause["from"]["modifiers"], {"optional": ["any"]})

@@ -676,33 +676,38 @@ def switch_app_wheel_routes(
         {"type": "expression_if", "expression": f"{_binding_variable(binding['id'])} == 0"}
         for binding in other_switch_apps
     ]
-    # Karabiner strips the mandatory Command until a shortcut reinstates it.
-    # Send Escape with Command still down to cancel rather than commit the
-    # switcher. Then send the configured App Exposé chord (symbolic hotkey 33).
-    return [
-        {
+    def held_click(state: int, *events: dict[str, Any]) -> dict[str, Any]:
+        return {
             "type": "basic",
             "from": {
                 **wheel["from"],
                 "modifiers": {"mandatory": ["left_command"], "optional": ["caps_lock"]},
             },
             "conditions": source_conditions + other_holds + [
-                {"type": "variable_if", "name": held, "value": 1},
+                {"type": "variable_if", "name": held, "value": state},
             ],
-            "to": [
-                {"key_code": "escape", "modifiers": ["left_command"], "repeat": False},
-                {"key_code": "down_arrow", "modifiers": ["left_control", "fn"], "repeat": False},
-                {"set_variable": {"name": held, "value": 2}},
-            ],
-        },
+            "to": list(events),
+        }
+
+    # Karabiner strips a mandatory Command unless each shortcut restores it.
+    # Keep Command through Escape so the app switcher cancels before App Exposé.
+    cancel = {"key_code": "escape", "modifiers": ["left_command"], "repeat": False}
+    advance = {"key_code": "grave_accent_and_tilde", "modifiers": ["left_command"], "repeat": False}
+    return [
+        held_click(1, cancel,
+                   {"key_code": "down_arrow", "modifiers": ["left_control", "fn"], "repeat": False},
+                   {"set_variable": {"name": held, "value": 2}}),
+        # Ethan keeps 11 down to step through the same app’s windows. Leave
+        # App Exposé once, then send only Command–grave until 11 is released.
+        held_click(2, cancel, advance, {"set_variable": {"name": held, "value": 3}}),
+        held_click(3, advance),
         {
             "type": "basic",
             "from": {
                 **wheel["from"],
                 "modifiers": {"mandatory": ["left_command"], "optional": ["any"]},
             },
-            # Repeated wheel clicks and ambiguous modifiers in the same hold
-            # must neither toggle Exposé again nor fall through to Play/Pause.
+            # Ambiguous holds and extra modifiers must never fall through to Play/Pause.
             "conditions": source_conditions + [
                 {"type": "expression_if", "expression": f"{held} != 0"},
             ],
@@ -824,7 +829,7 @@ def build_documents(
                 sort_id = f"{binding['id']}:!{index}"
                 grouped[binding["rule"]].append((sort_id, route))
                 runtime_route = copy.deepcopy(route)
-                if index == 0:
+                if route["to"]:
                     for expression in lease_exclusions_by_binding.get(switch_app["id"], []):
                         runtime_route["conditions"].append({"type": "expression_unless", "expression": expression})
                 proof_grouped[binding["rule"]].append((sort_id, runtime_route))

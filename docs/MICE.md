@@ -24,7 +24,7 @@ temporary lighting, but it does not write iCUE settings.
 | Button 6 | Click for instant YouTube −5 sec on release; hold, release, then hold + wheel for Volume; press with the wheel for Play/Pause; hold for 2× and click the wheel once at 2× to lock, then hold and release to unlock; hold + wheel for up +5 sec, down −5 sec |
 | Button 9 | Open Keys mode |
 | Button 10 | Tap to toggle this mouse's Default legend; hold as Command with another control; universal Exit inside modes |
-| Button 11 | Switch App · Hold + wheel click for App Exposé |
+| Button 11 | Switch App · Hold and click the wheel for App Exposé, then click again to cycle windows |
 | Button 12 | Open Utility immediately |
 | Every DPI stage | 2,750 DPI |
 
@@ -51,8 +51,11 @@ self-contained Command-Tab first, then places a repeat-enabled bare left Command
 last so its key-up follows the physical source release. Ethan physically
 accepted this hold-open behavior on the exact Corsair and Razer rules on
 10 August 2026. While holding button 11, click the same mouse's wheel to cancel
-the switcher and open App Exposé for the current app. A quick button 11 tap
-switches apps on release, and a wheel click on its own plays or pauses media.
+the switcher and open App Exposé for the current app. Keep holding 11. The
+next click leaves the overview and moves to the next window of that app.
+Each further click advances one window using Command–grave. Release 11 to
+reset the gesture. A quick tap of 11 switches apps on release. A wheel click
+on its own still plays or pauses media.
 
 In VS Code only, physical cell 5 owns Previous and physical cell 8 owns Next,
 both in Default and the entered VS Code page. Agentic Mouse starts modern Eyes

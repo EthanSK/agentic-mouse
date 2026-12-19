@@ -4142,4 +4142,8 @@ The wheel monitor calls its clear callback when arming a new control, including 
 
 Holding Default 11 kept Command down, yet six clicks on the same mouse reached Play/Pause. Karabiner sends an immediate key-up for a nonfinal item in a `to` sequence. The first item set the pending flag and its inline `key_up_value` cleared it before the click. Command, the last output, remained held.
 
-In 1.3.58 (472) the shared action clears the per-mouse flag in `to_after_key_up` on physical release. The first wheel click can claim the gesture and subsequent clicks stay consumed until release. The generator tests check the order on both mice and reject early resets in both exports. For a physical check, hold 11, click the same wheel and verify the current app’s windows appear without toggling media. Also check 11 alone and a plain wheel click after release.
+In 1.3.58 (472) the shared action clears the per-mouse flag in `to_after_key_up` on physical release. In that build the first wheel click claimed the gesture and subsequent clicks stayed consumed until release. The generator tests check the order on both mice and reject early resets in both exports. For a physical check, hold 11, click the same wheel and verify the current app’s windows appear without toggling media. Also check 11 alone and a plain wheel click after release.
+
+## 2026-12-19 — Repeated wheel clicks during Switch App
+
+The first click was physically confirmed in build 472. Further clicks were explicitly suppressed. Keep the overview once per hold, then leave it on the next click and send Command–grave. Send only Command–grave for the remaining clicks so Escape cannot cancel work in the foreground app on every step. All three routes need the same device, other-mouse, active-mode and unlocked-session checks. See [physical checks](docs/LIVE-PROOF.md).
