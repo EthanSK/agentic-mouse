@@ -88,15 +88,19 @@ public final class StatusItemController {
 
     private func configureButton() {
         guard let button = statusItem.button else { return }
+        Self.configureButton(button, gridIcon: gridIcon, status: status)
+    }
+
+    static func configureButton(_ button: NSStatusBarButton, gridIcon: NSImage?, status: Status) {
         button.image = gridIcon ?? NSImage(systemSymbolName: "circle.grid.3x3.fill", accessibilityDescription: "Agentic Mouse")
         button.image?.accessibilityDescription = status.activeModeName.map { "\($0) active" } ?? "Agentic Mouse"
         button.contentTintColor = status.isModeActive ? .controlAccentColor : nil
-        if let activeModeName = status.activeModeName {
+        // The menu bar tooltip can stay over other apps after the pointer leaves.
+        // Keep the exit hint available to VoiceOver without registering a hover label.
+        button.setAccessibilityHelp(status.activeModeName.map { activeModeName in
             let exit = PhysicalCell.modeExit
-            button.toolTip = "\(activeModeName) is ON — press Corsair \(exit.printedSide(on: .corsair)!) or Razer \(exit.printedSide(on: .razer)!) to exit"
-        } else {
-            button.toolTip = "Agentic Mouse"
-        }
+            return "\(activeModeName) is ON — press Corsair \(exit.printedSide(on: .corsair)!) or Razer \(exit.printedSide(on: .razer)!) to exit"
+        })
     }
 
     // MARK: - Menu

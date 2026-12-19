@@ -1,3 +1,13 @@
+## 2026-12-19 — Keep the menu bar name out of hover help
+
+The floating “Agentic Mouse” label was an AppKit `AXHelpTag` belonging
+to the running app. It stayed visible away from the menu bar after the
+pointer moved. The status button registered the name as a tooltip while
+idle and the exit instructions while a mode was active. Keep the icon
+name accessible and use accessibility help for the mode instructions.
+Check the button after a mode change and again after returning to idle.
+The observation didn't establish what caused macOS to leave the tag up.
+
 ## 2026-12-19 — Check the Zoom action after translating Wand motion
 
 The 25 August wheel reversal and 13 December Wand reversal changed
