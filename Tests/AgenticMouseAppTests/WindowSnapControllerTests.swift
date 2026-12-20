@@ -52,6 +52,58 @@ final class WindowSnapControllerTests: XCTestCase {
     private let ultrawide = WindowSnapDisplay(id: "ultrawide", frame: CGRect(x: 0, y: 0, width: 3440, height: 1440),
                                               visibleFrame: CGRect(x: 0, y: 30, width: 3440, height: 1410))
 
+    func testVoiceSnapsStayOnOneScreenAndFillOnlyUsableArea() {
+        let window = FakeWindow(CGRect(x: 150, y: 240, width: 900, height: 600))
+        let controller = WindowSnapController(access: FakeAccess(window: window))
+        let displays = [ultrawide, macbook]
+        XCTAssertEqual(controller.snap(.left, pid: 1, displays: displays, named: true),
+                       .moved(CGRect(x: 0, y: 30, width: 1720, height: 1410)))
+        XCTAssertEqual(controller.snap(.left, pid: 1, displays: displays, named: true), .unchanged)
+        XCTAssertEqual(controller.snap(.right, pid: 1, displays: displays, named: true),
+                       .moved(CGRect(x: 1720, y: 30, width: 1720, height: 1410)))
+        XCTAssertEqual(controller.snap(.full, pid: 1, displays: displays, named: true), .moved(ultrawide.visibleFrame))
+        let writes = window.writes
+        XCTAssertEqual(controller.snap(.full, pid: 1, displays: displays, named: true), .unchanged)
+        XCTAssertEqual(window.writes, writes)
+    }
+
+    func testVoiceOnlyTouchesNamedPIDAndStopsOnReplacement() {
+        final class Apps: WindowSnapAccess {
+            let a = FakeWindow(CGRect(x: 75, y: 75, width: 1100, height: 810))
+            let b = FakeWindow(CGRect(x: 40, y: 140, width: 700, height: 600))
+            var changed = false
+            func focusedWindow(pid: pid_t) -> (target: WindowResizeTarget, key: WindowSnapKey)? {
+                if pid == 11 && !changed { return (a, WindowSnapKey(testID: 1)) }
+                if pid == 22 || (pid == 11 && changed) { return (b, WindowSnapKey(testID: 2)) }
+                return nil
+            }
+        }
+        let apps = Apps()
+        let controller = WindowSnapController(access: apps)
+        XCTAssertEqual(controller.snap(.full, pid: 33, displays: [ultrawide], named: true), .noWindow)
+        XCTAssertEqual(controller.snap(.right, pid: 11, displays: [ultrawide], named: true),
+                       .moved(CGRect(x: 1720, y: 30, width: 1720, height: 1410)))
+        apps.a.onWrite = { [weak apps] in apps?.changed = true }
+        XCTAssertEqual(controller.snap(.full, pid: 11, displays: [ultrawide], named: true), .cancelled)
+        XCTAssertTrue(apps.b.writes.isEmpty)
+        XCTAssertEqual(apps.a.writes.last, "size")
+        XCTAssertEqual(controller.snap(.full, pid: 22, displays: [ultrawide], permitted: { false }, named: true), .cancelled)
+        XCTAssertTrue(apps.b.writes.isEmpty)
+    }
+
+    func testVoiceSnapRejectsWrongAppOrLifetimeAndStaleRequest() {
+        let r = VoiceSnapRequest(id: UUID(), pid: 100, bundle: "app.example", launched: 1100, side: "full", sent: 10)
+        let launch = Date(timeIntervalSince1970: 1.1)
+        XCTAssertEqual(r.placement, .full)
+        XCTAssertTrue(r.matches(pid: 100, bundle: "app.example", launch: launch))
+        XCTAssertFalse(r.matches(pid: 101, bundle: "app.example", launch: launch))
+        XCTAssertFalse(r.matches(pid: 100, bundle: "app.other", launch: launch))
+        XCTAssertFalse(r.matches(pid: 100, bundle: "app.example", launch: launch.addingTimeInterval(1)))
+        XCTAssertTrue(r.isFresh(10.1))
+        XCTAssertFalse(r.isFresh(9))
+        XCTAssertFalse(r.isFresh(13))
+    }
+
     func testOrdinarySnapResizesOnlyOnceAndStillTraverses() {
         let window = FakeWindow(CGRect(x: 100, y: 100, width: 800, height: 600))
         let controller = WindowSnapController(access: FakeAccess(window: window))

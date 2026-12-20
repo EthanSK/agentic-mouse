@@ -204,3 +204,9 @@ If it refuses, preserve the running app and reconcile/rebuild. Do not just raise
 ### HUD position
 
 In Agentic Mouse’s app window, the HUD section offers Position (Top or Bottom) and Top spacing. The default places Corsair at the top-right and Razer at the top-left, 88 points below the menu bar and 12 points inward. The choice applies immediately to open mouse legends on every display and persists across launches. Bottom restores their former corners. Size and Magic Wand placement remain independent.
+
+## Size a window with Hey Mac
+
+Run Agentic Mouse with Accessibility access and enable window sizing in Hey Mac. Say the name of a running app followed by **left half**, **right half**, **full**, **fullscreen** or **full screen**. Full fills the usable area on the same display. Repeat the same request to keep the window there. The mouse and wand still step to a neighbouring display on a repeated press.
+
+Hey Mac sends an exact process, bundle identity, launch time and placement to the running Agentic Mouse over a local socket. Only the signed app from the same user can request a placement. Agentic Mouse checks the unlocked session and the target again during the move. It reports when a window limits its size. Minimized, hidden and native full-screen windows need to be restored first.

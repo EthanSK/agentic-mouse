@@ -37,6 +37,7 @@ public struct WindowSnapDisplay: Equatable, Sendable {
 public enum WindowSnapDirection: String, Sendable {
     case left
     case right
+    case full
 }
 
 /// What Agentic Mouse remembers about the last snap it made to a window, so
@@ -77,6 +78,7 @@ public enum WindowSnapGeometry {
     /// rounded separately so two halves share an exact boundary.
     public static func half(_ side: WindowSnapDirection, of display: WindowSnapDisplay) -> CGRect {
         let v = display.visibleFrame
+        if side == .full { return v }
         let mid = (v.minX + v.width / 2).rounded()
         let minX = side == .left ? v.minX.rounded() : mid
         let maxX = side == .left ? mid : v.maxX.rounded()
@@ -102,6 +104,7 @@ public enum WindowSnapGeometry {
     /// counts as its western neighbour.
     public static func neighbor(of current: WindowSnapDisplay, toward side: WindowSnapDirection,
                                 in displays: [WindowSnapDisplay]) -> WindowSnapDisplay? {
+        guard side != .full else { return nil }
         let candidates = displays.filter { candidate in
             guard candidate != current else { return false }
             return side == .left
@@ -129,7 +132,7 @@ public enum WindowSnapGeometry {
     ///    half), so repeated presses walk across every monitor;
     ///  - already there with no neighbour → nil.
     public static func plan(_ side: WindowSnapDirection, window: CGRect, displays: [WindowSnapDisplay],
-                            memory: WindowSnapMemory?) -> WindowSnapPlan? {
+                            memory: WindowSnapMemory?, traverse: Bool = true) -> WindowSnapPlan? {
         guard let current = display(for: window, in: displays) else { return nil }
         let target = half(side, of: current)
         let rememberedHere = memory.map {
@@ -140,7 +143,9 @@ public enum WindowSnapGeometry {
         guard alreadyThere else {
             return WindowSnapPlan(frame: target, display: current, side: side, traversedDisplay: false)
         }
-        guard let next = neighbor(of: current, toward: side, in: displays) else { return nil }
+        // Ethan's spoken placements describe a final size, even on repeat.
+        // Mouse and wand presses still walk across neighbouring displays.
+        guard traverse, let next = neighbor(of: current, toward: side, in: displays) else { return nil }
         let landing: WindowSnapDirection = side == .left ? .right : .left
         return WindowSnapPlan(frame: half(landing, of: next), display: next, side: landing, traversedDisplay: true)
     }

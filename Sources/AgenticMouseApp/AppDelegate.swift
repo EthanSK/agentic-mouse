@@ -382,6 +382,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var deviceRefreshGeneration: UInt64 = 0
 
     private var selectedDevice: ICUEDevice?
+    private let voiceSnapServer = VoiceSnapServer()
     private var shouldMaintainICUESession = false
     private var sessionReconnectGeneration: UInt64 = 0
     private var sessionReconnectAttempt = 0
@@ -412,6 +413,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installTerminationHandlers()
         installWorkspaceObservers()
         sessionSecurityController?.confirmActiveSessionAfterLaunch()
+        if !voiceSnapServer.start(allowed: { [weak self] in self?.mouseCommandsAllowed == true }) {
+            log.notice("Voice window snapping is unavailable")
+        }
         loadConfiguration()
         launchAtLoginState = launchAtLoginController.ensureRegistered(
             revision: runtimeSupervisorRevision(),
@@ -729,6 +733,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keyboardScroll.stop()
         vsCodeEyesReceiptObserver.stop()
         vsCodeEyesBeginGate.reset()
+        voiceSnapServer.stop()
         wandNewChatService.stop()
         wandChatCreationStatus.reset()
         codexPinNotifications.stop()

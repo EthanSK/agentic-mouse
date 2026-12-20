@@ -66,6 +66,7 @@ final class WindowSnapController {
         case traversed(CGRect)
         /// Already on that half of the outermost display.
         case unchanged
+        case constrained
         case noWindow
         case failed
         case cancelled
@@ -138,6 +139,32 @@ final class WindowSnapController {
         }
     }
 
+    /// The authenticated Hey Mac request supplies an exact running app.
+    /// Never borrow the foreground window, activate an app or synthesize a key.
+    @MainActor
+    func snapNamed(_ request: VoiceSnapRequest, allowed: @escaping @MainActor () -> Bool,
+                   completion: @escaping (Outcome) -> Void) {
+        guard allowed(), request.currentTarget(), request.fresh, let side = request.placement,
+              AXIsProcessTrusted(), let token = restorer.prepareForSnap() else {
+            completion(.cancelled)
+            return
+        }
+        let displays = Self.currentDisplays()
+        let generation = lock.withLock { globalGeneration }
+        restorer.snapRequested()
+        queue.async { [self] in
+            defer { restorer.finishedSnap(token) }
+            let valid = {
+                DispatchQueue.main.sync {
+                    MainActor.assumeIsolated { allowed() && request.currentTarget() }
+                }
+            }
+            completion(snap(side, pid: request.pid, displays: displays,
+                            permitted: { self.isGloballyCurrent(generation) && request.fresh && valid() },
+                            restorationAllowed: valid, named: true))
+        }
+    }
+
     func cancel(source: MouseSource) {
         // Mode release cancels queued snaps. The independently grabbed window
         // owns restoration; a late mode-clear must not cancel its new drag.
@@ -162,11 +189,15 @@ final class WindowSnapController {
     /// Synchronous core (worker thread, or directly in tests).
     func snap(_ side: WindowSnapDirection, pid: pid_t, displays: [WindowSnapDisplay],
               source: MouseSource? = nil, permitted: @escaping () -> Bool = { true },
-              restorationAllowed: (() -> Bool)? = nil) -> Outcome {
+              restorationAllowed: (() -> Bool)? = nil, named: Bool = false) -> Outcome {
         guard permitted() else { return .cancelled }
         guard let (target, key) = access.focusedWindow(pid: pid) else { return .noWindow }
-        guard let current = target.frame() else { return .failed }
-        guard let plan = WindowSnapGeometry.plan(side, window: current, displays: displays, memory: memory[key]) else {
+        let initialPermission = permitted
+        let permitted = { [access] in
+            initialPermission() && (!named || access.focusedWindow(pid: pid)?.key == key)
+        }
+        guard let current = target.frame(), !displays.isEmpty else { return .failed }
+        guard let plan = WindowSnapGeometry.plan(side, window: current, displays: displays, memory: named ? nil : memory[key], traverse: !named) else {
             return .unchanged
         }
 
@@ -204,11 +235,16 @@ final class WindowSnapController {
         }
         guard let accepted else { return permitted() ? .failed : .cancelled }
         guard permitted() else { return .cancelled }
+        // A constrained or uncooperative app must not get a false success receipt.
+        let reached = WindowSnapGeometry.approximatelyEqual(accepted, plan.frame,
+                                                            tolerance: WindowSnapGeometry.matchTolerance)
+        if named && !reached && accepted == current { return .failed }
         remember(key, WindowSnapMemory(direction: plan.side, displayID: plan.display.id, acceptedFrame: accepted))
         // Restoration belongs to a later physical drag. Keep its live session/
         // focus gate, not this one snap request's permanently invalidated token.
         restorer.didSnap(key: key, target: target, preSnap: current, accepted: accepted,
                          inputAllowed: restorationAllowed ?? permitted)
+        if named && !reached { return .constrained }
         return plan.traversedDisplay ? .traversed(accepted) : .moved(accepted)
     }
 
