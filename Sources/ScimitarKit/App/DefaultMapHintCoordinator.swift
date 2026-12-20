@@ -292,7 +292,7 @@ public enum DefaultMapLegend {
                                          motion: .leftRight, isAvailableOnWand: true)
                 title = gesture!.words
             } else if cell == .switchApp {
-                title = "\(assignment?.action ?? "Switch App") · Hold"
+                title = "\(assignment?.action ?? "Switch App") · Hold + Middle click"
             } else {
                 title = assignment?.action ?? "Spare"
             }

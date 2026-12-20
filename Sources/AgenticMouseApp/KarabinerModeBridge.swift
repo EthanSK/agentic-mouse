@@ -88,7 +88,7 @@ final class KarabinerCLIModeLease: SessionSecurityLease {
             active = true
             return generation
         }
-        try enqueue(generation: token, reportsFailure: true, whenWritten: whenWritten)
+        try enqueue(generation: token, reportsFailure: true, sessionEdge: true, whenWritten: whenWritten)
     }
 
     func renew() throws {
@@ -102,7 +102,7 @@ final class KarabinerCLIModeLease: SessionSecurityLease {
             active = false
             return generation
         }
-        try? enqueue(generation: token, reportsFailure: false)
+        try? enqueue(generation: token, reportsFailure: false, sessionEdge: true)
     }
 
     private func nextExpiry() -> Int64 {
@@ -112,6 +112,7 @@ final class KarabinerCLIModeLease: SessionSecurityLease {
     private func enqueue(
         generation: UInt64,
         reportsFailure: Bool,
+        sessionEdge: Bool = false,
         whenWritten: (@MainActor () -> Void)? = nil
     ) throws {
         let commandLinePath = executablePath()
@@ -136,7 +137,15 @@ final class KarabinerCLIModeLease: SessionSecurityLease {
             guard current else { return }
             do {
                 let expiry = reportsFailure ? self.nextExpiry() : 0
-                try self.updateVariables(commandLinePath, [self.variableName: expiry])
+                var values = [self.variableName: expiry]
+                // A held 11 must not switch apps after a lock, relaunch or lease failure.
+                // Reset on both edges in case the previous clear never landed. Never on renew.
+                if sessionEdge && self.variableName == SessionSecurityController.variableName {
+                    for source in ["corsair", "razer"] {
+                        values["agentic_mouse_\(source)_side_11_switch_app_pending"] = 0
+                    }
+                }
+                try self.updateVariables(commandLinePath, values)
                 if let whenWritten {
                     DispatchQueue.main.async { [weak self] in
                         guard let self, self.stateLock.withLock({

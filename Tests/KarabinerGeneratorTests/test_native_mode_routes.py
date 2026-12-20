@@ -123,11 +123,23 @@ class NativeModeRouteTests(unittest.TestCase):
                                 self.assertEqual(route["to"][-1]["key_code"], "left_shift")
                                 self.assertIs(route["to"][-1]["repeat"], True,
                                               "Native Shift must remain held until the physical key-up")
-                            if mode == "default" and cell in (10, 11):
+                            if mode == "default" and cell == 10:
                                 held = [e for e in route["to"] if e.get("key_code") == "left_command"]
                                 self.assertEqual(len(held), 1)
                                 self.assertIs(held[0].get("repeat", True), True,
                                               "Native Command uses Karabiner's physical-release lifecycle")
+                            if mode == "default" and cell == 11:
+                                self.assertFalse(any("key_code" in e for e in route["to"]))
+                                flag = f"agentic_mouse_{source}_side_11_switch_app_pending"
+                                self.assertEqual(after[flag], 1)
+                                for state, expected_keys in [(1, ["tab"]), (0, []), (2, []), (3, []), (4, [])]:
+                                    up = [e["key_code"] for e in route["to_after_key_up"] if "key_code" in e
+                                          and admitted(e["conditions"], {**after, flag: state}, device, bundle)]
+                                    self.assertEqual(up, expected_keys)
+                                for invalid in ({"agentic_mouse_session_unlocked_expires_at": NOW},
+                                                {metadata["leaseVariablesBySource"][source]: NOW + 3000}):
+                                    self.assertFalse(admitted(route["to_after_key_up"][0]["conditions"],
+                                                              {**after, **invalid}, device, bundle))
                             if control.get("wheel"):
                                 self.assertEqual(after[page_var], page, "A held wheel control unexpectedly changes page")
                                 if page:

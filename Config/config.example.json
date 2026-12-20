@@ -92,7 +92,7 @@
   },
 
   "defaultMapHint": {
-    "_comment": "Shared cell 10 toggles the persistent Default legend (Corsair 10 / Razer 12) or exits an active mode. Cell 11 holds Switch App; cell 2 opens the current app mode.",
+    "_comment": "Shared cell 10 toggles the persistent Default legend (Corsair 10 / Razer 12) or exits an active mode. Cell 11 switches apps on release unless you click the wheel while holding it; cell 2 opens the current app mode.",
     "enabled": true,
     "doubleClickInterval": 0.34,
     "_comment_displayDuration": "0 keeps the legend visible until the same mouse's cell-10 toggle hides it.",

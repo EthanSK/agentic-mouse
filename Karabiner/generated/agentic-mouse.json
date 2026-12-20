@@ -2844,7 +2844,9 @@
                 "name": "agentic_mouse_corsair_side_11_switch_app_pending",
                 "value": 1
               }
-            },
+            }
+          ],
+          "to_after_key_up": [
             {
               "key_code": "tab",
               "modifiers": [
@@ -2853,23 +2855,16 @@
               "repeat": false,
               "conditions": [
                 {
-                  "type": "expression_if",
-                  "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
-                }
-              ]
-            },
-            {
-              "key_code": "left_command",
-              "repeat": true,
-              "conditions": [
+                  "type": "variable_if",
+                  "name": "agentic_mouse_corsair_side_11_switch_app_pending",
+                  "value": 1
+                },
                 {
                   "type": "expression_if",
                   "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
                 }
               ]
-            }
-          ],
-          "to_after_key_up": [
+            },
             {
               "set_variable": {
                 "name": "agentic_mouse_corsair_side_11_switch_app_pending",
@@ -3021,16 +3016,26 @@
               "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
             }
           ],
-          "to": []
+          "to": [
+            {
+              "set_variable": {
+                "name": "agentic_mouse_corsair_side_11_switch_app_pending",
+                "value": 4
+              },
+              "conditions": [
+                {
+                  "type": "expression_if",
+                  "expression": "agentic_mouse_corsair_side_11_switch_app_pending != 0"
+                }
+              ]
+            }
+          ]
         },
         {
           "type": "basic",
           "from": {
             "pointing_button": "button3",
             "modifiers": {
-              "mandatory": [
-                "left_command"
-              ],
               "optional": [
                 "caps_lock"
               ]
@@ -3063,19 +3068,6 @@
           ],
           "to": [
             {
-              "key_code": "escape",
-              "modifiers": [
-                "left_command"
-              ],
-              "repeat": false,
-              "conditions": [
-                {
-                  "type": "expression_if",
-                  "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
-                }
-              ]
-            },
-            {
               "key_code": "down_arrow",
               "modifiers": [
                 "left_control",
@@ -3102,9 +3094,6 @@
           "from": {
             "pointing_button": "button3",
             "modifiers": {
-              "mandatory": [
-                "left_command"
-              ],
               "optional": [
                 "caps_lock"
               ]
@@ -3138,9 +3127,6 @@
           "to": [
             {
               "key_code": "escape",
-              "modifiers": [
-                "left_command"
-              ],
               "repeat": false,
               "conditions": [
                 {
@@ -3175,9 +3161,6 @@
           "from": {
             "pointing_button": "button3",
             "modifiers": {
-              "mandatory": [
-                "left_command"
-              ],
               "optional": [
                 "caps_lock"
               ]
@@ -3229,9 +3212,6 @@
           "from": {
             "pointing_button": "button3",
             "modifiers": {
-              "mandatory": [
-                "left_command"
-              ],
               "optional": [
                 "any"
               ]
@@ -3257,7 +3237,26 @@
               "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
             }
           ],
-          "to": []
+          "to": [
+            {
+              "set_variable": {
+                "name": "agentic_mouse_corsair_side_11_switch_app_pending",
+                "value": 4
+              }
+            },
+            {
+              "set_variable": {
+                "name": "agentic_mouse_razer_side_11_switch_app_pending",
+                "value": 4
+              },
+              "conditions": [
+                {
+                  "type": "expression_if",
+                  "expression": "agentic_mouse_razer_side_11_switch_app_pending != 0"
+                }
+              ]
+            }
+          ]
         },
         {
           "type": "basic",
@@ -5417,7 +5416,9 @@
                 "name": "agentic_mouse_razer_side_11_switch_app_pending",
                 "value": 1
               }
-            },
+            }
+          ],
+          "to_after_key_up": [
             {
               "key_code": "tab",
               "modifiers": [
@@ -5426,23 +5427,16 @@
               "repeat": false,
               "conditions": [
                 {
-                  "type": "expression_if",
-                  "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
-                }
-              ]
-            },
-            {
-              "key_code": "left_command",
-              "repeat": true,
-              "conditions": [
+                  "type": "variable_if",
+                  "name": "agentic_mouse_razer_side_11_switch_app_pending",
+                  "value": 1
+                },
                 {
                   "type": "expression_if",
                   "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
                 }
               ]
-            }
-          ],
-          "to_after_key_up": [
+            },
             {
               "set_variable": {
                 "name": "agentic_mouse_razer_side_11_switch_app_pending",
@@ -5594,16 +5588,26 @@
               "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
             }
           ],
-          "to": []
+          "to": [
+            {
+              "set_variable": {
+                "name": "agentic_mouse_razer_side_11_switch_app_pending",
+                "value": 4
+              },
+              "conditions": [
+                {
+                  "type": "expression_if",
+                  "expression": "agentic_mouse_razer_side_11_switch_app_pending != 0"
+                }
+              ]
+            }
+          ]
         },
         {
           "type": "basic",
           "from": {
             "pointing_button": "button3",
             "modifiers": {
-              "mandatory": [
-                "left_command"
-              ],
               "optional": [
                 "caps_lock"
               ]
@@ -5636,19 +5640,6 @@
           ],
           "to": [
             {
-              "key_code": "escape",
-              "modifiers": [
-                "left_command"
-              ],
-              "repeat": false,
-              "conditions": [
-                {
-                  "type": "expression_if",
-                  "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
-                }
-              ]
-            },
-            {
               "key_code": "down_arrow",
               "modifiers": [
                 "left_control",
@@ -5675,9 +5666,6 @@
           "from": {
             "pointing_button": "button3",
             "modifiers": {
-              "mandatory": [
-                "left_command"
-              ],
               "optional": [
                 "caps_lock"
               ]
@@ -5711,9 +5699,6 @@
           "to": [
             {
               "key_code": "escape",
-              "modifiers": [
-                "left_command"
-              ],
               "repeat": false,
               "conditions": [
                 {
@@ -5748,9 +5733,6 @@
           "from": {
             "pointing_button": "button3",
             "modifiers": {
-              "mandatory": [
-                "left_command"
-              ],
               "optional": [
                 "caps_lock"
               ]
@@ -5802,9 +5784,6 @@
           "from": {
             "pointing_button": "button3",
             "modifiers": {
-              "mandatory": [
-                "left_command"
-              ],
               "optional": [
                 "any"
               ]
@@ -5830,7 +5809,26 @@
               "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
             }
           ],
-          "to": []
+          "to": [
+            {
+              "set_variable": {
+                "name": "agentic_mouse_razer_side_11_switch_app_pending",
+                "value": 4
+              }
+            },
+            {
+              "set_variable": {
+                "name": "agentic_mouse_corsair_side_11_switch_app_pending",
+                "value": 4
+              },
+              "conditions": [
+                {
+                  "type": "expression_if",
+                  "expression": "agentic_mouse_corsair_side_11_switch_app_pending != 0"
+                }
+              ]
+            }
+          ]
         },
         {
           "type": "basic",

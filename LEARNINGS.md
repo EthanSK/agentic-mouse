@@ -4169,3 +4169,18 @@ In 1.3.58 (472) the shared action clears the per-mouse flag in `to_after_key_up`
 ## 2026-12-19 — Repeated wheel clicks during Switch App
 
 The first click was physically confirmed in build 472. Further clicks were explicitly suppressed. Keep the overview once per hold, then leave it on the next click and send Command–grave. Send only Command–grave for the remaining clicks so Escape cannot cancel work in the foreground app on every step. All three routes need the same device, other-mouse, active-mode and unlocked-session checks. See [physical checks](docs/LIVE-PROOF.md).
+
+## 2026-12-20 — Button 11 switches apps only on release
+
+The previous button-down opened Command-Tab before a wheel click could be
+classified. The click had to cancel that chooser before opening App Exposé.
+The mapping proves that order, but no event trace established the timing of
+the reported intermittent focus change. Ethan chose the keyboard for the
+chooser. Keep the existing public action ID for compatibility.
+
+On both mice, 11 arms only its own pending flag. Only state 1 can switch apps
+on release. The first middle click opens App Exposé directly. The next one
+leaves the overview once and cycles a window. Check later clicks without
+another Escape. Clear the pending flags with the global session boundary,
+never with regular lease renewals. The Wand and Utility Zoom remain separate.
+See [physical checks](docs/LIVE-PROOF.md).

@@ -87,7 +87,7 @@ Both exact-device bases give canonical physical cell 10
 (Corsair printed 10 / Razer printed 12) a lazy Command modifier while held and one
 source-specific `agentic_mouse_default_map_toggle` command when tapped alone.
 Canonical cell 11 owns
-the native hold-open Switch App action outside modes. Cell 10 becomes universal
+Switch App on release outside modes. Clicking the same wheel while holding 11 shows the current app’s windows and cancels the switch. Cell 10 becomes universal
 Exit while its mode lease is active. This persistent HUD takes no mode lease and
 does not alter lighting. Each mouse owns an independent legend, so one mouse's
 press never retargets or closes the other mouse's panel. Physical cell 12

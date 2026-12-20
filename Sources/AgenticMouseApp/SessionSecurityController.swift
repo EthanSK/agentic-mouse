@@ -138,7 +138,7 @@ protocol SessionSecurityLease: ColorProofLeaseControlling {
 /// so the generated locked-session sink consumes the exact mouse transports.
 @MainActor
 final class SessionSecurityController {
-    static let variableName = "agentic_mouse_session_unlocked_expires_at"
+    nonisolated static let variableName = "agentic_mouse_session_unlocked_expires_at"
 
     enum State: Equatable {
         case awaitingLaunchConfirmation

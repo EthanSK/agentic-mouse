@@ -44,9 +44,12 @@ iCUE database or profile file behind the app's back.
    Corsair wheel passed Ethan's physical Play/Pause acceptance on 9 August
    2026; the Razer wheel remains unaccepted until reconnected and tested.
    With three windows of one app, hold Default 11 and click the same wheel
-   three times. Check the overview, then two successive window changes with
-   no media toggle. Release 11 and repeat. Check the same sequence separately
-   on the other mouse and verify normal app switching with 11 alone.
+   three times. Try the first click immediately and after holding for two
+   seconds. The app chooser should never appear. Check the overview, then two
+   successive window changes with no media toggle or switch on release.
+   Repeat on the other mouse. Press 11 alone briefly and again for two seconds.
+   Each should switch apps once, only on release. Check ordinary middle click
+   after release and the keyboard Command-Tab chooser separately.
 4. Confirm the semantic map with `swift run agentic-mouse-doctor mapping`.
 5. Run `swift run agentic-mouse-doctor icue` to inspect the SDK connection,
    selected mouse, macro keys and LED LUIDs. This is read-only.

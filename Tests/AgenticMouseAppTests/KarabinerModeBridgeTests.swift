@@ -166,6 +166,39 @@ final class KarabinerModeBridgeTests: XCTestCase {
         }
     }
 
+    func testSessionEdgesClearBothSwitchAppHoldsButHeartbeatsPreserveThem() throws {
+        let activated = expectation(description: "fresh input after unlock")
+        let renewed = expectation(description: "periodic renewal")
+        let locked = expectation(description: "lock")
+        let variable = "agentic_mouse_session_unlocked_expires_at"
+        let lock = NSLock()
+        var writes = [[String: Int64]]()
+        let callbacks = [activated, renewed, locked]
+        let lease = KarabinerCLIModeLease(leaseDuration: 3, variableName: variable, executablePath: { "/usr/bin/true" }) { _, values in
+            let index = lock.withLock { writes.append(values); return writes.count - 1 }
+            if index < callbacks.count { callbacks[index].fulfill() }
+        }
+        try lease.activate()
+        wait(for: [activated], timeout: 3)
+        try lease.renew()
+        wait(for: [renewed], timeout: 3)
+        lease.deactivate()
+        wait(for: [locked], timeout: 3)
+        let snapshots = lock.withLock { writes }
+        guard snapshots.count == 3 else { return XCTFail("Expected exactly three writes") }
+        for (index, values) in snapshots.enumerated() {
+            let expiry = try XCTUnwrap(values[variable])
+            XCTAssertEqual(expiry > 0, index != 2)
+            var expected = [variable: expiry]
+            if index != 1 {
+                for source in ["corsair", "razer"] {
+                    expected["agentic_mouse_\(source)_side_11_switch_app_pending"] = 0
+                }
+            }
+            XCTAssertEqual(values, expected)
+        }
+    }
+
     func testLockDuringAcknowledgedChildCannotReplayTheOldPositiveLease() throws {
         let helper = try makeAcknowledgementHelper("printf '%s\\n' \"$payload\"\nexec /bin/sleep 30\n")
         let started = expectation(description: "positive write started")

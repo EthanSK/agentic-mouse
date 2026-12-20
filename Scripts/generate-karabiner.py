@@ -666,6 +666,13 @@ def binding_templates(
     return templates
 
 
+def abandon_app_click(binding: dict[str, Any]) -> dict[str, Any]:
+    """Consume an ambiguous wheel click through release, without arming an idle mouse. — GPT-6.3 Astra"""
+    flag = _binding_variable(binding["id"])
+    return {"set_variable": {"name": flag, "value": 4},
+            "conditions": [{"type": "expression_if", "expression": f"{flag} != 0"}]}
+
+
 def switch_app_wheel_routes(
     wheel: dict[str, Any], switch_app: dict[str, Any], other_switch_apps: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
@@ -676,42 +683,34 @@ def switch_app_wheel_routes(
         {"type": "expression_if", "expression": f"{_binding_variable(binding['id'])} == 0"}
         for binding in other_switch_apps
     ]
+
     def held_click(state: int, *events: dict[str, Any]) -> dict[str, Any]:
         return {
             "type": "basic",
-            "from": {
-                **wheel["from"],
-                "modifiers": {"mandatory": ["left_command"], "optional": ["caps_lock"]},
-            },
+            "from": {**wheel["from"], "modifiers": {"optional": ["caps_lock"]}},
             "conditions": source_conditions + other_holds + [
                 {"type": "variable_if", "name": held, "value": state},
             ],
             "to": list(events),
         }
 
-    # Karabiner strips a mandatory Command unless each shortcut restores it.
-    # Keep Command through Escape so the app switcher cancels before App Exposé.
-    cancel = {"key_code": "escape", "modifiers": ["left_command"], "repeat": False}
+    # No chooser to cancel. Escape only leaves the overview on the second click.
     advance = {"key_code": "grave_accent_and_tilde", "modifiers": ["left_command"], "repeat": False}
     return [
-        held_click(1, cancel,
-                   {"key_code": "down_arrow", "modifiers": ["left_control", "fn"], "repeat": False},
+        held_click(1, {"key_code": "down_arrow", "modifiers": ["left_control", "fn"], "repeat": False},
                    {"set_variable": {"name": held, "value": 2}}),
-        # Ethan keeps 11 down to step through the same app’s windows. Leave
-        # App Exposé once, then send only Command–grave until 11 is released.
-        held_click(2, cancel, advance, {"set_variable": {"name": held, "value": 3}}),
+        held_click(2, {"key_code": "escape", "repeat": False}, advance,
+                   {"set_variable": {"name": held, "value": 3}}),
         held_click(3, advance),
         {
             "type": "basic",
-            "from": {
-                **wheel["from"],
-                "modifiers": {"mandatory": ["left_command"], "optional": ["any"]},
-            },
-            # Ambiguous holds and extra modifiers must never fall through to Play/Pause.
+            "from": copy.deepcopy(wheel["from"]),
+            # A blocked click must not become Play/Pause or a switch on release.
             "conditions": source_conditions + [
                 {"type": "expression_if", "expression": f"{held} != 0"},
             ],
-            "to": [],
+            "to": [{"set_variable": {"name": held, "value": 4}},
+                   *[abandon_app_click(b) for b in other_switch_apps]],
         },
     ]
 
@@ -740,7 +739,10 @@ def youtube_wheel_click_routes(
             "conditions": copy.deepcopy(wheel["conditions"]) + [
                 {"type": "variable_if", "name": held, "value": 1},
             ],
-            "to": [],
+            # This earlier sink wins when YouTube and 11 overlap. Don't leave
+            # an unused Switch App release behind a consumed middle click.
+            "to": [abandon_app_click(b) for b in switch_apps
+                   if b["rule"] == wheel["rule"]],
         },
     ]
 
@@ -829,7 +831,7 @@ def build_documents(
                 sort_id = f"{binding['id']}:!{index}"
                 grouped[binding["rule"]].append((sort_id, route))
                 runtime_route = copy.deepcopy(route)
-                if route["to"]:
+                if any("key_code" in output for output in route["to"]):
                     for expression in lease_exclusions_by_binding.get(switch_app["id"], []):
                         runtime_route["conditions"].append({"type": "expression_unless", "expression": expression})
                 proof_grouped[binding["rule"]].append((sort_id, runtime_route))
@@ -912,6 +914,11 @@ def build_documents(
                 proof_manipulator.setdefault("conditions", []).append(
                     {"type": "expression_unless", "expression": expression}
                 )
+                if action_id == "hold-open-app-switcher":
+                    # Utility or another mode can take over before button-up.
+                    proof_manipulator["to_after_key_up"][0]["conditions"].append(
+                        {"type": "expression_unless", "expression": expression}
+                    )
             proof_grouped[rule_name].append((sort_id, proof_manipulator))
 
     rules = []
