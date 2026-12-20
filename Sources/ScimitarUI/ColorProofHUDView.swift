@@ -562,7 +562,8 @@ struct ModeHUDView: View {
             let borderColor = Color(cardColors.border)
             let foregroundColor = reviewSelected ? Color.black : (item.cell.wandReviewMode != nil ? Color.white : Color(cardColors.foreground))
             let shape = RoundedRectangle(cornerRadius: gridCardCornerRadius, style: .continuous)
-            VStack(spacing: 4.5) {
+            let mouseHint = model.source.isPhysicalAdapter ? item.mouseHint : nil
+            VStack(spacing: mouseHint == nil ? 4.5 : 2) {
                 // Click part first, then the held part ending in its motion
                 // arrow (see `ModeHUDGesture`). A long mixed title shrinks a
                 // little rather than truncating either half.
@@ -572,6 +573,17 @@ struct ModeHUDView: View {
                     .minimumScaleFactor(ModeHUDLayoutMetrics.cardTitleMinimumScale)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(foregroundColor)
+                if let mouseHint {
+                    VStack(spacing: 0) {
+                        ForEach(mouseHint.lines, id: \.self) { line in
+                            Text(line)
+                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                                .lineLimit(1)
+                                .minimumScaleFactor(ModeHUDLayoutMetrics.cardTitleMinimumScale)
+                                .foregroundStyle(foregroundColor)
+                        }
+                    }
+                }
                 Text(item.printedControlLabel(on: model.source).uppercased())
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(foregroundColor)

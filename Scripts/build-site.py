@@ -76,7 +76,7 @@ def full_map(data, version):
             for control in mode["controls"]:
                 destination = source["modes"].get(control.get("next"), {}).get("title", "")
                 wheel = control.get("wheel")
-                detail = f"Opens {destination}" if destination else ""
+                detail = f"Opens {destination}" if destination else " · ".join(control["hud"].get("hint", []))
                 if wheel:
                     detail = f"Wheel up: {wheel.get('up') or 'No action'}. Wheel down: {wheel.get('down') or 'No action'}."
                 if control.get("reportedBroken"):

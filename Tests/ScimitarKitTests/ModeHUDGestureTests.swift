@@ -88,7 +88,11 @@ final class ModeHUDGestureTests: XCTestCase {
             XCTAssertNil(legend[0].gesture?.click, "a plain click on Horizontal Scroll does nothing")
             XCTAssertEqual(legend[2].displayTitle(on: source), "Screenshot · Paste ↓")
             XCTAssertEqual(legend[5].displayTitle(on: source), "YouTube −5 sec · Hold 2× / Scrub ↕")
-            XCTAssertEqual(legend[10].displayTitle(on: source), "Switch App · Hold + Middle click", "the wheel click stays in the current app")
+            XCTAssertEqual(legend[10].displayTitle(on: source), "Switch App")
+            XCTAssertEqual(legend[10].mouseHint?.lines, ["Tap · Hold to choose", "Hold + wheel click → windows"])
+            XCTAssertEqual(legend[10].accessibilityDescription(on: source),
+                           "Switch App. Tap to switch apps. Hold and scroll to choose an app. Hold and click the wheel to show this app’s windows.")
+            XCTAssertEqual(legend.filter { $0.mouseHint != nil }.map(\.cell), [.switchApp])
             XCTAssertNil(legend[10].gesture)
             XCTAssertEqual(legend[9].displayTitle(on: source), "Legend toggle · Hold ⌘", "a hold without motion keeps its words")
         }
@@ -106,6 +110,7 @@ final class ModeHUDGestureTests: XCTestCase {
         XCTAssertEqual(legend[5].displayTitle(on: .wand), "YouTube −5 sec")
         XCTAssertEqual(legend[5].accessibilityDescription(on: .wand), "YouTube −5 sec")
         XCTAssertEqual(legend[10].displayTitle(on: .wand), "Switch App · Choose ↔")
+        XCTAssertNil(legend[10].mouseHint)
         XCTAssertEqual(legend[10].accessibilityDescription(on: .wand),
                        "Switch App. Hold and tilt left or right for Choose")
         XCTAssertEqual(legend[10].accent, DefaultMapLegend.legend[10].accent, "same Switch App colour as the mice")

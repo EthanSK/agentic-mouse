@@ -2637,6 +2637,16 @@ button {
   text-transform: uppercase;
   overflow-wrap: anywhere;
 }
+.native-hud-card:has(.native-hud-hint) {
+  gap: .28cqw;
+  padding: 1cqw .48cqw;
+}
+.native-hud-hint {
+  white-space: pre-line;
+  font-size: max(7px, 1.45cqw);
+  font-weight: 500;
+  line-height: 1.15;
+}
 .native-hud-label {
   font: 500 max(7px, 1.613cqw)/1.25 ui-monospace, SFMono-Regular, Menlo, monospace;
   text-transform: uppercase;

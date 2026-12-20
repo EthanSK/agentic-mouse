@@ -25,17 +25,36 @@ def load_jsonc(path: Path) -> dict:
 
 
 class SwitchAppLifecycleTests(unittest.TestCase):
-    def test_button_11_never_opens_the_app_chooser_before_the_wheel_can_win(self):
-        action = load_jsonc(ACTION)["manipulator"]
-        flag = "$binding_variable"
-        self.assertEqual(action, {
-            "to": [{"set_variable": {"name": flag, "value": 1}}],
-            "to_after_key_up": [
-                {"key_code": "tab", "modifiers": ["left_command"], "repeat": False,
-                 "conditions": [{"type": "variable_if", "name": flag, "value": 1}]},
-                {"set_variable": {"name": flag, "value": 0}},
+    def test_action_sends_one_command_tab_then_holds_command_until_source_release(self):
+        action = load_jsonc(ACTION)
+        manipulator = action["manipulator"]
+
+        self.assertEqual(
+            manipulator["to"],
+            [
+                {"set_variable": {"name": "$binding_variable", "value": 1}},
+                {
+                    "key_code": "tab",
+                    "modifiers": ["left_command"],
+                    "repeat": False,
+                },
+                {
+                    "key_code": "left_command",
+                    "repeat": True,
+                },
             ],
-        })
+        )
+
+        serialized = json.dumps(manipulator)
+        self.assertNotIn("sticky_modifier", serialized)
+        self.assertNotIn("send_user_command", serialized)
+        self.assertNotIn("parameters", manipulator)
+        self.assertEqual(manipulator["to_after_key_up"], [
+            {"set_variable": {"name": "$binding_variable", "value": 0}},
+        ])
+        self.assertNotIn("to_delayed_action", manipulator)
+        self.assertNotIn("to_if_held_down", manipulator)
+        self.assertNotIn("to_if_alone", manipulator)
 
     def test_release_bound_variables_survive_the_press_in_both_exports(self):
         # Karabiner releases non-final outputs immediately. An inline key_up_value
@@ -75,75 +94,70 @@ class SwitchAppLifecycleTests(unittest.TestCase):
                 self.assertTrue(toggle["to"][0]["conditions"], "command dispatch must recheck session admission")
                 self.assertTrue(any(f"mode_picker_{source}_expires_at" in c.get("expression", "") and c["type"] == "expression_unless" for c in toggle["conditions"]))
                 self.assertTrue(any("switch_app" in c.get("expression", "") for c in toggle["conditions"]))
-                pending = f"agentic_mouse_{source}_side_11_switch_app_pending"
-                self.assertEqual(suppress["to"], [{
-                    "set_variable": {"name": pending, "value": 4},
-                    "conditions": [{"type": "expression_if", "expression": f"{pending} != 0"}],
-                }])
+                self.assertEqual(suppress["to"], [], "a rejected held chord must never fall through to the macOS media toggle")
                 self.assertEqual(wheel_routes[-1]["to"][0]["consumer_key_code"], "play_or_pause")
 
-    def test_only_an_unused_release_switches_apps_on_both_mice(self):
-        for filename in ("agentic-mouse.json", "agentic-mouse-runtime.json"):
-            document = json.loads((ROOT / "Karabiner/generated" / filename).read_text())
-            for source, other, vendor, product, key in (
-                ("corsair", "razer", 6940, 11008, "keypad_hyphen"),
-                ("razer", "corsair", 5426, 141, "hyphen"),
-            ):
-                with self.subTest(filename=filename, source=source):
-                    rule = next(r for r in document["rules"] if r["description"] == f"Agentic Mouse — {source.title()} base layer")
-                    routes = rule["manipulators"]
-                    flag = f"agentic_mouse_{source}_side_11_switch_app_pending"
-                    hold = next(m for m in routes if m["from"].get("key_code") == key)
-                    self.assertEqual(hold["to"], [{"set_variable": {"name": flag, "value": 1}}])
-                    release, clear = hold["to_after_key_up"]
-                    self.assertEqual(clear, {"set_variable": {"name": flag, "value": 0}})
-                    self.assertEqual(release["key_code"], "tab")
-                    self.assertEqual(release["modifiers"], ["left_command"])
-                    self.assertFalse(release["repeat"])
-                    guards = [c for c in hold["conditions"] if c["type"].startswith("expression_")]
-                    self.assertTrue(any("session_unlocked" in c["expression"] for c in guards))
-                    if "runtime" in filename:
-                        self.assertTrue(any(f"mode_picker_{source}_expires_at" in c["expression"] for c in guards))
-                    self.assertCountEqual(release["conditions"], [
-                        {"type": "variable_if", "name": flag, "value": 1}, *guards,
+    def test_wheel_click_cancels_before_showing_windows_and_keeps_plain_play_pause(self):
+        runtime = json.loads((ROOT / "Karabiner/generated/agentic-mouse-runtime.json").read_text())
+        for name, other, vendor, product, switch_key in (
+            ("corsair", "razer", 6940, 11008, "keypad_hyphen"),
+            ("razer", "corsair", 5426, 141, "hyphen"),
+        ):
+            with self.subTest(source=name):
+                rule = next(r for r in runtime["rules"] if r["description"] == f"Agentic Mouse — {name.title()} base layer")
+                hold = next(m for m in rule["manipulators"] if m["from"].get("key_code") == switch_key)
+                variable = hold["to"][0]["set_variable"]
+                flag = f"agentic_mouse_{name}_side_11_switch_app_pending"
+                self.assertEqual(variable, {"name": flag, "value": 1})
+                self.assertEqual(hold["to_after_key_up"], [
+                    {"set_variable": {"name": flag, "value": 0}},
+                ])
+                wheel_routes = [m for m in rule["manipulators"] if m["from"].get("pointing_button") == "button3"]
+                expose = next(m for m in wheel_routes if m["from"]["modifiers"].get("mandatory") == ["left_command"])
+                index = wheel_routes.index(expose)
+                first_cycle, cycle, suppress = wheel_routes[index+1:index+4]
+                play_pause = wheel_routes[-1]
+                self.assertLess(wheel_routes.index(suppress), next(i for i,m in enumerate(wheel_routes) if any(e.get("send_user_command", {}).get("payload", {}).get("command") == "agentic_mouse_vscode_stage_preview_play" for e in m.get("to", []))))
+                for route in wheel_routes:
+                    self.assertIn({
+                        "type": "device_if",
+                        "identifiers": [{"vendor_id": vendor, "product_id": product, "is_pointing_device": True}],
+                    }, route["conditions"])
+                self.assertEqual(expose["from"]["modifiers"], {
+                    "mandatory": ["left_command"],
+                    "optional": ["caps_lock"],
+                })
+                self.assertIn({"type": "variable_if", "name": variable["name"], "value": 1}, expose["conditions"])
+                self.assertTrue(any(other in c.get("expression", "") and c["type"] == "expression_if"
+                                    for c in expose["conditions"]))
+                self.assertTrue(any(f"mode_picker_{name}_expires_at" in c.get("expression", "")
+                                    and c["type"] == "expression_unless" for c in expose["conditions"]))
+                outputs = [{k: v for k, v in e.items() if k != "conditions"} for e in expose["to"]]
+                self.assertEqual(outputs, [
+                    {"key_code": "escape", "modifiers": ["left_command"], "repeat": False},
+                    {"key_code": "down_arrow", "modifiers": ["left_control", "fn"], "repeat": False},
+                    {"set_variable": {"name": variable["name"], "value": 2}},
+                ])
+                self.assertTrue(all(e["conditions"] for e in expose["to"][:2]), "native output must stay unlock-gated")
+                # After App Exposé, leave the overview once. More wheel clicks
+                # must advance one window each, without Escape reaching the app.
+                advance = {"key_code": "grave_accent_and_tilde", "modifiers": ["left_command"], "repeat": False}
+                for route, state, expected in (
+                    (first_cycle, 2, [outputs[0], advance, {"set_variable": {"name": flag, "value": 3}}]),
+                    (cycle, 3, [advance]),
+                ):
+                    self.assertEqual(route["from"], expose["from"])
+                    self.assertEqual(route["conditions"], [
+                        {**c, "value": state} if c.get("name") == flag else c for c in expose["conditions"]
                     ])
-                    wheel = [m for m in routes if m["from"].get("pointing_button") == "button3"]
-                    first = next(i for i, m in enumerate(wheel) if any(c.get("name") == flag for c in m["conditions"]))
-                    overview, leave, cycle, suppress = wheel[first:first+4]
-                    self.assertEqual(wheel[-1]["to"][0]["consumer_key_code"], "play_or_pause")
-                    if "runtime" in filename:
-                        self.assertLess(first + 3, next(i for i,m in enumerate(wheel) if any(
-                            e.get("send_user_command", {}).get("payload", {}).get("command") ==
-                            "agentic_mouse_vscode_stage_preview_play" for e in m.get("to", []))))
-                    device = {"type": "device_if", "identifiers": [
-                        {"vendor_id": vendor, "product_id": product, "is_pointing_device": True}]}
-                    for m in wheel:
-                        self.assertIn(device, m["conditions"])
-                    advance = {"key_code": "grave_accent_and_tilde", "modifiers": ["left_command"], "repeat": False}
-                    for state, route, keys, after in [
-                        (1, overview, [{"key_code": "down_arrow", "modifiers": ["left_control", "fn"], "repeat": False}], 2),
-                        (2, leave, [{"key_code": "escape", "repeat": False}, advance], 3),
-                        (3, cycle, [advance], 3),
-                    ]:
-                        self.assertEqual(route["from"]["modifiers"], {"optional": ["caps_lock"]})
-                        self.assertCountEqual(route["conditions"], [device, *guards,
-                            {"type": "expression_if", "expression": f"agentic_mouse_{other}_side_11_switch_app_pending == 0"},
-                            {"type": "variable_if", "name": flag, "value": state}])
-                        events = route["to"]
-                        for event in events:
-                            if "key_code" in event:
-                                self.assertTrue(any("session_unlocked" in c["expression"] for c in event["conditions"]))
-                        expected = keys + ([{"set_variable": {"name": flag, "value": after}}] if state != after else [])
-                        self.assertEqual([{k: v for k, v in e.items() if k != "conditions"} for e in events], expected)
-                        self.assertNotEqual(after, release["conditions"][0]["value"])
-                    self.assertEqual(suppress["from"]["modifiers"], {"optional": ["any"]})
-                    self.assertIn({"type": "expression_if", "expression": f"{flag} != 0"}, suppress["conditions"])
-                    self.assertEqual(suppress["to"][0], {"set_variable": {"name": flag, "value": 4}})
-                    second = f"agentic_mouse_{other}_side_11_switch_app_pending"
-                    self.assertEqual(suppress["to"][1:], [{
-                        "set_variable": {"name": second, "value": 4},
-                        "conditions": [{"type": "expression_if", "expression": f"{second} != 0"}],
-                    }])
+                    self.assertEqual([{k: v for k, v in e.items() if k != "conditions"} for e in route["to"]], expected)
+                    for event in route["to"]:
+                        if "key_code" in event:
+                            self.assertEqual(event["conditions"], expose["to"][0]["conditions"])
+                self.assertEqual(suppress["to"], [])
+                self.assertIn({"type": "expression_if", "expression": f"{flag} != 0"}, suppress["conditions"])
+                self.assertEqual(play_pause["from"]["modifiers"], {"optional": ["any"]})
+                self.assertEqual(play_pause["to"][0]["consumer_key_code"], "play_or_pause")
 
 
 if __name__ == "__main__":

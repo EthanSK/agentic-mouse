@@ -32,7 +32,7 @@ const LAYERS = {
       ["Back", "Go back one page or navigation step."],
       ["Keys mode", "Open the shared native-key mode."],
       ["Legend toggle · Hold ⌘", "Click to show or hide this mouse's Default legend. Hold as ⌘ to combine Command with another control."],
-      ["Switch App", "Release to switch apps. Hold and click the wheel to show this app’s windows. Click again to cycle through them."],
+      ["Switch App", "Tap to switch apps. Hold and scroll to choose an app, then release. While holding, click the wheel to show this app’s windows. Click again to cycle through them."],
       ["Utility mode", "Open the shared Utility page immediately."],
     ],
   },

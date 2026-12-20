@@ -24,6 +24,7 @@ struct SiteHUDCard: Encodable {
     let fill: String
     let border: String
     let foreground: String
+    let hint: [String]?
 }
 
 struct SiteHUDBorder: Encodable {
@@ -277,7 +278,8 @@ func exportControl(_ item: ModeHUDLegendItem, source: MouseSource, modeAccent: R
                 color: hex(item.accent), destinationColor: item.destinationModeAccent.map(hex),
                 reportedBroken: item.controlStatus == .reportedBroken,
                 unavailable: item.controlStatus == .unavailable,
-                hud: SiteHUDCard(fill: hex(colors.fill), border: hex(colors.border), foreground: hex(colors.foreground)),
+                hud: SiteHUDCard(fill: hex(colors.fill), border: hex(colors.border), foreground: hex(colors.foreground),
+                                 hint: item.mouseHint?.lines),
                 appIcon: AppSpecificTarget.allCases.first { $0.bundleIdentifier == item.appBackdrop?.bundleIdentifier }?.rawValue)
 }
 

@@ -1,23 +1,26 @@
-// Keep the published action ID. On both mice, 11 alone switches on release.
-// A wheel click claims the hold before any Command-Tab can reach macOS.
+// Switch App uses the last output to hold Command. Karabiner immediately releases
+// earlier outputs, so clear the wheel-click flag only on the actual button release.
 // Found and fixed by GPT-6.3 Astra.
 {
   "id": "hold-open-app-switcher",
-  "title": "Switch App on release",
-  "description": "Release 11 to switch apps. Hold 11 and click the wheel to show this app’s windows. Click again to cycle through them.",
+  "title": "Hold open App Switcher",
+  "description": "Open the native macOS App Switcher, keep it available for selection while held, and commit the highlighted app on release.",
   "manipulator": {
     "to": [
-      { "set_variable": { "name": "$binding_variable", "value": 1 } }
-    ],
-    "to_after_key_up": [
+      {
+        "set_variable": { "name": "$binding_variable", "value": 1 }
+      },
       {
         "key_code": "tab",
         "modifiers": ["left_command"],
-        "repeat": false,
-        "conditions": [
-          { "type": "variable_if", "name": "$binding_variable", "value": 1 }
-        ]
+        "repeat": false
       },
+      {
+        "key_code": "left_command",
+        "repeat": true
+      }
+    ],
+    "to_after_key_up": [
       { "set_variable": { "name": "$binding_variable", "value": 0 } }
     ]
   }

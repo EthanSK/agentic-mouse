@@ -4170,7 +4170,7 @@ In 1.3.58 (472) the shared action clears the per-mouse flag in `to_after_key_up`
 
 The first click was physically confirmed in build 472. Further clicks were explicitly suppressed. Keep the overview once per hold, then leave it on the next click and send Command–grave. Send only Command–grave for the remaining clicks so Escape cannot cancel work in the foreground app on every step. All three routes need the same device, other-mouse, active-mode and unlocked-session checks. See [physical checks](docs/LIVE-PROOF.md).
 
-## 2026-12-20 — Button 11 switches apps only on release
+## 2026-12-20 — Button 11 switches apps only on release (builds 478–479, superseded)
 
 The previous button-down opened Command-Tab before a wheel click could be
 classified. The click had to cancel that chooser before opening App Exposé.
@@ -4184,3 +4184,12 @@ leaves the overview once and cycles a window. Check later clicks without
 another Escape. Clear the pending flags with the global session boundary,
 never with regular lease renewals. The Wand and Utility Zoom remain separate.
 See [physical checks](docs/LIVE-PROOF.md).
+
+## 2026-12-20 — Restore the single hold and show the gestures on the mouse card
+
+Waiting for release removed the native app chooser from a held button.
+Build 480 restores the earlier press and hold, including cancellation of
+the chooser on the first wheel click. This can show the chooser briefly.
+A double-click timer would delay a normal tap. Keep the session reset and
+check both physical layouts with the small reminder under Switch App.
+The [button 11 instructions](docs/MICE.md) describe the sequence.

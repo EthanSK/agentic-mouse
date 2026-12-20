@@ -88,7 +88,8 @@ export function createNativeHUD(element, simulator, { activate, bindHold, keydow
     grid.setAttribute("aria-label", `${hud.source} · ${hud.title}`);
     for (const [position, card] of hud.cards.entries()) {
       const button = buttons.get(card.cell);
-      button.setAttribute("aria-label", `${card.label}: ${card.title}`);
+      const hint = card.hint?.join("\n");
+      button.setAttribute("aria-label", [card.label, card.title, ...(card.hint ?? [])].join(": "));
       button.setAttribute("aria-pressed", String(card.selected));
       button.classList.toggle("is-held", card.held);
       button.classList.toggle("is-exit", simulator.control(card.cell).next === "default");
@@ -107,6 +108,12 @@ export function createNativeHUD(element, simulator, { activate, bindHold, keydow
       label.className = "native-hud-label";
       label.textContent = card.label;
       button.replaceChildren(title);
+      if (hint) {
+        const reminder = document.createElement("span");
+        reminder.className = "native-hud-hint";
+        reminder.textContent = hint;
+        button.append(reminder);
+      }
       if (hud.style === "keypad") {
         const cycle = document.createElement("span");
         cycle.className = `native-hud-cycle${card.cycle.length > 6 ? " is-dense" : ""}`;

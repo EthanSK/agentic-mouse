@@ -108,6 +108,12 @@ public struct ModeHUDLegendItem: Equatable, Hashable, Sendable {
     /// The card's words. A card with a `gesture` takes them from it, so the
     /// click and held parts can never drift from their typed definition.
     public let actionTitle: String
+    /// Ethan's “small label” belongs to the action, since other modes reuse button 11. — GPT-6.3 Astra
+    public struct MouseHint: Equatable, Hashable, Sendable {
+        public let lines: [String]
+        let spoken: String
+    }
+    public private(set) var mouseHint: MouseHint?
     public let accent: RGBColor
     /// Set only when this card opens another mode or submenu. The destination
     /// colour replaces the ordinary current-mode border and receives stronger
@@ -133,6 +139,12 @@ public struct ModeHUDLegendItem: Equatable, Hashable, Sendable {
     public func withHeldModifier(_ cell: PhysicalCell) -> ModeHUDLegendItem {
         var copy = self
         copy.heldModifierCell = cell
+        return copy
+    }
+
+    func withMouseHint(_ hint: MouseHint) -> ModeHUDLegendItem {
+        var copy = self
+        copy.mouseHint = hint
         return copy
     }
 
@@ -212,6 +224,9 @@ public struct ModeHUDLegendItem: Equatable, Hashable, Sendable {
     /// Spoken equivalent of the drawn title. The arrows are visual shorthand,
     /// so this says what the click and the hold each do.
     public func accessibilityDescription(on source: MouseSource) -> String {
+        if source.isPhysicalAdapter, let mouseHint {
+            return "\(actionTitle). \(mouseHint.spoken)"
+        }
         if source == .wand, let wandTitle { return wandTitle }
         guard let gesture else { return displayTitle(on: source) }
         guard gesture.isAvailable(on: source) else {

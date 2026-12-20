@@ -165,8 +165,8 @@
     },
     {
       "id": "hold-open-app-switcher",
-      "title": "Switch App on release",
-      "description": "Release 11 to switch apps. Hold 11 and click the wheel to show this app’s windows. Click again to cycle through them.",
+      "title": "Hold open App Switcher",
+      "description": "Open the native macOS App Switcher, keep it available for selection while held, and commit the highlighted app on release.",
       "source": "app-switching/hold-open-app-switcher.jsonc",
       "manipulator": {
         "to": [
@@ -175,23 +175,20 @@
               "name": "$binding_variable",
               "value": 1
             }
-          }
-        ],
-        "to_after_key_up": [
+          },
           {
             "key_code": "tab",
             "modifiers": [
               "left_command"
             ],
-            "repeat": false,
-            "conditions": [
-              {
-                "type": "variable_if",
-                "name": "$binding_variable",
-                "value": 1
-              }
-            ]
+            "repeat": false
           },
+          {
+            "key_code": "left_command",
+            "repeat": true
+          }
+        ],
+        "to_after_key_up": [
           {
             "set_variable": {
               "name": "$binding_variable",

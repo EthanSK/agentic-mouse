@@ -292,7 +292,12 @@ public enum DefaultMapLegend {
                                          motion: .leftRight, isAvailableOnWand: true)
                 title = gesture!.words
             } else if cell == .switchApp {
-                title = "\(assignment?.action ?? "Switch App") · Hold + Middle click"
+                let action = assignment?.action ?? "Switch App"
+                return ModeHUDLegendItem(cell: cell, actionTitle: action, accent: accent(for: action))
+                    .withMouseHint(.init(
+                        lines: ["Tap · Hold to choose", "Hold + wheel click → windows"],
+                        spoken: "Tap to switch apps. Hold and scroll to choose an app. Hold and click the wheel to show this app’s windows."
+                    ))
             } else {
                 title = assignment?.action ?? "Spare"
             }
