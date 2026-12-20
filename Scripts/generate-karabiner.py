@@ -666,54 +666,57 @@ def binding_templates(
     return templates
 
 
-def switch_app_wheel_routes(
-    wheel: dict[str, Any], switch_app: dict[str, Any], other_switch_apps: list[dict[str, Any]]
+def switch_window_routes(
+    pressed: dict[str, Any], held: dict[str, Any], other_switch_apps: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
-    """Open the current app's windows on a same-mouse button 11 + wheel click."""
-    held = _binding_variable(switch_app["id"])
-    source_conditions = wheel["conditions"]
-    other_holds = [
+    """Ethan's “click both at the same time”: the second down wins, in either order.
+
+    Button 11 and the wheel use separate keyboard and pointing interfaces.
+    Match each through its own binding. Both remember the window step until
+    their respective releases, even if the user swaps which one stays down.
+    Found and fixed by GPT-6.3 Astra.
+    """
+    own = _binding_variable(pressed["id"])
+    partner = _binding_variable(held["id"])
+    wheel_second = pressed["action"] == "play-pause-current-media"
+    conditions = pressed["conditions"]
+    unambiguous = [
         {"type": "expression_if", "expression": f"{_binding_variable(binding['id'])} == 0"}
         for binding in other_switch_apps
     ]
-    def held_click(state: int, *events: dict[str, Any]) -> dict[str, Any]:
+
+    def chord(state: int, next_state: int, *events: dict[str, Any]) -> dict[str, Any]:
+        # Only state 4 owns a native app chooser. Strip its held Command
+        # for App Exposé and preserve it on Escape to cancel the chooser.
+        modifiers = ({"mandatory": ["left_command"], "optional": ["caps_lock"]}
+                     if state == 4 else {"optional": ["caps_lock", "left_command"]})
         return {
-            "type": "basic",
-            "from": {
-                **wheel["from"],
-                "modifiers": {"mandatory": ["left_command"], "optional": ["caps_lock"]},
-            },
-            "conditions": source_conditions + other_holds + [
-                {"type": "variable_if", "name": held, "value": state},
+            "type": "basic", "from": {**pressed["from"], "modifiers": modifiers},
+            "conditions": conditions + unambiguous + [
+                {"type": "variable_if", "name": partner, "value": state},
             ],
-            "to": list(events),
+            "to": [*events,
+                   {"set_variable": {"name": partner, "value": next_state}},
+                   {"set_variable": {"name": own, "value": next_state}}],
+            "to_after_key_up": [{"set_variable": {"name": own, "value": 0}}],
         }
 
-    # Karabiner strips a mandatory Command unless each shortcut restores it.
-    # Keep Command through Escape so the app switcher cancels before App Exposé.
-    cancel = {"key_code": "escape", "modifiers": ["left_command"], "repeat": False}
+    expose = {"key_code": "down_arrow", "modifiers": ["left_control", "fn"], "repeat": False}
+    escape = {"key_code": "escape", "repeat": False}
     advance = {"key_code": "grave_accent_and_tilde", "modifiers": ["left_command"], "repeat": False}
-    return [
-        held_click(1, cancel,
-                   {"key_code": "down_arrow", "modifiers": ["left_control", "fn"], "repeat": False},
-                   {"set_variable": {"name": held, "value": 2}}),
-        # Ethan keeps 11 down to step through the same app’s windows. Leave
-        # App Exposé once, then send only Command–grave until 11 is released.
-        held_click(2, cancel, advance, {"set_variable": {"name": held, "value": 3}}),
-        held_click(3, advance),
-        {
-            "type": "basic",
-            "from": {
-                **wheel["from"],
-                "modifiers": {"mandatory": ["left_command"], "optional": ["any"]},
-            },
-            # Ambiguous holds and extra modifiers must never fall through to Play/Pause.
-            "conditions": source_conditions + [
-                {"type": "expression_if", "expression": f"{held} != 0"},
-            ],
-            "to": [],
-        },
-    ]
+    routes = [chord(1, 2, expose)]
+    if wheel_second:
+        routes.append(chord(4, 2, {**escape, "modifiers": ["left_command"]}, expose))
+    # Exit App Exposé once. Additional clicks move one window at a time.
+    routes.extend([chord(2, 3, escape, advance), chord(3, 3, advance)])
+    # Never fall through to a solo action for an ambiguous chord.
+    routes.append({
+        "type": "basic", "from": copy.deepcopy(pressed["from"]),
+        "conditions": conditions + [{"type": "expression_if", "expression": f"{partner} != 0"}],
+        "to": [{"set_variable": {"name": partner, "value": 0},
+                "conditions": [{"type": "variable_if", "name": partner, "value": 1}]}],
+    })
+    return routes
 
 
 def youtube_wheel_click_routes(
@@ -790,6 +793,10 @@ def build_documents(
         for binding in bindings
         if binding["action"] == "hold-open-app-switcher" and "rule" in binding
     }
+    wheel_by_rule = {
+        binding["rule"]: binding for binding in bindings
+        if binding["action"] == "play-pause-current-media" and "pointing_button" in binding["from"]
+    }
     youtube_scrub_by_rule = {
         binding["rule"]: binding for binding in bindings
         if binding["action"].startswith("hold-youtube-scrub-wheel-") and "rule" in binding
@@ -822,14 +829,18 @@ def build_documents(
                     for expression in lease_exclusions_by_binding.get(scrub["id"], []):
                         runtime_route["conditions"].append({"type": "expression_unless", "expression": expression})
                 proof_grouped[binding["rule"]].append((sort_id, runtime_route))
-        if action_id == "play-pause-current-media" and "pointing_button" in binding["from"] and switch_app:
+        wheel = wheel_by_rule.get(binding.get("rule"))
+        if switch_app and wheel and (binding is wheel or binding is switch_app):
             other_switch_apps = [other for other in switch_app_by_rule.values() if other != switch_app]
-            for index, route in enumerate(switch_app_wheel_routes(binding, switch_app, other_switch_apps)):
-                # The held wheel click takes priority over ordinary Play/Pause.
+            partner = switch_app if binding is wheel else wheel
+            for index, route in enumerate(switch_window_routes(binding, partner, other_switch_apps)):
+                # The second press takes priority over either solo action.
                 sort_id = f"{binding['id']}:!{index}"
                 grouped[binding["rule"]].append((sort_id, route))
                 runtime_route = copy.deepcopy(route)
-                if route["to"]:
+                # During a mode transition consume an outstanding 11's wheel
+                # click without playing media. Never take a mode's cell 11.
+                if binding is switch_app or any("key_code" in e for e in route["to"]):
                     for expression in lease_exclusions_by_binding.get(switch_app["id"], []):
                         runtime_route["conditions"].append({"type": "expression_unless", "expression": expression})
                 proof_grouped[binding["rule"]].append((sort_id, runtime_route))

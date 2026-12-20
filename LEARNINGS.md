@@ -4193,3 +4193,14 @@ the chooser on the first wheel click. This can show the chooser briefly.
 A double-click timer would delay a normal tap. Keep the session reset and
 check both physical layouts with the small reminder under Switch App.
 The [button 11 instructions](docs/MICE.md) describe the sequence.
+
+## 2026-12-20 — Detect 11 and the wheel at the second press
+
+The side grid and wheel arrive through separate keyboard and pointing
+interfaces. Build 480 committed to Command-Tab on the first press of 11,
+and to Play/Pause on a wheel-first press. Match each interface separately.
+Let the second press claim both releases. Before the chooser opens, show
+App Exposé directly. Only send Command-Escape when cancelling a real chooser.
+Test both down orders, both up orders and the next solo tap against the
+ordered rules, then check the hardware separately. The live checklist
+is in [LIVE-PROOF.md](docs/LIVE-PROOF.md).

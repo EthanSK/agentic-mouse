@@ -86,8 +86,9 @@ declares `outputModifiers`; shared action templates substitute
 Both exact-device bases give canonical physical cell 10
 (Corsair printed 10 / Razer printed 12) a lazy Command modifier while held and one
 source-specific `agentic_mouse_default_map_toggle` command when tapped alone.
-Canonical cell 11 owns
-the native hold-open Switch App action outside modes. Cell 10 becomes universal
+Canonical cell 11 switches apps on tap and holds the native app chooser open
+on a deliberate hold. The [window gesture](../docs/MICE.md) takes priority
+as soon as both 11 and that mouse’s wheel are down. Cell 10 becomes universal
 Exit while its mode lease is active. This persistent HUD takes no mode lease and
 does not alter lighting. Each mouse owns an independent legend, so one mouse's
 press never retargets or closes the other mouse's panel. Physical cell 12
@@ -172,7 +173,8 @@ through the lower button.
 
 The two wheel bindings consume ordinary `pointing_button: button3` from each
 mouse's exact pointing interface and inline the same `play-pause-current-media`
-action. Corsair uses `6940:11008`; Razer uses `5426:141`. Vendor software keeps
+action on an unclaimed release so the wheel can go down first. Corsair uses
+`6940:11008` and Razer uses `5426:141`. Vendor software keeps
 the wheel at its default middle-click source instead of owning Play/Pause.
 
 The base is intentionally unfiltered. A future app-specific override should be

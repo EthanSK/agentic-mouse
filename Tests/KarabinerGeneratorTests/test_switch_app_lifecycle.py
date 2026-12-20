@@ -2,6 +2,7 @@
 import json
 import unittest
 from pathlib import Path
+from test_native_mode_routes import admitted, NOW
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,36 +26,15 @@ def load_jsonc(path: Path) -> dict:
 
 
 class SwitchAppLifecycleTests(unittest.TestCase):
-    def test_action_sends_one_command_tab_then_holds_command_until_source_release(self):
-        action = load_jsonc(ACTION)
-        manipulator = action["manipulator"]
-
-        self.assertEqual(
-            manipulator["to"],
-            [
-                {"set_variable": {"name": "$binding_variable", "value": 1}},
-                {
-                    "key_code": "tab",
-                    "modifiers": ["left_command"],
-                    "repeat": False,
-                },
-                {
-                    "key_code": "left_command",
-                    "repeat": True,
-                },
-            ],
-        )
-
-        serialized = json.dumps(manipulator)
-        self.assertNotIn("sticky_modifier", serialized)
-        self.assertNotIn("send_user_command", serialized)
-        self.assertNotIn("parameters", manipulator)
-        self.assertEqual(manipulator["to_after_key_up"], [
-            {"set_variable": {"name": "$binding_variable", "value": 0}},
-        ])
-        self.assertNotIn("to_delayed_action", manipulator)
-        self.assertNotIn("to_if_held_down", manipulator)
-        self.assertNotIn("to_if_alone", manipulator)
+    def test_short_tap_does_not_wait_for_a_second_press(self):
+        m = load_jsonc(ACTION)["manipulator"]
+        self.assertEqual(m["to"], [{"set_variable": {"name": "$binding_variable", "value": 1}}])
+        self.assertNotIn("to_delayed_action", m)
+        self.assertNotIn("to_if_alone", m)
+        self.assertEqual(m["parameters"], {"basic.to_if_held_down_threshold_milliseconds": 160})
+        self.assertEqual(m["to_if_held_down"][-1]["key_code"], "left_command")
+        self.assertIs(m["to_if_held_down"][-1]["repeat"], True)
+        self.assertFalse(m["to_after_key_up"][0]["repeat"])
 
     def test_release_bound_variables_survive_the_press_in_both_exports(self):
         # Karabiner releases non-final outputs immediately. An inline key_up_value
@@ -95,69 +75,151 @@ class SwitchAppLifecycleTests(unittest.TestCase):
                 self.assertTrue(any(f"mode_picker_{source}_expires_at" in c.get("expression", "") and c["type"] == "expression_unless" for c in toggle["conditions"]))
                 self.assertTrue(any("switch_app" in c.get("expression", "") for c in toggle["conditions"]))
                 self.assertEqual(suppress["to"], [], "a rejected held chord must never fall through to the macOS media toggle")
-                self.assertEqual(wheel_routes[-1]["to"][0]["consumer_key_code"], "play_or_pause")
+                self.assertEqual(wheel_routes[-1]["to_after_key_up"][0]["consumer_key_code"], "play_or_pause")
 
-    def test_wheel_click_cancels_before_showing_windows_and_keeps_plain_play_pause(self):
-        runtime = json.loads((ROOT / "Karabiner/generated/agentic-mouse-runtime.json").read_text())
-        for name, other, vendor, product, switch_key in (
-            ("corsair", "razer", 6940, 11008, "keypad_hyphen"),
-            ("razer", "corsair", 5426, 141, "hyphen"),
-        ):
-            with self.subTest(source=name):
-                rule = next(r for r in runtime["rules"] if r["description"] == f"Agentic Mouse — {name.title()} base layer")
-                hold = next(m for m in rule["manipulators"] if m["from"].get("key_code") == switch_key)
-                variable = hold["to"][0]["set_variable"]
-                flag = f"agentic_mouse_{name}_side_11_switch_app_pending"
-                self.assertEqual(variable, {"name": flag, "value": 1})
-                self.assertEqual(hold["to_after_key_up"], [
-                    {"set_variable": {"name": flag, "value": 0}},
-                ])
-                wheel_routes = [m for m in rule["manipulators"] if m["from"].get("pointing_button") == "button3"]
-                expose = next(m for m in wheel_routes if m["from"]["modifiers"].get("mandatory") == ["left_command"])
-                index = wheel_routes.index(expose)
-                first_cycle, cycle, suppress = wheel_routes[index+1:index+4]
-                play_pause = wheel_routes[-1]
-                self.assertLess(wheel_routes.index(suppress), next(i for i,m in enumerate(wheel_routes) if any(e.get("send_user_command", {}).get("payload", {}).get("command") == "agentic_mouse_vscode_stage_preview_play" for e in m.get("to", []))))
-                for route in wheel_routes:
-                    self.assertIn({
-                        "type": "device_if",
-                        "identifiers": [{"vendor_id": vendor, "product_id": product, "is_pointing_device": True}],
-                    }, route["conditions"])
-                self.assertEqual(expose["from"]["modifiers"], {
-                    "mandatory": ["left_command"],
-                    "optional": ["caps_lock"],
-                })
-                self.assertIn({"type": "variable_if", "name": variable["name"], "value": 1}, expose["conditions"])
-                self.assertTrue(any(other in c.get("expression", "") and c["type"] == "expression_if"
-                                    for c in expose["conditions"]))
-                self.assertTrue(any(f"mode_picker_{name}_expires_at" in c.get("expression", "")
-                                    and c["type"] == "expression_unless" for c in expose["conditions"]))
-                outputs = [{k: v for k, v in e.items() if k != "conditions"} for e in expose["to"]]
-                self.assertEqual(outputs, [
-                    {"key_code": "escape", "modifiers": ["left_command"], "repeat": False},
-                    {"key_code": "down_arrow", "modifiers": ["left_control", "fn"], "repeat": False},
-                    {"set_variable": {"name": variable["name"], "value": 2}},
-                ])
-                self.assertTrue(all(e["conditions"] for e in expose["to"][:2]), "native output must stay unlock-gated")
-                # After App Exposé, leave the overview once. More wheel clicks
-                # must advance one window each, without Escape reaching the app.
-                advance = {"key_code": "grave_accent_and_tilde", "modifiers": ["left_command"], "repeat": False}
-                for route, state, expected in (
-                    (first_cycle, 2, [outputs[0], advance, {"set_variable": {"name": flag, "value": 3}}]),
-                    (cycle, 3, [advance]),
-                ):
-                    self.assertEqual(route["from"], expose["from"])
-                    self.assertEqual(route["conditions"], [
-                        {**c, "value": state} if c.get("name") == flag else c for c in expose["conditions"]
-                    ])
-                    self.assertEqual([{k: v for k, v in e.items() if k != "conditions"} for e in route["to"]], expected)
-                    for event in route["to"]:
-                        if "key_code" in event:
-                            self.assertEqual(event["conditions"], expose["to"][0]["conditions"])
-                self.assertEqual(suppress["to"], [])
-                self.assertIn({"type": "expression_if", "expression": f"{flag} != 0"}, suppress["conditions"])
-                self.assertEqual(play_pause["from"]["modifiers"], {"optional": ["any"]})
-                self.assertEqual(play_pause["to"][0]["consumer_key_code"], "play_or_pause")
+    def test_both_orders_releases_repeated_clicks_and_next_solo_press(self):
+        for replay in self.replays():
+            for first, second in (("11", "wheel"), ("wheel", "11")):
+                for up, last in ((first, second), (second, first)):
+                    with self.subTest(source=replay.source, first=first, up=up):
+                        self.assertEqual(replay.down(first), [])
+                        self.assertEqual(replay.down(second), [EXPOSE])
+                        # Even a queued hold check must not switch after either press order.
+                        self.assertEqual(replay.hold(), [])
+                        self.assertEqual(replay.up(up), [])
+                        self.assertEqual(replay.up(last), [])
+                        self.assertEqual(replay.down("11"), [])
+                        self.assertEqual(replay.up("11"), [SWITCH])
+                        self.assertEqual(replay.down("wheel"), [])
+                        self.assertEqual(replay.up("wheel"), [MEDIA])
+                replay.down(first)
+                for keys in ([EXPOSE], [ESCAPE, NEXT], [NEXT], [NEXT]):
+                    self.assertEqual(replay.down(second), keys)
+                    self.assertEqual(replay.up(second), [])
+                self.assertEqual(replay.up(first), [])
+
+    def test_hold_opens_chooser_once_and_only_cancels_it_when_open(self):
+        for replay in self.replays():
+            for clicks in range(5):
+                self.assertEqual(replay.down("11"), [])
+                self.assertEqual(replay.hold(), [SWITCH, COMMAND])
+                for step in range(clicks):
+                    expected = [[CANCEL, EXPOSE], [ESCAPE, NEXT], [NEXT], [NEXT]][step]
+                    self.assertEqual(replay.down("wheel"), expected)
+                    self.assertEqual(replay.up("wheel"), [])
+                self.assertEqual(replay.up("11"), [])
+
+    def test_no_stale_output_after_session_reset_or_rejected_lease(self):
+        for replay in self.replays():
+            for button in ("11", "wheel"):
+                for reset in (False, True):
+                    replay.down(button)
+                    if reset:
+                        replay.values = {LEASE: NOW + 1000}
+                    else:
+                        replay.values[LEASE] = 0
+                    self.assertEqual(replay.hold(), [])
+                    self.assertEqual(replay.up(button), [])
+                    replay.values = {LEASE: NOW + 1000}
+
+    def test_different_mice_and_other_devices_do_not_pair(self):
+        for replay in self.replays():
+            other = "razer" if replay.source == "corsair" else "corsair"
+            for button in ("11", "wheel"):
+                replay.values[f"agentic_mouse_{other}_wheel_play_pause_pending"] = 1
+                self.assertEqual(replay.down(button), [])
+                self.assertEqual(replay.up(button), [MEDIA if button == "wheel" else SWITCH])
+                self.assertIsNone(replay.match(button, {"vendor_id": 1, "product_id": 1}))
+            replay.values[f"agentic_mouse_{other}_side_11_switch_app_pending"] = 1
+            replay.down("11")
+            self.assertEqual(replay.down("wheel"), [])
+            self.assertEqual(replay.up("wheel"), [])
+            self.assertEqual(replay.up("11"), [])
+
+    def test_active_mode_never_opens_default_windows(self):
+        for replay in self.replays(runtime_only=True):
+            replay.values[f"agentic_mouse_mode_picker_{replay.source}_expires_at"] = NOW + 2000
+            replay.values[f"agentic_mouse_{replay.source}_wheel_play_pause_pending"] = 1
+            self.assertIsNone(replay.match("11"))
+            replay.values[f"agentic_mouse_{replay.source}_side_11_switch_app_pending"] = 1
+            self.assertEqual(replay.down("wheel"), [])
+            self.assertEqual(replay.up("wheel"), [])
+
+    @staticmethod
+    def replays(runtime_only=False):
+        for filename in ("agentic-mouse-runtime.json", "agentic-mouse.json"):
+            doc = json.loads((ROOT / "Karabiner/generated" / filename).read_text())
+            for source in ("corsair", "razer"):
+                yield SwitchReplay(doc, source)
+            if runtime_only:
+                break
+
+
+LEASE = "agentic_mouse_session_unlocked_expires_at"
+COMMAND = ("left_command", ())
+SWITCH = ("tab", ("left_command",))
+MEDIA = ("play_or_pause", ())
+EXPOSE = ("down_arrow", ("left_control", "fn"))
+ESCAPE = ("escape", ())
+CANCEL = ("escape", ("left_command",))
+NEXT = ("grave_accent_and_tilde", ("left_command",))
+
+
+class SwitchReplay:
+    """Replay actual ordered rules, retaining each button's own release handler."""
+    def __init__(self, doc, source):
+        self.source = source
+        self.rules = next(r for r in doc["rules"]
+                          if r["description"] == f"Agentic Mouse — {source.title()} base layer")["manipulators"]
+        bindings = json.loads((ROOT / "Karabiner/bindings/bindings.json").read_text())["bindings"]
+        self.inputs = {}
+        for button, suffix in (("11", "side-11-switch-app"), ("wheel", "wheel-play-pause")):
+            b = next(b for b in bindings if b["id"] == f"{source}-{suffix}")
+            self.inputs[button] = (b["from"], b["conditions"][0]["identifiers"][0])
+        self.values = {LEASE: NOW + 1000}
+        self.downs = {}
+        self.modifiers = set()
+
+    def match(self, button, device=None):
+        event, actual = self.inputs[button]
+        for m in self.rules:
+            if any(m["from"].get(k) != v for k, v in event.items() if k != "modifiers"):
+                continue
+            mods = m["from"].get("modifiers", {})
+            required, optional = set(mods.get("mandatory", [])), set(mods.get("optional", []))
+            if not required <= self.modifiers or ("any" not in optional and self.modifiers - required - optional):
+                continue
+            if admitted(m["conditions"], self.values, device or actual, "com.apple.finder"):
+                return m
+
+    def emit(self, outputs):
+        # Karabiner filters the complete output list before applying any writes.
+        batch = [e for e in outputs if admitted(e.get("conditions", []), self.values, {}, "com.apple.finder")]
+        result = []
+        for e in batch:
+            if "set_variable" in e:
+                variable = e["set_variable"]
+                self.values[variable["name"]] = variable["value"]
+            else:
+                result.append((e.get("key_code", e.get("consumer_key_code")), tuple(e.get("modifiers", []))))
+        return result
+
+    def down(self, button):
+        route = self.match(button)
+        assert route is not None
+        self.downs[button] = route
+        return self.emit(route["to"])
+
+    def hold(self):
+        result = self.emit(self.downs.get("11", {}).get("to_if_held_down", []))
+        if COMMAND in result:
+            self.modifiers.add("left_command")
+        return result
+
+    def up(self, button):
+        if button == "11":
+            self.modifiers.clear()
+        return self.emit(self.downs.pop(button).get("to_after_key_up", []))
 
 
 if __name__ == "__main__":

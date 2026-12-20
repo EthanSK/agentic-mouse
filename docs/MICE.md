@@ -24,7 +24,7 @@ temporary lighting, but it does not write iCUE settings.
 | Button 6 | Click for instant YouTube −5 sec on release; hold, release, then hold + wheel for Volume; press with the wheel for Play/Pause; hold for 2× and click the wheel once at 2× to lock, then hold and release to unlock; hold + wheel for up +5 sec, down −5 sec |
 | Button 9 | Open Keys mode |
 | Button 10 | Tap to toggle this mouse's Default legend; hold as Command with another control; universal Exit inside modes |
-| Button 11 | Tap to switch apps. Hold and scroll to choose an app, then release. Hold and click the wheel for App Exposé, then click again to cycle windows. |
+| Button 11 | Tap to switch apps. Hold and scroll to choose an app. Press 11 and the wheel together in either order for this app’s windows. |
 | Button 12 | Open Utility immediately |
 | Every DPI stage | 2,750 DPI |
 
@@ -46,16 +46,17 @@ Inside Chrome mode, click cell 3 (Corsair 3 / Razer 1) to close the current tab 
 
 Inside Chrome mode, cell 8 opens a website submenu for YouTube, X, Facebook, Ethan's GitHub, LinkedIn, Gemini, and Grok; the chosen site opens directly beside the active Chrome tab.
 
-Switch App uses Karabiner's native output lifecycle. The action sends one
-self-contained Command-Tab first, then places a repeat-enabled bare left Command
-last so its key-up follows the physical source release. Ethan physically
-accepted this hold-open behavior on the exact Corsair and Razer rules on
-10 August 2026. While holding button 11, click the same mouse's wheel to cancel
-the switcher and open App Exposé for the current app. Keep holding 11. The
-next click leaves the overview and moves to the next window of that app.
-Each further click advances one window using Command–grave. Release 11 to
-reset the gesture. A quick tap of 11 switches apps on release. A wheel click
-on its own still plays or pauses media.
+**Switch App (button 11).** Tap 11 to switch on release. Hold it to open the
+native app chooser, scroll to select an app and release to confirm. Tap the
+wheel alone to play or pause on release.
+
+Press 11 and click the same mouse’s wheel in either order. As soon as both
+are down, App Exposé shows the current app’s windows. If the chooser is already
+open, the wheel click cancels it first. Keep one button down and click the
+other again to leave the overview and cycle windows. Release both to reset.
+
+A tap needs no double-click delay. Only the chooser waits for a hold.
+Two completely separate taps with no overlap still perform two actions.
 
 In VS Code only, physical cell 5 owns Previous and physical cell 8 owns Next,
 both in Default and the entered VS Code page. Agentic Mouse starts modern Eyes

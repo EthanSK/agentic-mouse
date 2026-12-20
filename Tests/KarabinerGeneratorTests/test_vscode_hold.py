@@ -120,7 +120,7 @@ class VSCodeHoldTests(unittest.TestCase):
             unlocked = {self.security["unlockedLeaseVariable"]: NOW + 3000}
             def route(state):
                 return next(m for m in routes if admitted(m["conditions"], state, device, "com.microsoft.VSCode"))
-            self.assertEqual(route(unlocked)["to"][0]["consumer_key_code"], "play_or_pause")
+            self.assertEqual(route(unlocked)["to_after_key_up"][0]["consumer_key_code"], "play_or_pause")
             for cell in (5, 8):
                 state = {**unlocked, f"agentic_mouse_{source}_vscode_hold_{cell}": 1}
                 selected = route(state)

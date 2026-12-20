@@ -124,7 +124,8 @@ class NativeModeRouteTests(unittest.TestCase):
                                 self.assertIs(route["to"][-1]["repeat"], True,
                                               "Native Shift must remain held until the physical key-up")
                             if mode == "default" and cell in (10, 11):
-                                held = [e for e in route["to"] if e.get("key_code") == "left_command"]
+                                outputs = route["to_if_held_down"] if cell == 11 else route["to"]
+                                held = [e for e in outputs if e.get("key_code") == "left_command"]
                                 self.assertEqual(len(held), 1)
                                 self.assertIs(held[0].get("repeat", True), True,
                                               "Native Command uses Karabiner's physical-release lifecycle")

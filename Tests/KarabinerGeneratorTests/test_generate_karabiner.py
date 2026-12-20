@@ -610,7 +610,11 @@ class KarabinerGeneratorTests(unittest.TestCase):
                 if {"type": "expression_unless", "expression": picker_expression}
                 in manipulator.get("conditions", [])
             ]
-            self.assertEqual(sum("pointing_button" not in m["from"] for m in gated), 14)
+            # Four additional cell-11 rules handle wheel-first presses, including ambiguity.
+            wheel = f"agentic_mouse_{source_name}_wheel_play_pause_pending"
+            reverse = [m for m in gated if "key_code" in m["from"] and wheel in str(m["conditions"])]
+            self.assertEqual(len(reverse), 4)
+            self.assertEqual(sum("pointing_button" not in m["from"] and m not in reverse for m in gated), 14)
             other_source = "razer" if source_name == "corsair" else "corsair"
             other_variable = picker["leaseVariablesBySource"][other_source]
             self.assertFalse(
@@ -755,12 +759,13 @@ class KarabinerGeneratorTests(unittest.TestCase):
             switch_app = next(
                 item for item in rule["manipulators"]
                 if item.get("from", {}).get("key_code") == switch_key
+                and "to_if_held_down" in item
                 and device in item.get("conditions", [])
             )
             self.assertEqual(
                 [
                     {key: value for key, value in event.items() if key != "conditions"}
-                    for event in switch_app["to"]
+                    for event in switch_app["to_if_held_down"]
                     if "key_code" in event
                 ],
                 [

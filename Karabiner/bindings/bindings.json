@@ -324,7 +324,7 @@
     },
     {
       "id": "corsair-side-11-switch-app",
-      "description": "Corsair side 11 holds open the macOS App Switcher outside modes",
+      "description": "Corsair 11 switches apps alone or shows windows with the wheel in either order",
       "action": "hold-open-app-switcher",
       "rule": "Corsair base layer",
       "from": {
@@ -712,7 +712,7 @@
     },
     {
       "id": "razer-side-11-switch-app",
-      "description": "Razer side 11 shares physical cell 11 and holds open the macOS App Switcher outside modes",
+      "description": "Razer 11 switches apps alone or shows windows with the wheel in either order",
       "action": "hold-open-app-switcher",
       "rule": "Razer base layer",
       "from": {

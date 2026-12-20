@@ -165,30 +165,76 @@
     },
     {
       "id": "hold-open-app-switcher",
-      "title": "Hold open App Switcher",
-      "description": "Open the native macOS App Switcher, keep it available for selection while held, and commit the highlighted app on release.",
+      "title": "Switch App",
+      "description": "Tap to switch apps. Hold to choose an app. Press 11 and the wheel together in either order for this app’s windows.",
       "source": "app-switching/hold-open-app-switcher.jsonc",
       "manipulator": {
+        "parameters": {
+          "basic.to_if_held_down_threshold_milliseconds": 160
+        },
         "to": [
           {
             "set_variable": {
               "name": "$binding_variable",
               "value": 1
             }
+          }
+        ],
+        "to_if_held_down": [
+          {
+            "set_variable": {
+              "name": "$binding_variable",
+              "value": 4
+            },
+            "conditions": [
+              {
+                "type": "variable_if",
+                "name": "$binding_variable",
+                "value": 1
+              }
+            ]
           },
           {
             "key_code": "tab",
             "modifiers": [
               "left_command"
             ],
-            "repeat": false
+            "repeat": false,
+            "conditions": [
+              {
+                "type": "variable_if",
+                "name": "$binding_variable",
+                "value": 1
+              }
+            ]
           },
           {
             "key_code": "left_command",
-            "repeat": true
+            "repeat": true,
+            "conditions": [
+              {
+                "type": "variable_if",
+                "name": "$binding_variable",
+                "value": 1
+              }
+            ]
           }
         ],
         "to_after_key_up": [
+          {
+            "key_code": "tab",
+            "modifiers": [
+              "left_command"
+            ],
+            "repeat": false,
+            "conditions": [
+              {
+                "type": "variable_if",
+                "name": "$binding_variable",
+                "value": 1
+              }
+            ]
+          },
           {
             "set_variable": {
               "name": "$binding_variable",
@@ -481,7 +527,29 @@
       "manipulator": {
         "to": [
           {
-            "consumer_key_code": "play_or_pause"
+            "set_variable": {
+              "name": "$binding_variable",
+              "value": 1
+            }
+          }
+        ],
+        "to_after_key_up": [
+          {
+            "consumer_key_code": "play_or_pause",
+            "repeat": false,
+            "conditions": [
+              {
+                "type": "variable_if",
+                "name": "$binding_variable",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "set_variable": {
+              "name": "$binding_variable",
+              "value": 0
+            }
           }
         ]
       }

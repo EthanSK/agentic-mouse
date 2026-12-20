@@ -22,7 +22,7 @@ test("the native HUD preserves each hand's physical order and printed repair mar
         assert.equal(card.label.includes("×"), control.unavailable);
         assert.equal(card.title, control.title);
         if (mode === "default" && card.cell === 11) {
-          assert.deepEqual(card.hint, ["Tap · Hold to choose", "Hold + wheel click → windows"]);
+          assert.deepEqual(card.hint, ["Tap · Hold to choose", "11 + wheel click → windows"]);
         } else {
           assert.equal(card.hint, undefined);
         }

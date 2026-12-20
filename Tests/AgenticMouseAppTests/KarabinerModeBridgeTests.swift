@@ -193,6 +193,7 @@ final class KarabinerModeBridgeTests: XCTestCase {
             if index != 1 {
                 for source in ["corsair", "razer"] {
                     expected["agentic_mouse_\(source)_side_11_switch_app_pending"] = 0
+                    expected["agentic_mouse_\(source)_wheel_play_pause_pending"] = 0
                 }
             }
             XCTAssertEqual(values, expected)
