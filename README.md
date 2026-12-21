@@ -34,7 +34,11 @@ Hold **both Command keys** and press an arrow to scroll under the pointer. There
 
 In **Agentic Mouse → Keyboard scrolling**, turn off **Scroll under the pointer** to scroll the focused area with ↑ or ↓. You can also turn off scrolling, acceleration or speed steps, or exclude an app when it has the keyboard.
 
-[Codex Model Bar](https://ethansk.github.io/codex-model-bar/) handles Codex and Agent Flow with the same scrolling code and its own settings. Plain arrows and single Command shortcuts keep their usual behaviour. If a remapper only sends left Command with ↑ or ↓, **Also accept left Command and ↑ or ↓** lets you use those two shortcuts for scrolling instead.
+To switch direction, keep both Command keys down and press the new arrow while holding the first. The new direction takes over immediately. Lift the newer arrow to go back to the one you’re still holding. Changing direction resets the speed.
+
+A hold starts at 1,200 points per second. Press the same arrow again within 450 ms of lifting it for 3,600 points per second, then 5,040. Each further quick press adds 1,440 points per second up to 12,960. If you’ve already accelerated, the next press adds at least one step up to that limit.
+
+Agentic Mouse handles this shortcut in Codex and Agent Flow too. If you use Codex Model Bar, update it to 1.8 or later to remove its old listener. Plain arrows and single Command shortcuts keep their usual behaviour. If a remapper only sends left Command with ↑ or ↓, **Also accept left Command and ↑ or ↓** lets you use those two shortcuts for scrolling instead.
 
 ## Codex native controls
 

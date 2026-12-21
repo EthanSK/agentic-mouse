@@ -186,7 +186,7 @@ public struct AgenticMouseControlView: View {
             Toggle("Scroll with both Command keys and the arrow keys", isOn: scrollOption(\.enabled))
             if options.enabled {
                 Toggle("Scroll under the pointer", isOn: scrollOption(\.followsPointer))
-                Text("Point and scroll in any direction without clicking. Turn off to scroll the focused area with ↑ or ↓. Use Model Bar settings for Codex.")
+                Text("Point and scroll in any direction without clicking. Turn off to scroll the focused area with ↑ or ↓.")
                     .font(.callout).foregroundStyle(.secondary)
                 Toggle("Also accept left Command and ↑ or ↓", isOn: scrollOption(\.acceptsLeftCommand))
                 Text("This replaces the usual left Command and ↑ or ↓ shortcuts. Left Command and ← or → still move the cursor.")

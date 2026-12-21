@@ -25,10 +25,9 @@ public struct KeyboardScrollPreferences: Codable, Equatable {
 
     public func allows(_ bundleID: String?) -> Bool {
         guard enabled, let bundleID, !bundleID.isEmpty else { return false }
-        // Model Bar owns keyboard scrolling while Codex or Agent Flow has the keyboard.
+        // Codex and Agent Flow use exactly the same opt-outs as other apps. — GPT-6.3 Astra
         switch bundleID {
-        case "com.openai.codex", "com.ethansk.VoiceInkPlusPlus", "com.apple.loginwindow",
-             "com.apple.ScreenSaver.Engine": return false
+        case "com.apple.loginwindow", "com.apple.ScreenSaver.Engine": return false
         default: return !excludedApps.contains(bundleID)
         }
     }

@@ -6,7 +6,7 @@ import ScimitarKit
 /// means no trace. Removing it cancels the trace without a restart. — GPT-6.3 Astra
 @MainActor
 final class DevelopmentGestureTrace {
-    enum Event: String { case started, nextWindow, spotifyUp, spotifyDown }
+    enum Event: String { case started, nextWindow, spotifyUp, spotifyDown, scrollHorizontal, scrollVertical }
     enum Outcome: String { case ready, sent, rejected, failed }
     private let file: URL
     private let header: String

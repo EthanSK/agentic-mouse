@@ -1,6 +1,5 @@
 @testable import AgenticMouseApp
 import AppKit
-import CodexNativeControls
 import ScimitarUI
 import XCTest
 
@@ -29,7 +28,7 @@ final class KeyboardScrollTests: XCTestCase {
         let saved = try JSONDecoder().decode(KeyboardScrollPreferences.self, from: JSONEncoder().encode(options))
         XCTAssertEqual(saved, options)
         XCTAssertFalse(saved.allows("com.example.skip"))
-        XCTAssertFalse(saved.allows("com.openai.codex"))
+        XCTAssertTrue(saved.allows("com.openai.codex"))
         XCTAssertFalse(saved.accelerate)
         keys = saved.makeScrollKeys()
         XCTAssertTrue(keys.handle(.keyDown, down) { .init(time: 0, continuesTarget: false) })
@@ -58,7 +57,13 @@ final class KeyboardScrollTests: XCTestCase {
     func testOwnershipAndExclusions() {
         var options = KeyboardScrollPreferences()
         XCTAssertTrue(options.enabled && options.accelerate && options.speedSteps)
-        for id in ["com.openai.codex", "com.ethansk.VoiceInkPlusPlus", "com.apple.loginwindow", "", nil] {
+        for id in ["com.openai.codex", "com.ethansk.VoiceInkPlusPlus"] {
+            XCTAssertTrue(options.allows(id))
+            options.excludedApps.insert(id)
+            XCTAssertFalse(options.allows(id))
+            options.excludedApps.remove(id)
+        }
+        for id in ["com.apple.loginwindow", "com.apple.ScreenSaver.Engine", "", nil] {
             XCTAssertFalse(options.allows(id))
         }
         XCTAssertTrue(options.allows("com.example.editor"))
@@ -67,6 +72,20 @@ final class KeyboardScrollTests: XCTestCase {
         XCTAssertTrue(options.allows("com.example.browser"))
         options.enabled = false
         XCTAssertFalse(options.allows("com.example.browser"))
+    }
+
+    func testFocusedChatCannotDriftToAnotherComposerOrWheelPoint() {
+        let frame = CGRect(x: 0, y: 0, width: 1200, height: 750)
+        let target = KeyboardScrollTarget(window: 71, bounds: frame, region: frame,
+            viewport: AXUIElementCreateApplication(712), composer: AXUIElementCreateApplication(713),
+            anchor: CGPoint(x: 920, y: 240))
+        XCTAssertEqual(target.proof(from: target), .same)
+        var moved = target
+        moved.anchor = CGPoint(x: 400, y: 240)
+        XCTAssertEqual(target.proof(from: moved), .changed)
+        moved = target
+        moved.composer = AXUIElementCreateApplication(714)
+        XCTAssertEqual(target.proof(from: moved), .changed)
     }
 
     func testHeldPageAcceptsResizedSameViewportWithoutChangingAim() {
@@ -114,6 +133,7 @@ final class KeyboardScrollTests: XCTestCase {
         let controller = KeyboardScrollController(defaults: defaults)
         var expected = controller.options
         expected.excludedApps.insert("com.example.app")
+        expected.followsPointer = false
         expected.speedSteps = false
         expected.accelerate = false
         controller.save(expected)
@@ -125,6 +145,9 @@ final class KeyboardScrollTests: XCTestCase {
         XCTAssertEqual(reopened.options, expected)
         reopened.update(allowed: true)
         XCTAssertFalse(reopened.listening)
+        expected.enabled = true
+        reopened.save(expected)
+        XCTAssertEqual(KeyboardScrollController(defaults: defaults).options, expected)
     }
 
     func testFocusedPaneWinsAndNoAmbiguousFallback() {

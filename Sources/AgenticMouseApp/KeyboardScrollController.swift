@@ -1,5 +1,4 @@
 import AppKit
-import CodexNativeControls
 import ScimitarUI
 import os
 
@@ -7,18 +6,20 @@ extension KeyboardScrollPreferences {
     func makeScrollKeys() -> ArrowScrollKeys { ArrowScrollKeys(bothCommands: !acceptsLeftCommand) }
 }
 
-/// Global outside Codex. Model Bar remains the only keyboard scroll
-/// writer there, including when Agent Flow has the insertion point. — GPT-6.3 Astra
+/// Agentic Mouse owns keyboard scrolling in every app, including Codex and
+/// Agent Flow. The foreground app controls exclusions, not the wheel destination. — GPT-6.3 Astra
 @MainActor
 final class KeyboardScrollController {
     private static let preference = "keyboardScroll.v1"
     private let defaults: UserDefaults
     private var session: Session?
+    private let firstFrame: (Bool) -> Void
     private(set) var options: KeyboardScrollPreferences
     private(set) var unavailable = false
     var listening: Bool { session?.valid == true }
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, firstFrame: @escaping (Bool) -> Void = { _ in }) {
+        self.firstFrame = firstFrame
         self.defaults = defaults
         options = defaults.data(forKey: Self.preference).flatMap {
             try? JSONDecoder().decode(KeyboardScrollPreferences.self, from: $0)
@@ -37,7 +38,7 @@ final class KeyboardScrollController {
               options.allows(front.bundleIdentifier) else { stop(); return }
         if session?.pid == front.processIdentifier, session?.valid == true { return }
         stop()
-        session = Session(pid: front.processIdentifier, options: options)
+        session = Session(pid: front.processIdentifier, options: options, firstFrame: firstFrame)
         unavailable = session?.valid != true
     }
 
@@ -72,13 +73,16 @@ final class KeyboardScrollController {
         private let resolver = DispatchQueue(label: "AgenticMouse.scrollTarget", qos: .userInteractive)
         var valid: Bool { tap?.valid == true }
 
-        init(pid: pid_t, options: KeyboardScrollPreferences) {
+        private let firstFrame: (Bool) -> Void
+
+        init(pid: pid_t, options: KeyboardScrollPreferences, firstFrame: @escaping (Bool) -> Void) {
+            self.firstFrame = firstFrame
             self.pid = pid
             self.options = options
             keys = options.makeScrollKeys()
             if options.followsPointer {
                 pointer = PointerArrowScroll(allowLeftVertical: options.acceptsLeftCommand,
-                    speedSteps: options.speedSteps, accelerates: options.accelerate) { [weak self] in
+                    speedSteps: options.speedSteps, accelerates: options.accelerate, firstFrame: firstFrame) { [weak self] in
                     guard let self, self.active else { return nil }
                     return self.pid
                 }
@@ -208,7 +212,7 @@ final class KeyboardScrollController {
         }
 
         private func advance() {
-            guard let key = keys.motion.key, active, clicks == mousePresses
+            guard keys.motion.key != nil, active, clicks == mousePresses
             else { finish(); return }
             if !keys.motion.finishing && !keys.stillHeld() { keys.releaseMotion() }
             guard keys.motion.key != nil else { finish(); return }
@@ -234,6 +238,7 @@ final class KeyboardScrollController {
                 wheel.postToPid(pid)
                 if firstWheel {
                     firstWheel = false
+                    firstFrame(false)
                     log.info("Posted first scroll frame. Window fallback: \(target.region == target.bounds, privacy: .public)")
                 }
             }

@@ -4252,3 +4252,16 @@ Both Spotify controls receive a negative Quartz delta on a physical upward
 ratchet. Resolve the action from the same physical direction table as the
 HUD and website. Comparing two actions fed the same raw sign missed the
 reversal. Check the sign against the expected key, label and immediate reversal.
+
+## 2026-12-21 — Switching scroll axes with overlapping arrows
+
+An older arrow can still auto-repeat after a new arrow takes over. Consume
+its remaining repeats and release without restarting or cancelling motion.
+Test both release orders, including the frame timer observing a release
+before the key-up arrives. In an isolated AppKit scroll view, let the run
+loop deliver the wheel movement before measuring either axis.
+
+Agentic Mouse owns keyboard scrolling, including Codex and Agent Flow.
+The pinned CodexNativeControls dependency still provides Codex focus
+queries for focused mode. Verify the active keyboard tap separately from
+the wheel tap after real unlocked input, especially after a restart.

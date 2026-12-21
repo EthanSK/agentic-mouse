@@ -154,7 +154,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     private var defaultMapHintCoordinators: [MouseSource: DefaultMapHintCoordinator] = [:]
     private var sessionSecurityController: SessionSecurityController?
-    private let keyboardScroll = KeyboardScrollController()
+    // Only the axis of the first wheel frame reaches the temporary install check.
+    // Never log key events, typed text, app identity or pointer location. — GPT-6.3 Astra
+    private lazy var keyboardScroll = KeyboardScrollController { [gestureTrace] horizontal in
+        guard let gestureTrace else { return }
+        Task { @MainActor in
+            gestureTrace.record(horizontal ? .scrollHorizontal : .scrollVertical, .sent)
+        }
+    }
     private var userCommandReceiver: KarabinerUserCommandReceiver?
     private let floatingMouseLeaseWriter = FloatingMouseKarabinerLeaseWriter()
     private lazy var floatingMouseClutch = FloatingMouseClutchController(
