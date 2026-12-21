@@ -1,644 +1,499 @@
+/**
+ * Homepage composition. One MouseSimulator holds the main mouse's state, and the 3D mouse, both legends, the suggested
+ * button, the number row and the page colour are all views of it. The workflow examples keep their own small state in
+ * workflows.mjs, so playing with one never changes the mode you left open in the hero. — Claude Opus 5.6
+ */
 import { MouseSimulator } from "./simulator.mjs?v=__SITE_VERSION__";
 import { createNativeHUD } from "./native-hud.mjs?v=__SITE_VERSION__";
-import { createMouseMotion } from "./mouse-motion.mjs?v=__SITE_VERSION__";
+import { bindKey, chord, endHold, isHolding, listenToNumberRow } from "./thumb-input.mjs?v=__SITE_VERSION__";
+import { createWorkflows, inkFor } from "./workflows.mjs?v=__SITE_VERSION__";
 
-const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-const sceneElement = document.querySelector("#button-scene");
-const sceneControls = document.querySelector("#scene-controls");
-const response = await fetch(
-  document.querySelector('meta[name="mouse-map"]').content,
-);
-if (!response.ok)
-  throw new Error(`Mouse map could not load (${response.status})`);
-const map = await response.json();
-const simulator = new MouseSimulator(map);
-const CELLS = map.sources.corsair.modes.default.controls.map((control) => ({
-  id: control.cell,
-  corsair: control.printed,
-  razer: map.sources.razer.modes.default.controls.find(
-    (item) => item.cell === control.cell,
-  ).printed,
-}));
-let hand = simulator.hand;
-let selectedCell = simulator.state.selected;
-let previewCell = selectedCell;
-let updateScene = () => {};
-let resetView = () => {};
-let suppressClick = false;
-let pendingTimer;
-const feedbackTimers = new Map();
-let followHeroSelection = false;
-let changeHand = (nextHand) => {
-  simulator.chooseHand(nextHand);
-  hand = nextHand;
-  renderAll();
-};
-const sceneButtons = new Map();
-const hudViews = [];
-const heldButtons = new WeakSet();
+const one = (selector) => document.querySelector(selector);
+const all = (selector) => [...document.querySelectorAll(selector)];
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const root = document.documentElement;
 
-function rowsFor(source) {
-  return map.sources[source].rows;
+let userScrolled = false;
+for (const type of ["wheel", "touchstart", "keydown"]) addEventListener(type, () => { userScrolled = true; }, { once: true, passive: true });
+
+async function loadMap() {
+  const response = await fetch(one('meta[name="mouse-map"]').content);
+  if (!response.ok) throw new Error(`Mouse map could not load (${response.status})`);
+  return response.json();
 }
+const map = await loadMap().catch((error) => {
+  root.classList.add("is-offline");
+  console.warn("The button map is unavailable.", error);
+  return null;
+});
 
-/** Use descriptions of the exported action rather than maintaining a second button map. */
-function describe(control) {
-  if (control.next === "default")
-    return "Exit this mode and restore the Default controls.";
-  if (control.next)
-    return `Open ${map.sources[hand].modes[control.next].title}. The buttons and lighting change with it.`;
-  if (control.keypad) {
-    if (control.keypad.cycle.length)
-      return `Tap to cycle ${control.keypad.cycle.join(" ")}. Hold for ${control.keypad.digit}.`;
-    return control.keypad.hold
-      ? "Tap for Backspace. Hold for Return."
-      : `${control.title}. Type in the example below.`;
+if (map) initialise();
+
+function initialise() {
+  const simulator = new MouseSimulator(map);
+  const MICE = {
+    corsair: { name: "Corsair Scimitar", photo: "./assets/corsair.webp?v=__SITE_VERSION__" },
+    razer: { name: "Razer Naga", photo: "./assets/razer.webp?v=__SITE_VERSION__" },
+  };
+  const progress = { entered: false, rolled: false, copied: false };
+  let down = null; // The cell being pressed right now, for key travel. A latched button is simulator.state.held. — Claude Opus 5.6
+  let lastCell = null;
+  let stage = null;
+  let listening = false;
+  let cue = { cell: null, text: "" };
+  let pendingTimer = 0;
+  const feedbackTimers = new Map();
+  const readout = { title: one("[data-readout]"), detail: one("[data-readout-detail]") };
+
+  const plain = (title) => title.replace(/\s+/g, " ").trim();
+  const appTitle = (id) => map.apps.find((app) => app.id === id)?.title;
+  const cellFor = (printed) => simulator.mode.controls.find((control) => control.printed === printed)?.cell;
+  const appEntry = () => map.sources[simulator.hand].defaults[simulator.app].controls.find((control) => control.followsApp && control.next);
+
+  function tell(title, detail = "") {
+    readout.title.textContent = plain(title) || "Space";
+    readout.detail.textContent = detail;
   }
-  if (control.wheel)
-    return `Hold this button. Wheel up: ${control.wheel.up ?? "no action"}. Wheel down: ${control.wheel.down ?? "no action"}.`;
-  if (control.effect === "toggleLegend")
-    return "Show or hide this mouse’s Default legend. Each mouse remembers its own choice.";
-  if (control.title === "Spare") return "No action here";
-  if (simulator.state.mode === "websites")
-    return `Open ${control.title} in Chrome.`;
-  const target = map.apps.find((app) => app.id === simulator.state.mode)?.title;
-  return `${control.title}${target ? ` in ${target}` : ""}.${control.doublePress ? " Double press for the secondary action." : ""}${control.reportedBroken ? " Ethan reported this button as not working. The marker comes from the app source." : ""}${control.unavailable ? " Claude has no verified equivalent for this control." : ""}`;
-}
 
-function previewControl(cell) {
-  previewCell = cell;
-  const physical = CELLS[cell - 1];
-  const control = simulator.control(cell);
-  document.querySelector("#control-address").textContent =
-    `Corsair ${physical.corsair} · Razer ${physical.razer}`;
-  document.querySelector("#control-title").textContent = control.title;
-  document.querySelector("#control-detail").textContent = describe(control);
-  updateScene();
-}
+  /** Explain a button from its exported definition, so changed mappings update this text as well. — Claude Opus 5.6 */
+  function describe(control) {
+    const { state } = simulator;
+    if (control.next === "default") return "Takes you back to the Default buttons.";
+    if (control.next) return `Opens ${plain(map.sources[simulator.hand].modes[control.next].title)}. All 12 buttons change with it.`;
+    if (control.keypad) {
+      if (control.keypad.cycle.length) return `Tap for ${control.keypad.cycle.join(" ")}. Hold for ${control.keypad.digit}.`;
+      return control.keypad.hold ? "Tap for Backspace. Hold for Return." : "Tap to type it below.";
+    }
+    if (control.wheel) {
+      const { up, down: lower, oncePerHold } = control.wheel;
+      if (!up && !lower) return "This wheel action is unavailable in the demo.";
+      return [`Hold ${control.printed} and roll.`, up && `Up is ${plain(up)}.`, lower && `Down is ${plain(lower)}.`, oncePerHold && "It moves once each time you hold it."].filter(Boolean).join(" ");
+    }
+    if (control.effect === "toggleLegend") return "Shows or hides the Default legend. Each mouse remembers its own choice.";
+    if (control.title === "Spare") return "Nothing is on this button yet.";
+    if (control.unavailable) return "There is no working version of this one yet.";
+    if (state.mode === "websites") return `Opens ${plain(control.title)} in Chrome.`;
+    const app = appTitle(state.mode);
+    return [app ? `One press in ${app}.` : "One press.", control.doublePress && "Press twice for its second action.", control.reportedBroken && "This physical button is reported as broken."].filter(Boolean).join(" ");
+  }
 
-/** Keep focused nodes in place while their actions and mode change. */
-function renderControls() {
-  let position = 0;
-  selectedCell = simulator.state.selected;
-  for (const cell of rowsFor(hand).flat()) {
-    const button = sceneButtons.get(cell);
+  /* The page colour ------------------------------------------------------------------------------------------------- */
+
+  /** Where a press happened inside one section, from the 3D key or from its legend card. — Claude Opus 5.6 */
+  function pressPoint(section) {
+    const fromKey = section.id === "top" && lastCell !== null ? stage?.keyPoint(lastCell) : null;
+    if (fromKey) return fromKey;
+    const card = section.querySelector(`.native-hud-card[data-cell="${lastCell}"]`)?.getBoundingClientRect();
+    if (card?.width) return { x: card.left + card.width / 2, y: card.top + card.height / 2 };
+    return { x: innerWidth / 2, y: innerHeight / 2 };
+  }
+
+  /** Flood a section with the colour the real mouse shows in this mode, starting at the button that opened it. — Claude Opus 5.6 */
+  function light() {
+    for (const section of all("[data-lit]")) {
+      const color = simulator.state.mode === "default" ? getComputedStyle(section).getPropertyValue("--base").trim() : simulator.mode.color;
+      if (section.dataset.color === color) continue;
+      const first = !section.dataset.color;
+      section.dataset.color = color;
+      section.style.setProperty("--ink", inkFor(color));
+      if (section.id === "top") one('meta[name="theme-color"]').content = color;
+      const layer = section.querySelector("[data-flood]");
+      const box = section.getBoundingClientRect();
+      if (first || reducedMotion.matches || box.bottom < 0 || box.top > innerHeight || !layer.animate) {
+        layer.replaceChildren();
+        section.style.setProperty("--lit", color);
+        continue;
+      }
+      const start = pressPoint(section);
+      const x = start.x - box.left, y = start.y - box.top;
+      const reach = Math.hypot(Math.max(x, box.width - x), Math.max(y, box.height - y));
+      const wash = document.createElement("i");
+      wash.style.background = color;
+      layer.append(wash);
+      wash.animate(
+        [{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${Math.ceil(reach)}px at ${x}px ${y}px)` }],
+        { duration: 760, easing: "cubic-bezier(.32,0,.16,1)", fill: "forwards" },
+      ).onfinish = () => {
+        if (!wash.isConnected) return;
+        section.style.setProperty("--lit", color);
+        while (layer.firstChild !== wash) layer.firstChild.remove(); // Quick mode changes stack up, and each finished colour clears only the ones beneath it. — Claude Opus 5.6
+        wash.remove();
+      };
+    }
+  }
+
+  /* The main mouse -------------------------------------------------------------------------------------------------- */
+
+  const mainHandlers = new Map();
+  /** The same press for a 3D key, a legend card, the suggested button and the number row. — Claude Opus 5.6 */
+  function main(cell) {
+    if (mainHandlers.has(cell)) return mainHandlers.get(cell);
+    let latched = false, typed = false, result = null;
+    const handlers = {
+      down() {
+        root.classList.add("has-tried");
+        const control = simulator.control(cell);
+        latched = simulator.state.held === cell;
+        typed = false;
+        result = null;
+        down = cell;
+        lastCell = cell;
+        simulator.state.selected = cell;
+        if (control.wheel) {
+          if (!latched) simulator.hold(cell);
+          tell(`Holding ${control.printed}`, "Roll your wheel.");
+        }
+        render();
+      },
+      long() {
+        const key = simulator.control(cell).keypad;
+        if (!key?.digit && !key?.hold) return false;
+        typed = true;
+        simulator.hold(cell);
+        tell(simulator.state.output, "You held it down.");
+        render();
+        return true;
+      },
+      roll(direction) {
+        const control = simulator.control(cell);
+        if (simulator.state.held !== cell) { tell(`Just press ${control.printed}`, "This one does not use the wheel."); return; }
+        simulator.wheel(direction);
+        result = simulator.state.output;
+        if (simulator.state.history.at(-1) === result) {
+          progress.rolled ||= simulator.state.mode !== "default";
+          progress.copied ||= control.wheel.id === "clipboard";
+        }
+        tell(result, `${control.printed} held, wheel ${direction}.`);
+        render();
+      },
+      up({ cancelled, rolled, duration }) {
+        down = null;
+        const control = simulator.control(cell);
+        if (simulator.state.held === cell) {
+          if (cancelled || rolled || latched || duration > 600) {
+            simulator.release();
+            if (result) simulator.state.feedback = result; // Keep showing what the roll did instead of replacing it with the release. — Claude Opus 5.6
+            else tell(`Let go of ${control.printed}`, describe(control));
+          } else tell(`${control.printed} is held for you`, "Use ▲ or ▼ here, or hold the button and roll your wheel."); // The page never captures the wheel for a button you are no longer pressing. — Claude Opus 5.6
+        } else if (!cancelled && !typed && !rolled) act(cell);
+        render();
+      },
+    };
+    mainHandlers.set(cell, handlers);
+    return handlers;
+  }
+
+  function act(cell) {
     const control = simulator.control(cell);
-    button.textContent = control.printed;
-    button.setAttribute(
-      "aria-label",
-      `${hand === "razer" ? "Razer" : "Corsair"} ${control.printed}: ${control.title}`,
-    );
-    button.setAttribute("aria-pressed", String(cell === selectedCell));
-    if (sceneControls.children[position] !== button)
-      sceneControls.insertBefore(
-        button,
-        sceneControls.children[position] ?? null,
-      ); // Re-inserting a focused node on every action would lose keyboard focus.
-    position += 1;
+    simulator.press(cell);
+    const { state } = simulator;
+    if (control.next && state.mode === "default") {
+      tell("Back to Default", "Your everyday buttons are on the grid again.");
+    } else if (control.next) {
+      progress.entered = true;
+      tell(simulator.mode.title, "All 12 buttons just changed.");
+    } else tell(state.output, control.keypad ? "" : describe(control));
   }
-  document
-    .querySelectorAll("[data-hand], [data-hud-hand]")
-    .forEach((button) => {
-      button.setAttribute(
-        "aria-pressed",
-        String((button.dataset.hand ?? button.dataset.hudHand) === hand),
-      );
+
+  /** One suggestion at a time, chosen from what the visitor has already done. — Claude Opus 5.6 */
+  function nextCue() {
+    const { state, mode } = simulator;
+    const pick = (test) => mode.controls.find(test);
+    if (state.mode === "default") {
+      const entry = pick((control) => control.followsApp && control.next);
+      if (!progress.entered && entry) return { cell: entry.cell, text: `Press ${entry.printed} for ${appTitle(simulator.app)} controls` };
+      const clipboard = pick((control) => control.wheel?.id === "clipboard");
+      if (!progress.copied && clipboard) return { cell: clipboard.cell, text: `Hold ${clipboard.printed}. Roll down to copy, up to paste` };
+      return { cell: null, text: "Try another button or switch hands" };
+    }
+    const wheel = pick((control) => control.cell === 9 && control.wheel) ?? pick((control) => control.wheel);
+    if (!progress.rolled && wheel) return { cell: wheel.cell, text: `Hold ${wheel.printed} and roll your wheel` };
+    const exit = pick((control) => control.cell === 10 && control.next === "default") ?? pick((control) => control.next === "default");
+    return exit ? { cell: exit.cell, text: `Press ${exit.printed} to go back` } : { cell: null, text: "Press anything" };
+  }
+
+  /** A keycap that stands for whichever button is current. It keeps the button it started with until you let go. — Claude Opus 5.6 */
+  function follow(button, pick) {
+    let target = null;
+    bindKey(button, {
+      down() { target = main(pick() ?? simulator.state.selected); target.down(); },
+      long: () => target.long(),
+      roll: (direction) => target.roll(direction),
+      up: (info) => target.up(info),
     });
-  document.querySelector("#scene-hand").textContent =
-    hand === "razer" ? "Razer Naga" : "Corsair Scimitar";
-  document.querySelector(".scene-origin img").src =
-    hand === "razer" ? "./assets/razer-side.webp" : "./assets/corsair.webp";
-  document.querySelector("#scene-mode").textContent = simulator.mode.title;
-  sceneElement.style.setProperty("--mode-light", simulator.mode.color);
-  previewControl(selectedCell);
-}
-
-function activate(cell, button) {
-  if (heldButtons.has(button)) {
-    heldButtons.delete(button);
-    return;
   }
-  if (suppressClick) return;
-  simulator.press(cell);
-  renderAll();
-  const closedHUD = button.closest(".native-hud[hidden]");
-  if (closedHUD) closedHUD.nextElementSibling.querySelector("[data-show-legend]").focus(); // Hiding the legend from its own keyboard control must leave focus on the visible way to reopen it.
-  if (phoneHUD.matches && button.closest("#buttons")) {
-    requestAnimationFrame(() => nativePreview.scrollIntoView({ block: "nearest", behavior: reducedMotion.matches ? "instant" : "smooth" })); // On a phone, a key could update the HUD below the viewport; bring the panel into view while keeping the mouse above it.
+
+  /** One wheel arrow is a whole press, roll and release, unless the button is already being held for you. — Claude Opus 5.6 */
+  function rollSelected(direction) {
+    const { state } = simulator;
+    const cell = state.held ?? state.selected;
+    const control = simulator.control(cell);
+    if (!control.wheel) { tell(`${control.printed} does not use the wheel`, "Pick a button with an up and down arrow."); return; }
+    if (state.held === cell && !isHolding()) {
+      if (control.wheel.oncePerHold && state.wheelUsed) { simulator.release(); simulator.hold(cell); }
+      main(cell).roll(direction);
+      return;
+    }
+    chord(`main-${cell}`, main(cell), direction, { fresh: control.wheel.oncePerHold });
   }
-}
 
-function schedulePendingText() {
-  clearTimeout(pendingTimer);
-  const deadline = Math.min(...Object.values(simulator.states).map((state) => state.pending?.deadline ?? Infinity));
-  if (Number.isFinite(deadline))
-    pendingTimer = setTimeout(() => {
-      simulator.tick();
-      renderHUD();
-      renderOutputs();
-      schedulePendingText();
-    }, Math.max(0, deadline - performance.now()) + 10); // A click on the other hand must not cancel the first hand's pending letter; service both native coordinators' deadlines.
-}
+  /* Views ----------------------------------------------------------------------------------------------------------- */
 
-/** A real long press uses the native keypad hold threshold; the explicit Hold button also works with a keyboard. */
-function bindKeypadHold(button, cell) {
-  let timer;
-  button.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) return;
-    heldButtons.delete(button);
-    const key = simulator.control(cell).keypad;
-    if (!key?.digit && !key?.hold) return;
-    const source = hand;
-    const mode = simulator.state.mode;
-    timer = setTimeout(() => {
-      if (suppressClick || source !== hand || mode !== simulator.state.mode)
-        return;
-      heldButtons.add(button);
-      simulator.hold(cell);
-      renderAll();
-    }, map.holdThreshold);
-  });
-  for (const event of ["pointerup", "pointercancel", "pointerleave"])
-    button.addEventListener(event, () => clearTimeout(timer));
-}
-
-/** Match the physical order for arrows; Enter and Space retain native button activation. */
-function gridKeydown(event, cell, buttons) {
-  const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 };
-  if (!Object.hasOwn(steps, event.key)) return;
-  event.preventDefault();
-  const order = rowsFor(hand).flat();
-  buttons
-    .get(
-      order[Math.max(0, Math.min(11, order.indexOf(cell) + steps[event.key]))],
-    )
-    .focus();
-}
-for (const physical of CELLS) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "scene-key";
-  button.dataset.cell = physical.id;
-  button.addEventListener("pointerenter", (event) => {
-    if (event.pointerType !== "touch" && !suppressClick) {
-      previewControl(physical.id);
-    }
-  });
-  button.addEventListener("pointerleave", () => {
-    if (!suppressClick) previewControl(selectedCell);
-  });
-  button.addEventListener("focus", () => {
-    previewControl(physical.id);
-  });
-  button.addEventListener("blur", () => previewControl(selectedCell));
-  button.addEventListener("click", () => activate(physical.id, button));
-  bindKeypadHold(button, physical.id);
-  button.addEventListener("keydown", (event) =>
-    gridKeydown(event, physical.id, sceneButtons),
-  );
-  sceneButtons.set(physical.id, button);
-}
-document.querySelectorAll("[data-hand], [data-hud-hand]").forEach((button) =>
-  button.addEventListener("click", () => {
-    changeHand(button.dataset.hand ?? button.dataset.hudHand);
-  }),
-);
-
-function renderHUD() {
-  for (const render of hudViews) render();
-  document
-    .querySelector(".hud-section")
-    .style.setProperty("--mode-light", simulator.mode.color);
-  document.querySelector("#mode-light-label").textContent =
-    `${simulator.mode.title} lighting`;
-  document.querySelectorAll("[data-hud-mode]").forEach((button) => {
-    button.setAttribute(
-      "aria-pressed",
-      String(button.dataset.hudMode === simulator.state.mode),
-    );
-    button
-      .querySelector(".mode-dot")
-      .style.setProperty(
-        "--mode-color",
-        map.sources[hand].modes[button.dataset.hudMode].color,
-      );
-  });
-  document.querySelector("#more-modes").value = [
-    "default",
-    "utility",
-    "keys",
-    "keypad",
-    "codex",
-  ].includes(simulator.state.mode)
-    ? ""
-    : simulator.state.mode;
-  document.querySelector("#hud-explanation").textContent = describe(
-    simulator.control(selectedCell),
-  );
-  document.querySelectorAll("[data-legend-hidden]").forEach((note) => {
-    note.hidden = simulator.state.mode !== "default" || simulator.state.legend;
-  });
-}
-
-function renderOutputs() {
-  clearTimeout(feedbackTimers.get(hand));
-  const state = simulator.state;
-  if (state.feedback) feedbackTimers.set(hand, setTimeout(() => {
-    state.feedback = null;
-    renderHUD();
-  }, 4000)); // The native ColorProofHUDPanel returns to its mode title four seconds after action feedback; keep each hand's timer independent.
-  document.querySelectorAll("[data-keypad-output]").forEach((output) => { output.hidden = simulator.state.mode !== "keypad"; });
-  document.querySelectorAll("[data-sim-output]").forEach((output) => {
-    output.textContent = simulator.state.output;
-    output.classList.toggle("is-typing", Boolean(simulator.state.pending));
-  });
-  document.querySelectorAll("[data-sim-history]").forEach((output) => {
-    output.textContent = simulator.state.history.slice(-4, -1).join("  →  ");
-  });
-  document.querySelectorAll("[data-current-app]").forEach((select) => {
-    select.value = simulator.app;
-  });
-  document.querySelectorAll("[data-app-hint]").forEach((hint) => {
-    const entry = simulator.mode.controls.find(
-      (item) => item.next === simulator.app,
-    );
-    hint.textContent =
-      simulator.state.mode === "default" && entry
-        ? `Press ${entry.printed} to open ${entry.title}`
-        : simulator.state.followsApp
-          ? "Follows the current app"
-          : map.apps.some((app) => app.id === simulator.state.mode)
-            ? "Manually selected app"
-            : "Current app for Default controls";
-  });
-  const control = simulator.control(selectedCell);
-  document.querySelectorAll("[data-sim-action]").forEach((button) => {
-    const action = button.dataset.simAction;
-    if (action === "hold") {
-      button.hidden =
-        !control.wheel && !control.keypad?.digit && !control.keypad?.hold;
-      button.textContent =
-        simulator.state.held === selectedCell ? "Stop hold" : "Hold";
-      button.setAttribute(
-        "aria-pressed",
-        String(simulator.state.held === selectedCell),
-      );
-    }
-    if (action === "up" || action === "down") {
-      button.disabled = simulator.state.held === null;
-      button.hidden = !control.wheel && simulator.state.held === null;
-    }
-    if (action === "double") button.hidden = !control.doublePress;
-  });
-}
-function renderAll() {
-  renderControls();
-  renderHUD();
-  renderOutputs();
-  schedulePendingText();
-}
-
-document.querySelectorAll("[data-hud-mode]").forEach((button) =>
-  button.addEventListener("click", () => {
-    simulator.chooseMode(button.dataset.hudMode);
-    renderAll();
-  }),
-);
-for (const [mode, definition] of Object.entries(map.sources.corsair.modes)) {
-  if (
-    ["default", "utility", "keys", "keypad", "codex", "unsupported"].includes(
-      mode,
-    )
-  )
-    continue;
-  const option = document.createElement("option");
-  option.value = mode;
-  option.textContent = definition.title;
-  document.querySelector("#more-modes").append(option);
-}
-document.querySelector("#more-modes").addEventListener("change", (event) => {
-  if (event.target.value) {
-    simulator.chooseMode(event.target.value);
-    renderAll();
-  }
-});
-document.querySelectorAll("[data-current-app]").forEach((select) => {
-  for (const app of map.apps) {
-    const option = document.createElement("option");
-    option.value = app.id;
-    option.textContent = app.title;
-    select.append(option);
-  }
-  select.addEventListener("change", () => {
-    simulator.chooseApp(select.value);
-    renderAll();
-  });
-});
-document.querySelectorAll("[data-sim-action]").forEach((button) =>
-  button.addEventListener("click", () => {
-    switch (button.dataset.simAction) {
-      case "hold":
-        simulator.state.held === selectedCell
-          ? simulator.release()
-          : simulator.hold(selectedCell);
-        break;
-      case "up":
-        simulator.wheel("up");
-        break;
-      case "down":
-        simulator.wheel("down");
-        break;
-      case "double":
-        simulator.doublePress(selectedCell);
-        break;
-      case "reset":
-        simulator.reset();
-        resetView();
-        break;
-    }
-    renderAll();
-  }),
-);
-document
-  .querySelector("#reset-view")
-  .addEventListener("click", () => resetView());
-document.querySelectorAll("[data-show-legend]").forEach((button) => button.addEventListener("click", () => {
-  simulator.state.legend = true;
-  renderAll();
-}));
-for (const element of document.querySelectorAll("[data-native-hud]")) {
-  hudViews.push(createNativeHUD(element, simulator, {
-    activate,
-    bindHold: bindKeypadHold,
-    keydown: gridKeydown,
-    preview: (cell) => {
-      previewControl(cell);
-      document.querySelector("#hud-explanation").textContent = describe(simulator.control(cell));
+  const huds = all("[data-native-hud]").map((element) => createNativeHUD(element, simulator, {
+    activate() {}, // bindKey handles presses, holds and screen reader clicks for every card. — Claude Opus 5.6
+    bindHold: (button, cell) => bindKey(button, main(cell)),
+    keydown(event, cell, buttons) {
+      const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 };
+      if (isHolding() || !Object.hasOwn(steps, event.key)) return; // While a card is held, the arrows roll the wheel instead. — Claude Opus 5.6
+      event.preventDefault();
+      const order = simulator.rows().flat();
+      buttons.get(order[Math.max(0, Math.min(11, order.indexOf(cell) + steps[event.key]))]).focus();
+    },
+    preview(cell) {
+      if (!document.activeElement?.matches(".native-hud-card:focus-visible") || Number(document.activeElement.dataset.cell) !== cell) return;
+      simulator.state.selected = cell;
+      renderExplorer();
     },
   }));
-}
-const phoneHUD = window.matchMedia("(max-width: 760px)");
-const nativePreview = document.querySelector(".native-preview");
-function placeHUD() {
-  if (phoneHUD.matches) sceneElement.insertBefore(nativePreview, document.querySelector(".scene-result"));
-  else document.querySelector(".control-copy").append(nativePreview);
-} // Keep the HUD beside the mouse on desktop and directly below it on phones, so clicking a key never updates an off-screen panel. (Codex task: 01a06ee5-4aa0-7a61-a029-704e5c44a8f2)
-phoneHUD.addEventListener("change", placeHUD);
-placeHUD();
-renderAll();
-let controlsWereVisible = false;
-new IntersectionObserver(([entry]) => {
-  const visible = entry.isIntersecting && entry.intersectionRatio >= .001;
-  if (visible && !controlsWereVisible) {
-    if (!followHeroSelection) changeHand("corsair"); // Returning from another section starts on the right mouse; an explicit hero-key click still opens that mouse's own action.
-    followHeroSelection = false;
-  }
-  controlsWereVisible = visible;
-}, { rootMargin: `-${getComputedStyle(document.documentElement).scrollPaddingTop} 0px 0px`, threshold: .001 }).observe(document.querySelector("#buttons")); // Anchor navigation leaves the previous section inside scroll-padding; exclude that strip when detecting a return.
 
-/** Show an explicit dictation example; this never opens a microphone or native app. */
-for (const button of document.querySelectorAll("[data-speech]")) {
-  button.addEventListener("click", () => {
-    const dialog = document.querySelector("#speech-demo");
-    document.querySelector("#speech-hand").textContent =
-      button.dataset.speech === "razer"
-        ? "Razer Naga · Top button"
-        : "Corsair Scimitar · Top button";
-    dialog.showModal();
-    document.querySelector("#speech-example").textContent =
-      "Build me something cool. I’m staying right here.";
-  });
-}
-document
-  .querySelector("#close-speech")
-  .addEventListener("click", () =>
-    document.querySelector("#speech-demo").close(),
-  );
+  const cueKey = one("[data-cue-key]"), cueText = one("[data-cue-text]");
+  const explain = { number: one("[data-selected-number]"), title: one("[data-explain-title]"), text: one("[data-explain]"), typed: one("[data-typed]") };
+  const dock = one("[data-dock]"), modes = one("[data-modes]");
 
-/** Build the full mouse; native-exported cells remain the only mapping source. */
-async function createButtonScene() {
-  const THREE = await import("three");
-  const { createMouseModel, lightStudio } = await import("./mouse-model.mjs?v=__SITE_VERSION__");
-  const renderer = new THREE.WebGLRenderer({ canvas: document.querySelector("#control-canvas"), alpha: true, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-  renderer.setClearColor(0x101115, 0);
-  const scene = new THREE.Scene();
-  lightStudio(renderer, scene, 1.1); // Same studio as the hero; a touch more exposure keeps the charcoal shell readable on the near-black chapter ground.
-  const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 50);
-  camera.position.set(0, 0, 11.4);
-  const assembly = new THREE.Group();
-  scene.add(assembly);
-  const models = Object.fromEntries(await Promise.all(["corsair", "razer"].map(async (source) => [source, await createMouseModel(source, map.sources[source])])));
-  for (const model of Object.values(models)) assembly.add(model.group);
-  const pose = {
-    progress: 0,
-    dragX: 0,
-    dragY: 0,
-    dragProgress: null,
-  };
-  const point = new THREE.Vector3();
-  const normal = new THREE.Vector3();
-  const direction = new THREE.Vector3();
-  const raycaster = new THREE.Raycaster();
-  raycaster.firstHitOnly = true;
-  const focusColor = new THREE.Color("#ffffff");
-  const corners = [
-    new THREE.Vector3(.10, -.18, -.20), new THREE.Vector3(.10, -.18, .20),
-    new THREE.Vector3(.10, .18, -.20), new THREE.Vector3(.10, .18, .20),
-  ];
-  let width = 0;
-  let height = 0;
-  let phase = 0;
-  const motion = createMouseMotion(sceneElement, draw, (delta) => {
-    phase += delta * .28;
-    const settle = Math.exp(-delta * 1.5);
-    pose.dragX *= settle;
-    pose.dragY *= settle; // Note: After manual inspection, ease back to the side-button view instead of leaving idle motion behind the shell. (Codex task: 01a06ee5-4aa0-7a61-a029-704e5c44a8f2)
-  }, () => width > 0 && height > 0 && !sceneElement.classList.contains("scene-fallback"));
-  const render = motion.render;
-
-  /** Project HTML hit targets from the actual key faces on each rendered pose. */
-  function draw() {
-    if (!width || !height || sceneElement.classList.contains("scene-fallback")) return;
-    const progress =
-      pose.dragProgress ?? (reducedMotion.matches ? 0.7 : pose.progress);
-    const model = models[hand];
-    const keys = model.keys;
-    const focusedButton = document.activeElement?.matches(".scene-key:focus-visible") ? document.activeElement : null;
-    for (const [source, object] of Object.entries(models)) object.group.visible = source === hand;
-    assembly.rotation.set(
-      .12 + progress * .14 + pose.dragX + Math.sin(phase * .7) * .018,
-      -model.side * Math.PI / 2 + model.side * progress * .17 + pose.dragY + Math.sin(phase) * .12,
-      -.025 + Math.sin(phase * .7) * .012,
-    );
-    assembly.position.y = .4;
-    for (const [cell, key] of keys) {
-      const control = simulator.control(cell);
-      const highlighted = cell === previewCell || simulator.state.held === cell;
-      key.material.color.copy(key.userData.color);
-      if (highlighted) key.material.color.set(control.destinationColor ?? control.color);
-      if (highlighted) key.material.color.multiplyScalar(.5);
-      key.material.emissive.set(highlighted ? (control.destinationColor ?? control.color) : "#000000");
-      if (sceneButtons.get(cell) === focusedButton) key.material.emissive.lerp(focusColor, .55); // A flat HTML focus square crossed angled key edges; show keyboard focus on the actual key surface instead. (Codex task: 01a06ee5-4aa0-7a61-a029-704e5c44a8f2)
-      key.material.emissiveIntensity = .3; // The calmer studio lowers ambient light; a slightly stronger glow keeps the selected key's mode colour legible on the charcoal shell.
-      key.position.copy(key.userData.rest);
-      if (simulator.state.held === cell) key.position.x -= model.side * .035;
-    }
-    camera.updateMatrixWorld(); // The first focus could jump far outside the chapter when keys were projected before the camera's first render.
-    assembly.updateMatrixWorld(true);
-    for (const [cell, key] of keys) {
-      point.set(model.side * .10, 0, 0).applyMatrix4(key.matrixWorld).project(camera);
-      const button = sceneButtons.get(cell);
-      normal.set(model.side, 0, 0).transformDirection(key.matrixWorld);
-      direction
-        .copy(camera.position)
-        .sub(key.getWorldPosition(new THREE.Vector3()))
-        .normalize();
-      raycaster.setFromCamera(new THREE.Vector2(point.x, point.y), camera);
-      const hit = normal.dot(direction) > .18 ? raycaster.intersectObjects(model.pickables, false)[0] : null;
-      button.style.visibility = hit?.object.userData.cell === cell ? "visible" : "hidden"; // Facing the camera is insufficient on a full shell: the palm or wheel can occlude a key after rotation.
-      button.style.left = `${(point.x * 0.5 + 0.5) * width}px`;
-      button.style.top = `${(-point.y * 0.5 + 0.5) * height}px`;
-      const projected = corners.map((corner) =>
-        corner.clone().setX(model.side * .10).applyMatrix4(key.matrixWorld).project(camera),
-      );
-      button.style.width = `${Math.max(8, (Math.max(...projected.map((p) => p.x)) - Math.min(...projected.map((p) => p.x))) * width * 0.45)}px`;
-      button.style.height = `${Math.max(8, (Math.max(...projected.map((p) => p.y)) - Math.min(...projected.map((p) => p.y))) * height * 0.45)}px`; // Fixed hit boxes overlapped adjacent keys after rotation; size targets from each real key face.
-      button.style.opacity = Math.max(0, 1 - Math.abs(pose.handTurn));
-    }
-    renderer.render(scene, camera);
-  }
-  updateScene = render;
-  sceneControls.addEventListener("click", (event) => {
-    if (suppressClick || event.target.closest("button")) return;
-    const rect = sceneControls.getBoundingClientRect();
-    raycaster.setFromCamera(new THREE.Vector2((event.clientX - rect.left) / rect.width * 2 - 1, -(event.clientY - rect.top) / rect.height * 2 + 1), camera);
-    const hit = raycaster.intersectObjects(models[hand].pickables, false)[0];
-    if (hit?.object.userData.speech) document.querySelector(`.hero-product[data-mouse="${hand}"] .speech-callout`).click();
-  });
-  let drag;
-  sceneControls.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || sceneElement.classList.contains("scene-fallback"))
-      return;
-    suppressClick = false;
-    drag = {
-      id: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      startX: pose.dragX,
-      startY: pose.dragY,
-      touch: event.pointerType === "touch",
-    };
-  });
-  sceneControls.addEventListener("pointermove", (event) => {
-    if (!drag || drag.id !== event.pointerId) return;
-    const x = event.clientX - drag.x;
-    const y = event.clientY - drag.y;
-    if (!suppressClick && Math.hypot(x, y) < 7) return;
-    if (drag.touch && !suppressClick && Math.abs(y) > Math.abs(x)) {
-      drag = null;
-      return;
-    } // A vertical touch gesture scrolls the page; only a horizontal swipe takes ownership of rotation.
-    suppressClick = true;
-    sceneControls.setPointerCapture(event.pointerId);
-    sceneElement.classList.add("is-dragging");
-    pose.dragProgress ??= reducedMotion.matches ? 0.7 : pose.progress;
-    pose.dragY = drag.startY + x * 0.009;
-    pose.dragX = Math.max(
-      -1.2,
-      Math.min(1.2, drag.startX + (drag.touch ? 0 : y * 0.007)),
-    );
-    render();
-  });
-  function endDrag(event) {
-    if (!drag || drag.id !== event.pointerId) return;
-    drag = null;
-    sceneElement.classList.remove("is-dragging");
-    if (sceneControls.hasPointerCapture(event.pointerId))
-      sceneControls.releasePointerCapture(event.pointerId);
-    setTimeout(() => {
-      suppressClick = false;
-    }, 0); // Keep the release-generated click suppressed after a drag; the next independent press starts normally.
-  }
-  sceneControls.addEventListener("pointerup", endDrag);
-  sceneControls.addEventListener("pointercancel", endDrag);
-  resetView = () => {
-    motion.pause();
-    pose.dragX = 0;
-    pose.dragY = 0;
-    pose.dragProgress = 0;
-    render();
-  };
-  sceneControls.addEventListener(
-    "wheel",
-    (event) => {
-      if (simulator.state.held === null || event.ctrlKey) return;
-      event.preventDefault();
-      simulator.wheel(event.deltaY < 0 ? "up" : "down");
-      renderHUD();
-      renderOutputs();
-    },
-    { passive: false },
-  );
-  changeHand = (nextHand) => { // The half-second flip disabled the selector and felt delayed; switch immediately, then resume the gentle side-view motion after idle.
-    if (nextHand === hand) return;
-    hand = nextHand;
-    simulator.chooseHand(hand);
-    pose.dragX = 0;
-    pose.dragY = 0;
-    pose.dragProgress = 0;
-    motion.pause();
-    renderAll();
-  };
-  const resize = new ResizeObserver((entries) => {
-    width = entries[0].contentRect.width;
-    height = entries[0].contentRect.height;
-    camera.aspect = width / height;
-    camera.position.z = camera.aspect < 1 ? 11.4 / camera.aspect : 11.4;
-    camera.updateProjectionMatrix();
-    renderer.setSize(width, height, false);
-    render();
-  });
-  resize.observe(sceneControls.parentElement); // Mobile puts the output below the model; project keys within the canvas's own box, not the entire chapter.
-  sceneElement.classList.remove("scene-fallback");
-  sceneElement.classList.add("has-mouse-model");
-  sceneElement.dataset.engine = `three.js r${THREE.REVISION}`;
-  renderer.domElement.addEventListener("webglcontextlost", (event) => {
-    event.preventDefault();
-    sceneElement.classList.add("scene-fallback");
-  });
-  renderer.domElement.addEventListener("webglcontextrestored", () => {
-    sceneElement.classList.remove("scene-fallback");
-    render();
-  });
-  reducedMotion.addEventListener("change", render);
-  return { pose, render };
-}
-
-createButtonScene()
-  .catch((error) => {
-    console.warn(
-      "The 3D preview is unavailable; the interactive button grid remains available.",
-      error,
-    );
-  });
-
-import("./hero-mice.mjs?v=__SITE_VERSION__").then(({ createHeroMouse }) => {
-  for (const figure of document.querySelectorAll(".hero-product")) {
-    void createHeroMouse(figure, map.sources[figure.dataset.mouse], (source, cell) => {
-      followHeroSelection = !controlsWereVisible;
-      hand = source;
-      simulator.chooseHand(hand);
-      resetView();
-      activate(cell, sceneButtons.get(cell));
-      document.querySelector("#buttons").scrollIntoView({ behavior: reducedMotion.matches ? "instant" : "smooth" });
-    }, (source, cell) => {
-      const state = simulator.states[source];
-      const mode = state.mode === "default" ? map.sources[source].defaults[simulator.app] : map.sources[source].modes[state.mode];
-      const control = mode.controls.find((item) => item.cell === cell);
-      return `${source === "razer" ? "Razer" : "Corsair"} ${control.printed}: ${control.title}`;
+  for (const app of map.apps) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.app = app.id;
+    button.setAttribute("aria-label", app.title);
+    const icon = document.createElement("img");
+    icon.src = `./assets/apps/${app.id}.png?v=__SITE_VERSION__`;
+    icon.alt = "";
+    icon.width = 128;
+    icon.height = 128;
+    icon.loading = "lazy";
+    const name = document.createElement("span");
+    name.textContent = app.title;
+    button.append(icon, name);
+    button.addEventListener("click", () => {
+      endHold(true);
+      simulator.chooseApp(app.id);
+      lastCell = null;
+      const { state, mode } = simulator;
+      tell(`${app.title} is in front`, state.mode === "default" || state.followsApp ? "" : `You are still in ${plain(mode.title)}, as you would be on your Mac.`);
+      render();
     });
+    dock.append(button);
   }
-}).catch((error) => console.warn("The interactive hero could not load.", error));
 
-import("./hero-galaxy.mjs?v=__SITE_VERSION__").then(({ createHeroGalaxy }) => createHeroGalaxy(document.querySelector(".hero")));
+  /** Shortcuts into each mode. The app button stays first and changes with the dock. — Claude Opus 5.6 */
+  const modeButtons = ["default", "app", ...Object.keys(map.sources.corsair.modes).filter((id) => id !== "default" && id !== "unsupported" && !appTitle(id))].map((id) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.addEventListener("click", () => {
+      endHold(true);
+      const mode = id === "app" ? appEntry()?.next : id;
+      if (!mode) return;
+      lastCell = null;
+      simulator.chooseMode(mode, id === "app");
+      tell(simulator.mode.title, mode === "default" ? "Your everyday buttons." : "All 12 buttons just changed.");
+      render();
+    });
+    modes.append(button);
+    return { id, button };
+  });
+
+  function renderExplorer() {
+    const { state } = simulator;
+    const control = simulator.control(state.selected);
+    explain.number.textContent = control.printed;
+    explain.title.textContent = plain(control.title);
+    explain.text.textContent = describe(control);
+    one("[data-selected-key]").setAttribute("aria-label", `Press ${control.printed}, ${plain(control.title)}`);
+    explain.typed.hidden = state.mode !== "keypad";
+    explain.typed.textContent = `${state.text}${state.pending?.character ?? ""}` || "What you type shows up here";
+    explain.typed.classList.toggle("is-empty", !state.text && !state.pending);
+    for (const button of all("[data-act]")) {
+      const action = button.dataset.act;
+      button.hidden = !(action === "long" ? control.keypad?.digit || control.keypad?.hold : action === "double" ? control.doublePress : control.wheel?.[action]);
+    }
+    for (const button of dock.children) button.setAttribute("aria-pressed", String(button.dataset.app === simulator.app));
+    const entry = appEntry();
+    for (const { id, button } of modeButtons) {
+      const mode = id === "app" ? entry?.next : id;
+      const definition = mode && map.sources[simulator.hand].modes[mode];
+      button.hidden = !definition || mode === "unsupported";
+      if (button.hidden) continue;
+      button.textContent = id === "app" ? plain(entry.title) : plain(definition.title);
+      button.style.setProperty("--mode", definition.color);
+      button.setAttribute("aria-pressed", String(mode === state.mode));
+    }
+  }
+
+  function render() {
+    const { state } = simulator;
+    const focused = document.activeElement?.closest?.("[data-native-hud]");
+    for (const draw of huds) draw();
+    for (const card of all(".native-hud-card")) card.classList.toggle("is-down", Number(card.dataset.cell) === down || Number(card.dataset.cell) === state.held);
+    for (const note of all("[data-legend-hidden]")) note.hidden = state.mode !== "default" || state.legend;
+    if (focused?.hidden) focused.nextElementSibling.querySelector("button").focus({ preventScroll: true }); // Hiding the legend with its own card must not lose keyboard focus. — Claude Opus 5.6
+    if (!isHolding()) cue = nextCue(); // The suggestion waits for you to let go, so it never changes under your finger. — Claude Opus 5.6
+    if (cueText.textContent !== cue.text) cueText.textContent = cue.text;
+    cueKey.hidden = cue.cell === null;
+    if (cue.cell !== null) one("[data-cue-number]").textContent = simulator.control(cue.cell).printed;
+    cueKey.setAttribute("aria-label", cue.text);
+    root.classList.toggle("has-tried", progress.entered); // The suggested key stops nudging once you have pressed one. — Claude Opus 5.6
+    renderExplorer();
+    light();
+    stage?.render();
+    scheduleTimers();
+  }
+
+  /** The keypad commits a letter after a pause and the legend's status clears after four seconds, as they do in the app. — Claude Opus 5.6 */
+  function scheduleTimers() {
+    clearTimeout(pendingTimer);
+    const deadline = Math.min(...Object.values(simulator.states).map((state) => state.pending?.deadline ?? Infinity));
+    if (Number.isFinite(deadline)) pendingTimer = setTimeout(() => { simulator.tick(); render(); }, Math.max(0, deadline - performance.now()) + 10);
+    const { hand, state } = simulator;
+    clearTimeout(feedbackTimers.get(hand));
+    if (state.feedback) feedbackTimers.set(hand, setTimeout(() => { state.feedback = null; for (const draw of huds) draw(); }, 4000));
+  }
+
+  /* Speech example --------------------------------------------------------------------------------------------------- */
+
+  const heroWords = one("[data-hero-words]"), heard = one("[data-heard]"), speechButton = one("[data-speech]");
+  const phrases = ["Make the button bigger, then run the tests.", "Find this morning’s bug and fix it.", "Show me the changes side by side."];
+  let phrase = 0, speechTimer = 0;
+
+  /** The headline makes room for the words, so it is clear that speech becomes text. The microphone is never requested. — Claude Opus 5.6 */
+  function setListening(on) {
+    clearTimeout(speechTimer);
+    listening = on;
+    heroWords.classList.toggle("is-hearing", on);
+    speechButton.setAttribute("aria-pressed", String(on));
+    stage?.render();
+    if (!on) {
+      tell("Speech to text", "On your Mac, Agent Flow types out what you say.");
+      return;
+    }
+    tell("Listening", "This is an example. Your microphone stays off.");
+    heard.replaceChildren();
+    const words = phrases[phrase % phrases.length].split(" ");
+    phrase += 1;
+    const say = () => {
+      const word = words.shift();
+      if (word === undefined) { speechTimer = setTimeout(setListening, 2400, false); return; }
+      const element = document.createElement("span");
+      element.textContent = word;
+      heard.append(element, " ");
+      speechTimer = setTimeout(say, 190 + word.length * 26);
+    };
+    speechTimer = setTimeout(say, 420);
+  }
+  speechButton.addEventListener("click", () => setListening(!listening));
+
+  /* Page controls ---------------------------------------------------------------------------------------------------- */
+
+  const workflows = createWorkflows({ map, hand: simulator.hand, reducedMotion });
+
+  function setHand(hand) {
+    if (hand === simulator.hand) return;
+    endHold(true);
+    simulator.chooseHand(hand);
+    root.dataset.hand = hand;
+    lastCell = null;
+    workflows.setHand(hand);
+    showHand();
+    stage?.setHand(hand).catch((error) => console.warn("That mouse could not load, so its photo stays on screen.", error));
+    tell(MICE[hand].name, "Each mouse keeps its own mode.");
+    render();
+  }
+
+  function showHand() {
+    const { hand } = simulator;
+    for (const button of all(".am-hands [data-hand]")) button.setAttribute("aria-pressed", String(button.dataset.hand === hand));
+    for (const number of all("[data-printed]"))
+      number.textContent = map.sources[hand].modes.default.controls.find((control) => control.cell === Number(number.dataset.printed)).printed;
+    const photo = one("[data-photo]");
+    if (!photo.src.endsWith(MICE[hand].photo.slice(1))) photo.src = MICE[hand].photo;
+    photo.alt = `${MICE[hand].name} with 12 numbered thumb buttons`;
+    one("[data-stage-name]").textContent = MICE[hand].name;
+  }
+
+  for (const button of all(".am-hands [data-hand]")) button.addEventListener("click", () => setHand(button.dataset.hand));
+  for (const button of all("[data-main-roll]")) button.addEventListener("click", () => rollSelected(button.dataset.mainRoll));
+  for (const button of all("[data-show-legend]")) button.addEventListener("click", () => {
+    simulator.state.legend = true;
+    render();
+    button.parentElement.previousElementSibling.querySelector(".native-hud-card").focus({ preventScroll: true });
+  });
+  for (const button of all("[data-act]")) button.addEventListener("click", () => {
+    const { state } = simulator;
+    const action = button.dataset.act;
+    if (action === "up" || action === "down") { rollSelected(action); return; }
+    if (action === "long") simulator.hold(state.selected);
+    if (action === "double") simulator.doublePress(state.selected);
+    tell(simulator.state.output);
+    render();
+  });
+  one("[data-start-again]").addEventListener("click", () => {
+    endHold(true);
+    setListening(false);
+    root.classList.remove("has-tried");
+    const { hand } = simulator;
+    for (const name of Object.keys(map.sources)) { simulator.chooseHand(name); simulator.reset(); }
+    simulator.chooseHand(hand);
+    for (const step of Object.keys(progress)) progress[step] = false;
+    lastCell = null;
+    stage?.reset();
+    tell("Try a button", "The result appears here.");
+    render();
+  });
+  follow(cueKey, () => cue.cell);
+  follow(one("[data-selected-key]"), () => simulator.state.selected);
+
+  const mainSurface = (id) => ({ element: document.getElementById(id), press: (printed) => main(cellFor(printed)) });
+  const surfaces = [mainSurface("top"), mainSurface("hud"), ...workflows.surfaces];
+  /** The number row belongs to whichever example fills most of the window. — Claude Opus 5.6 */
+  function surfaceOnScreen() {
+    let best = null, most = innerHeight * .3;
+    for (const surface of surfaces) {
+      const box = surface.element.getBoundingClientRect();
+      const overlap = Math.min(box.bottom, innerHeight) - Math.max(box.top, 0);
+      if (overlap > most) { most = overlap; best = surface; }
+    }
+    return best;
+  }
+  let numberRow = true;
+  const numberRowButton = one("[data-number-row]");
+  const enabledLabel = numberRowButton.textContent;
+  numberRowButton.addEventListener("click", () => {
+    numberRow = !numberRow;
+    numberRowButton.setAttribute("aria-pressed", String(numberRow));
+    numberRowButton.textContent = numberRow ? enabledLabel : "Turn keyboard shortcuts on";
+  }); // Single-key shortcuts need an off switch for people who dictate commands to their computer. — Claude Opus 5.6
+  listenToNumberRow((printed) => surfaceOnScreen()?.press(printed), () => numberRow);
+
+  showHand();
+  render();
+  root.classList.add("is-ready");
+  if (location.hash.length > 1 && !userScrolled) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: "instant" }); // The examples above a linked section have just grown, so line the page up once before anyone has scrolled. — Claude Opus 5.6
+
+  import("./mouse-stage.mjs?v=__SITE_VERSION__").then(async ({ createMouseStage }) => {
+    stage = createMouseStage(one("[data-stage]"), {
+      sources: map.sources,
+      press: main,
+      speech: () => speechButton.click(),
+      label: (cell) => { const control = simulator.control(cell); return `${control.printed}  ${plain(control.title)}`; },
+      view: () => ({
+        lit: simulator.state.mode !== "default",
+        color: simulator.mode.color,
+        held: simulator.state.held,
+        down,
+        cue: cue.cell,
+        listening,
+        colorOf(cell) { const control = simulator.control(cell); return control.destinationColor ?? control.color; },
+      }),
+    });
+    await stage.setHand(simulator.hand);
+  }).catch((error) => console.warn("The 3D mouse is not available here. The photo and the legend buttons still work.", error));
+}

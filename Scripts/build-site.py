@@ -13,6 +13,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / ".build.noindex" / "site"
+PUBLIC_URL = "https://ethansk.github.io/agentic-mouse/"
 
 
 def build(revision=None):
@@ -36,6 +37,8 @@ def build(revision=None):
     for item in sorted(files):
         digest.update(str(item.relative_to(ROOT / "docs")).encode())
         digest.update(item.read_bytes())
+    # The publisher also supplies metadata and the directory of public pages. — GPT-6.3 Astra
+    digest.update(Path(__file__).read_bytes())
     version = digest.hexdigest()[:16]
     if OUTPUT.is_symlink():
         raise RuntimeError("Refusing a symlinked site output directory")
@@ -54,6 +57,7 @@ def build(revision=None):
     (OUTPUT / "mouse-map.html").write_text(full_map(data, version))  # Both public views use this native export; do not restore a second hand-written map. (Codex task: 01a06ee5-4aa0-7a61-a029-704e5c44a8f2)
     for name, content in guides["pages"].items():
         (OUTPUT / name).write_text(content.replace("__SITE_VERSION__", version))
+    publish_page_links(["index.html", "mouse-map.html", *guides["pages"]], version)
     setup_output = OUTPUT / "setup-files"
     setup_output.mkdir()
     manifest = {"revision": revision, "files": {}}
@@ -64,12 +68,58 @@ def build(revision=None):
     print(f"Built {OUTPUT} · {len(data['apps'])} apps · source {revision[:7]} · assets {version}")
 
 
+def publish_page_links(pages: list[str], version: str) -> None:
+    """Use each page's title and summary for both link previews, including setup guides. — GPT-6.3 Astra"""
+    urls = []
+    image = f"{PUBLIC_URL}assets/social-card.png?v={version}"
+    image_alt = "Agentic Mouse with the left-handed Razer Naga and Corsair Scimitar"
+    for page in pages:
+        url = PUBLIC_URL if page == "index.html" else PUBLIC_URL + page
+        urls.append(url)
+        target = OUTPUT / page
+        content = target.read_text()
+        title = re.search(r"<title>([^<]+)</title>", content)
+        summary = re.search(r'<meta\s+name="description"\s+content="([^"]+)"', content)
+        if not title or not summary or content.count("__SHARE_TAGS__") != 1:
+            raise ValueError(f"Missing or ambiguous preview data on {page}")
+        if page == "index.html":
+            # Home-screen installs should describe the same app as the link preview. — GPT-6.3 Astra
+            manifest_path = OUTPUT / "site.webmanifest"
+            manifest = json.loads(manifest_path.read_text())
+            manifest["description"] = html.unescape(summary[1])
+            theme = re.search(r'<meta name="theme-color" content="([^"]+)"', content)
+            if not theme:
+                raise ValueError("Missing homepage theme colour")
+            manifest["theme_color"] = manifest["background_color"] = theme[1]
+            manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+        tags = [f'<link rel="canonical" href="{url}" />',
+                f'<meta property="og:url" content="{url}" />',
+                '<meta property="og:type" content="website" />',
+                '<meta property="og:image:type" content="image/png" />',
+                '<meta property="og:image:width" content="1200" />',
+                '<meta property="og:image:height" content="630" />',
+                '<meta name="twitter:card" content="summary_large_image" />']
+        for key, value in (("title", title[1]), ("description", summary[1]),
+                           ("image", image), ("image:alt", image_alt)):
+            escaped = html.escape(html.unescape(value), quote=True)
+            tags.append(f'<meta property="og:{key}" content="{escaped}" />')
+            tags.append(f'<meta name="twitter:{key}" content="{escaped}" />')
+        target.write_text(content.replace("__SHARE_TAGS__", "\n    ".join(tags)))
+    entries = "".join(f"  <url><loc>{url}</loc></url>\n" for url in urls)
+    (OUTPUT / "sitemap.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + entries + '</urlset>\n'
+    )
+
+
 def full_map(data, version):
     """Generate a readable, no-JavaScript reference alongside the interactive walkthrough."""
     sections = []
     for hand, source in data["sources"].items():
         modes = []
-        for name, mode in source["modes"].items():
+        # Show the controls you start with before the app-specific modes. — GPT-6.3 Astra
+        for name, mode in sorted(source["modes"].items(), key=lambda item: item[0] != "default"):
             if name == "unsupported":
                 continue
             rows = []
@@ -78,7 +128,21 @@ def full_map(data, version):
                 wheel = control.get("wheel")
                 detail = f"Opens {destination}" if destination else " · ".join(control["hud"].get("hint", []))
                 if wheel:
-                    detail = f"Wheel up: {wheel.get('up') or 'No action'}. Wheel down: {wheel.get('down') or 'No action'}."
+                    turns = [f"roll {direction} for {wheel[direction]}" for direction in ("up", "down") if wheel.get(direction)]
+                    detail = "Hold and " + " or ".join(turns) if turns else "Wheel action unavailable in this demo"
+                    if wheel.get("oncePerHold"):
+                        detail += ". Release before repeating."
+                # Keep gestures legible even when the compact native card has no secondary hint. — GPT-6.3 Astra
+                elif control.get("keypad", {}).get("holdCaption"):
+                    detail = "Tap or " + control["keypad"]["holdCaption"]
+                elif control.get("doublePress"):
+                    action = re.sub(r"([a-z])([A-Z])", r"\1 \2", control["doublePress"]).lower()
+                    action = re.sub(r" and (previous|next)$", r" and open the \1 change", action)
+                    detail = "Press twice to " + action
+                elif control.get("unavailable"):
+                    detail = "Unavailable"
+                elif not detail:
+                    detail = "Unassigned" if control["title"].lower() == "spare" else "Press"
                 if control.get("reportedBroken"):
                     detail += " Reported physical issue."
                 rows.append(f"<tr><th>{control['printed']}</th><td>{html.escape(control['title'])}</td><td>{html.escape(detail)}</td></tr>")

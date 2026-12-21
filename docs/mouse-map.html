@@ -3,17 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#090b10" />
+    <meta name="theme-color" content="#e4e6e9" />
     <title>Agentic Mouse — full control map</title>
+    <meta name="description" content="Find the button and wheel gestures for each app on the Corsair Scimitar and left-handed Razer Naga." />
+    __SHARE_TAGS__
+    <link rel="icon" href="./agentic-mouse-mark.svg?v=__SITE_VERSION__" type="image/svg+xml" />
     <link rel="stylesheet" href="./map.css?v=__SITE_VERSION__" />
+    <script type="module" src="./map.mjs?v=__SITE_VERSION__"></script>
   </head>
   <body>
     <main>
-      <a href="./#buttons">← Try the interactive mouse</a>
+      <a class="guide-brand" href="./"><img src="./agentic-mouse-mark.svg?v=__SITE_VERSION__" width="28" height="28" alt="" />Agentic Mouse</a>
+      <nav class="guide-nav" aria-label="Controls"><a href="./#buttons">Try the controls</a><a href="./setup.html">Setup guide</a></nav>
       <h1>All mouse controls</h1>
       <p>
-        Generated from the same Swift definitions as the app. Expand a mode to
-        see its controls.
+        Choose a mode to see the button numbers on each mouse. The app and this page use the same controls.
       </p>
       <p>
         <a
@@ -23,8 +27,13 @@
         ·
         <a href="./simulator-data.json?v=__SITE_VERSION__">Download map data</a>
       </p>
+      <div class="map-filter" role="search" hidden>
+        <label for="find-control">Find a control</label>
+        <input type="search" id="find-control" placeholder="Try Screenshot, Codex or Zoom" />
+        <output for="find-control" aria-live="polite"></output>
+      </div>
       <div class="maps">__MAP_SECTIONS__</div>
-      <footer>Agentic Mouse · Ethan S K</footer>
+      <footer>Agentic Mouse · Ethan S-K</footer>
     </main>
   </body>
 </html>

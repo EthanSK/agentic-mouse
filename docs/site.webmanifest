@@ -1,11 +1,8 @@
 {
   "name": "Agentic Mouse",
   "short_name": "Agentic Mouse",
-  "description": "Mouse control for the agentic future",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#090b10",
-  "theme_color": "#090b10",
   "icons": [
     {
       "src": "./agentic-mouse-mark.svg",

@@ -1,822 +1,313 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-hand="corsair" class="is-offline">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Agentic Mouse</title>
-    <meta
-      name="description"
-      content="Mouse control for the agentic future"
-    />
+    <meta name="description" content="Run Codex, VS Code, YouTube and the rest of your Mac from the thumb buttons on your mouse." />
+    __SHARE_TAGS__
     <meta name="mouse-map" content="./simulator-data.json?v=__SITE_VERSION__" />
-    <meta name="theme-color" content="#090b10" />
-    <meta property="og:type" content="website" />
-    <meta
-      property="og:title"
-      content="Agentic Mouse"
-    />
-    <meta
-      property="og:description"
-      content="Mouse control for the agentic future"
-    />
-    <meta
-      property="og:url"
-      content="https://ethansk.github.io/agentic-mouse/"
-    />
-    <meta
-      property="og:image"
-      content="https://ethansk.github.io/agentic-mouse/assets/social-card.png?v=__SITE_VERSION__"
-    />
-    <meta property="og:image:type" content="image/png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Agentic Mouse with the left-handed Razer Naga and Corsair Scimitar, each with twelve thumb buttons" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:image" content="https://ethansk.github.io/agentic-mouse/assets/social-card.png?v=__SITE_VERSION__" />
-    <meta name="twitter:image:alt" content="Agentic Mouse with the left-handed Razer Naga and Corsair Scimitar, each with twelve thumb buttons" />
-    <link rel="canonical" href="https://ethansk.github.io/agentic-mouse/" />
+    <meta name="theme-color" content="#e4e6e9" />
     <link rel="icon" href="./agentic-mouse-mark.svg?v=__SITE_VERSION__" type="image/svg+xml" />
     <link rel="manifest" href="./site.webmanifest?v=__SITE_VERSION__" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="./showcase.css?v=__SITE_VERSION__" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" />
+    <!-- showcase.css is shared with Ethan’s setup site and supplies the native HUD cards. Loading it in a cascade layer lets the homepage's own styles.css win without editing that shared file. — Claude Opus 5.6 -->
+    <style>
+      @import url("./showcase.css?v=__SITE_VERSION__") layer(shared);
+    </style>
+    <link rel="stylesheet" href="./styles.css?v=__SITE_VERSION__" />
     <script type="importmap">
       { "imports": { "three": "./lib/three.module.min.js" } }
     </script>
   </head>
   <body>
-    <a class="skip-link" href="#buttons">Skip to the mouse controls</a>
-    <header class="site-nav">
-      <div class="wrap nav-inner">
-        <a class="brand" href="#top" aria-label="Agentic Mouse home"><img class="brand-mark" src="./agentic-mouse-mark.svg?v=__SITE_VERSION__" width="30" height="30" alt="" />Agentic Mouse</a>
-        <nav aria-label="Main navigation">
-          <a class="nav-beta" href="https://ethansk.github.io/ethan-setup/">Ethan’s setup <span aria-hidden="true">↗</span></a>
-          <a class="nav-explore" href="#buttons">The controls</a
-          ><a class="nav-setup" href="#setup">My setup</a
-          ><a class="nav-source" href="https://github.com/EthanSK/agentic-mouse"
-            >GitHub <span aria-hidden="true">↗</span></a
-          >
-        </nav>
+    <a class="am-skip" href="#buttons">Skip to the mouse</a>
+
+    <header class="am-nav">
+      <a class="am-mark" href="#top"><img src="./agentic-mouse-mark.svg?v=__SITE_VERSION__" width="28" height="28" alt="" /><span>Agentic Mouse</span></a>
+      <nav aria-label="Main">
+        <a href="#talk">What it does</a>
+        <a href="#hud">Every button</a>
+        <a class="am-nav-setup" href="#setup">Set it up</a>
+        <a href="https://ethansk.github.io/ethan-setup/">Ethan’s setup <span aria-hidden="true">↗</span></a>
+      </nav>
+      <div class="am-hands" role="group" aria-label="Mouse hand">
+        <button type="button" data-hand="razer" aria-pressed="false">Left<span> hand</span></button>
+        <button type="button" data-hand="corsair" aria-pressed="true">Right<span> hand</span></button>
       </div>
     </header>
+
+    <script>
+      // Keep setup and the complete reference usable with scripts disabled or a failed module download. — GPT-6.3 Astra
+      document.documentElement.classList.remove("is-offline");
+    </script>
     <main>
-      <section class="hero" id="top" aria-labelledby="hero-title">
-        <canvas class="hero-galaxy" aria-hidden="true"></canvas>
-        <div class="hero-content">
-          <p class="eyebrow">Ethan SK · Great for Agentic Engineers</p>
-          <h1 id="hero-title">
-            The setup for the<br /><span>agentic future.</span>
-          </h1>
-          <p class="hero-description">
-            Speech to text with <a href="https://ethansk.github.io/AgentFlow/">AgentFlow</a> and 12 thumb controls for custom superpowers.
-          </p>
+      <!-- The hero is the product demo. Opening a mode floods this section with the colour that mode gives the real mouse. — Claude Opus 5.6 -->
+      <section class="am-hero am-lit" id="top" data-lit data-surface="main" aria-labelledby="hero-title">
+        <div class="am-flood" data-flood aria-hidden="true"></div>
+        <div class="am-wrap am-hero-head">
+          <div class="am-hero-words" data-hero-words>
+            <h1 id="hero-title">Run your Mac from your thumb</h1>
+            <p class="am-heard" data-heard aria-hidden="true"></p>
+          </div>
+          <p class="am-lede">Talk to your agent with the top button. Use the 12 buttons under your thumb to switch chats, take screenshots and control your Mac.</p>
         </div>
-        <p class="hero-rotation-hint" id="hero-rotation-hint"><span class="pointer-instruction">Drag to rotate</span><span class="touch-instruction">Swipe sideways to rotate</span></p>
-        <div class="hero-products">
-          <figure class="hero-product left" data-mouse="razer">
-            <img
-              src="./assets/razer.webp"
-              width="500"
-              height="500"
-              alt="Razer Naga Left-Handed Edition with its twelve-button thumb grid"
-              fetchpriority="high"
-            />
-            <canvas class="hero-mouse-canvas" tabindex="0" role="img" aria-label="Razer Naga 3D model" aria-describedby="hero-rotation-hint"></canvas>
-            <svg class="speech-leader" aria-hidden="true"><path></path><circle r="4"></circle></svg>
-            <button type="button" class="speech-callout" data-speech="razer">
-              <span aria-hidden="true">●</span> Activate speech mode
-            </button>
-            <figcaption class="product-caption">
-              Left hand<strong>Razer Naga</strong><button type="button" class="hero-reset" aria-label="Reset view for Razer Naga">Reset view ↻</button>
+        <p class="am-wrap am-noscript am-fallback">The interactive mouse needs JavaScript and the button map. <a href="./mouse-map.html">See every button on one page</a> or <a href="./setup.html">read the setup guide</a>.</p>
+        <div class="am-wrap am-play" id="buttons">
+          <figure class="am-stage" data-stage>
+            <img class="am-stage-photo" data-photo src="./assets/corsair.webp?v=__SITE_VERSION__" width="1200" height="1200" alt="Corsair Scimitar with 12 numbered thumb buttons" />
+            <canvas class="am-stage-canvas" tabindex="-1" role="img" aria-label="3D mouse. Use the arrow keys to turn it. Its buttons are also in the legend beside it."></canvas>
+            <svg class="am-leader" aria-hidden="true"><path /><circle r="5" /></svg>
+            <button type="button" class="am-callout" data-speech aria-pressed="false">Top button<span>Speech to text</span></button>
+            <span class="am-tip" data-tip aria-hidden="true" hidden></span>
+            <figcaption class="am-stage-foot">
+              <span data-stage-name>Corsair Scimitar</span>
+              <button type="button" class="am-plain" data-reset-view hidden>Turn it back</button>
+              <span class="am-drag-hint" data-drag-hint>Drag to turn it</span>
             </figcaption>
           </figure>
-          <figure class="hero-product right" data-mouse="corsair">
-            <img
-              src="./assets/corsair.webp"
-              width="1200"
-              height="1200"
-              alt="Corsair Scimitar Elite Wireless SE with its twelve-button thumb grid"
-              fetchpriority="high"
-            />
-            <canvas class="hero-mouse-canvas" tabindex="0" role="img" aria-label="Corsair Scimitar 3D model" aria-describedby="hero-rotation-hint"></canvas>
-            <svg class="speech-leader" aria-hidden="true"><path></path><circle r="4"></circle></svg>
-            <button type="button" class="speech-callout" data-speech="corsair">
-              <span aria-hidden="true">●</span> Activate speech mode
-            </button>
-            <figcaption class="product-caption">
-              Right hand<strong>Corsair Scimitar</strong><button type="button" class="hero-reset" aria-label="Reset view for Corsair Scimitar">Reset view ↻</button>
-            </figcaption>
-          </figure>
-        </div>
-        <div class="hero-bottom">
-          <div class="wrap nav-inner">
-            <span class="edition">Built by Ethan SK · Source available</span
-            ><a class="scroll-link" href="#buttons"
-              ><span class="scroll-icon" aria-hidden="true"></span>Try the controls<span aria-hidden="true">↓</span></a
-            ><span class="edition">Made for leaning back</span>
+          <div class="am-console">
+            <div class="am-cue">
+              <button type="button" class="am-key am-key-big" data-cue-key aria-label="Press the suggested button"><span data-cue-number>2</span></button>
+              <p data-cue-text>Try the lit button</p>
+            </div>
+            <div class="am-screen">
+              <div data-native-hud id="mouse-hud"></div>
+              <div class="native-hud-hidden" data-legend-hidden hidden>The Default legend is hidden<button type="button" data-show-legend>Show it</button></div>
+              <div class="am-readout">
+                <p aria-live="polite"><strong data-readout>Try a button</strong><span data-readout-detail>The result appears here.</span></p>
+                <div class="am-wheel" role="group" aria-label="Mouse wheel">
+                  <button type="button" data-main-roll="up" aria-label="Roll up">▲</button>
+                  <button type="button" data-main-roll="down" aria-label="Roll down">▼</button>
+                </div>
+              </div>
+            </div>
+            <div class="am-console-foot">
+              <button type="button" class="am-plain" data-number-row aria-pressed="true">Keyboard shortcuts on · 1–9, 0, – and =</button>
+              <button type="button" class="am-plain" data-start-again>Start again</button>
+            </div>
           </div>
         </div>
       </section>
 
-      <section class="engineer-section" id="engineers" aria-labelledby="engineers-title">
-        <div class="wrap engineer-layout">
-          <div class="engineer-copy">
-            <p class="eyebrow">Great for Agentic Engineers</p>
-            <h2 id="engineers-title">Review code without<br />moving your hand</h2>
-            <p>I use <a href="https://github.com/EthanSK/better-git-vscode">Better Git VS Code</a> with my thumb buttons to skim through code and stage files, with the full support of the IDE and no need to move my hand.</p>
-            <p class="engineer-tools"><a href="https://github.com/EthanSK/agent-bridge">Agent Bridge</a> connects my agents across machines.</p>
-          </div>
-          <div class="review-gestures">
-            <div class="review-directions" aria-label="Mouse navigation buttons">
-              <p><span class="review-number">5</span><span>Previous <span aria-hidden="true">↑</span></span></p>
-              <p><span class="review-number">8</span><span>Next <span aria-hidden="true">↓</span></span></p>
-              <p><span class="review-number review-hold">Hold</span><span><span aria-hidden="true">→</span> Stage</span></p>
+      <section class="am-band am-talk" id="talk" data-surface="talk" aria-labelledby="talk-title">
+        <div class="am-wrap">
+          <header class="am-head">
+            <h2 id="talk-title">Talk. Point. Send.</h2>
+            <p>Lean back and tell your agent what you want. The top button starts speech to text in <a href="https://ethansk.github.io/AgentFlow/">Agent Flow</a>. Highlight text or take a screenshot while you talk, and it lands in the sentence where you said it.</p>
+          </header>
+          <div class="am-talk-stage">
+            <div class="am-page-wrap">
+              <div class="am-page" data-page>
+                <p class="am-page-title" data-line tabindex="0" role="button">Voice notes</p>
+                <p data-line tabindex="0" role="button">Capture an idea while you work.</p>
+                <p class="am-page-order" data-line tabindex="0" role="button">Record</p>
+              </div>
+              <p class="am-hint">Select text here while the message plays.</p>
             </div>
-            <dl>
-              <div><dt>Press</dt><dd>Open Eyes immediately.</dd></div>
-              <div><dt>Scroll, then release</dt><dd>Review and mark files, then stage the marked set.</dd></div>
+            <div class="am-said-wrap">
+              <div class="am-said" data-said><span class="am-ghost">Press Top to try a sample message</span></div>
+              <div class="am-wave" data-wave aria-hidden="true"></div>
+            </div>
+          </div>
+          <ul class="am-moves">
+            <li class="am-move" data-move="top"><p><strong>Start or stop the sample</strong></p></li>
+            <li class="am-move" data-move="3"><p><strong>Tap for a screenshot. Hold and roll down to paste it.</strong></p></li>
+            <li class="am-move" data-move="7"><p><strong>Send it</strong></p></li>
+          </ul>
+          <p class="am-status" role="status" data-status>This is an example. Your microphone stays off.</p>
+        </div>
+      </section>
+
+      <section class="am-band am-chats" id="chats" data-surface="chats" data-tint="codex" aria-labelledby="chats-title">
+        <div class="am-wrap am-split">
+          <div class="am-chat-view">
+            <div class="am-drum" data-drum role="group" aria-label="Example chats"></div>
+            <dl class="am-dials">
+              <div><dt>Reasoning</dt><dd><span class="am-bars" data-effort-bars aria-hidden="true"><i></i><i></i><i></i><i></i></span><span data-effort>Medium</span></dd></div>
+              <div><dt>Voice mode</dt><dd data-voice>Off</dd></div>
             </dl>
-            <p class="review-note">No tap delay by default. An untouched quick release leaves the preview unstaged.</p>
-            <p class="review-note">This is my current setup; the demo below follows the published mouse mapping.</p>
+          </div>
+          <div class="am-side">
+            <h2 id="chats-title">Your chats are on a wheel</h2>
+            <p>With Codex in front, press <b data-printed="2"></b> for its controls. Roll between chats, turn the reasoning up for a hard one, pin it, then talk.</p>
+            <ul class="am-moves">
+              <li class="am-move" data-move="9"><p><strong>Hold and roll to change chats</strong></p></li>
+              <li class="am-move" data-move="6"><p><strong>Hold and roll for more or less reasoning</strong></p></li>
+              <li class="am-move" data-move="1"><p><strong>Pin this chat</strong></p></li>
+              <li class="am-move" data-move="12"><p><strong>Start voice mode</strong></p></li>
+            </ul>
+            <p class="am-status" role="status" data-status>Hold a button, then roll your wheel.</p>
           </div>
         </div>
       </section>
 
-      <section
-        class="control-story"
-        id="buttons"
-        aria-labelledby="buttons-title"
-      >
-        <div class="control-sticky">
-          <div class="wrap control-layout">
-            <div class="control-copy">
-              <p class="eyebrow">Twelve controls mirrored for either hand</p>
-              <h2 id="buttons-title">
-                A whole Mac and<br /> <span>AGI under my&nbsp;thumb</span>
-              </h2>
-              <p class="control-description">
-                <span class="pointer-instruction"
-                  >Drag to rotate. Click a button to run its action.</span
-                ><span class="touch-instruction"
-                  >Swipe sideways to rotate. Tap a button to run its
-                  action.</span
-                >
-                Switch hands to see the numbers on the other mouse.
-              </p>
-              <div class="hand-switch" role="group" aria-label="Choose mouse">
-                <button type="button" data-hand="razer" aria-pressed="false">
-                  Left hand</button
-                ><button type="button" data-hand="corsair" aria-pressed="true">
-                  Right hand
-                </button>
-              </div>
-              <label class="sim-app"
-                >Current app<select
-                  data-current-app
-                  aria-label="Current app"
-                ></select
-              ></label>
-              <p class="sim-app-hint" data-app-hint></p>
-              <div class="native-preview">
-                <p class="native-preview-label">HUD on my Mac</p>
-                <div data-native-hud id="mouse-hud"></div>
-                <div class="native-hud-hidden" data-legend-hidden hidden>
-                  Default legend hidden<button type="button" data-show-legend>Show legend</button>
-                </div>
-              </div>
+      <section class="am-band am-watch" id="watch-and-talk" data-surface="watch" data-tint="youtube" aria-labelledby="watch-title">
+        <div class="am-wrap">
+          <header class="am-head">
+            <h2 id="watch-title">Keep the tutorial moving while you work</h2>
+            <p>One button runs the YouTube video in the background. You stay in the app you were using. Start dictating and the video pauses, then carries on when you finish.</p>
+          </header>
+        </div>
+        <div class="am-video" data-video>
+          <!-- A drawing lesson stands in for the video, so every jump, scrub and speed change is visible in the line itself. — Claude Opus 5.6 -->
+          <svg class="am-sketch" viewBox="0 0 1220 500" role="img" aria-label="A drawing lesson. A mouse is being drawn with one line.">
+            <path data-from="0" data-to=".74" d="M60 300C110 210 190 210 220 290S330 400 400 340C420 322 430 300 440 280C480 170 620 110 760 150C800 162 830 180 850 196C820 110 930 70 960 140C975 180 930 215 890 205C960 215 1040 270 1090 330C1104 350 1086 368 1060 366C1010 372 970 386 930 392C900 398 880 404 860 412C866 440 880 446 910 446C860 462 820 450 806 424C740 436 640 436 580 424C570 452 600 452 640 452C560 472 470 462 452 410C430 370 430 320 440 280" />
+            <path data-from=".74" data-to=".83" d="M524 420C478 340 560 268 646 312" />
+            <path data-from=".83" data-to=".88" d="M984 288C972 274 996 260 1002 276C1006 290 992 296 984 288" />
+            <path data-from=".88" data-to=".94" d="M1052 332C1090 302 1130 290 1168 288" />
+            <path data-from=".94" data-to="1" d="M1054 346C1100 340 1144 348 1180 362" />
+            <circle data-pen r="13" />
+          </svg>
+          <div class="am-video-bar">
+            <p class="am-time"><span data-time>0:38</span><span class="am-speed" data-speed>1×</span></p>
+            <p class="am-video-note" data-video-note></p>
+            <button type="button" class="am-solid" data-play>Pause</button>
+            <div class="am-track" aria-hidden="true"><i data-track></i></div>
+          </div>
+        </div>
+        <div class="am-wrap">
+          <ul class="am-moves">
+            <li class="am-move" data-move="6"><p><strong>Tap to go back five seconds. Hold for double speed. Hold and roll to scrub.</strong></p></li>
+            <li class="am-move" data-move="top"><p><strong>Talk, and the video waits for you</strong></p></li>
+          </ul>
+          <p class="am-status" role="status" data-status>While it’s playing at 2×, click the wheel to keep that speed.</p>
+          <p class="am-small">For YouTube in Chrome this uses a separate helper app and browser extension. <a href="https://github.com/EthanSK/agentic-mouse/blob/main/docs/YOUTUBE-BRIDGE.md">Set up the YouTube bridge</a></p>
+        </div>
+      </section>
 
-            </div>
-            <div class="scene-wrap scene-fallback" id="button-scene">
-              <div class="scene-toolbar">
-                <span id="scene-mode">Default mode</span
-                ><button type="button" id="reset-view">Reset view ↻</button>
-              </div>
-              <div class="scene-origin">
-                <span class="scene-origin-image"
-                  ><img
-                    src="./assets/corsair.webp"
-                    width="1200"
-                    height="1200"
-                    alt="" /></span
-                ><span>Side buttons,<br />under your thumb.</span>
-              </div>
-              <div class="scene-model">
-                <canvas id="control-canvas" aria-hidden="true"></canvas>
-                <div
-                  class="scene-controls"
-                  id="scene-controls"
-                  role="group"
-                  aria-label="Interactive twelve-button mouse grid"
-                ></div>
-              </div>
-              <div class="control-result scene-result" aria-live="polite" aria-atomic="true">
-                <p class="result-address" id="control-address">
-                  Corsair 4 · Razer 6
-                </p>
-                <h3 id="control-title">Copy / Paste + Wheel</h3>
-                <p id="control-detail">
-                  Hold the button and turn the wheel to copy or paste.
-                </p>
-                <output class="native-text-output" data-sim-output data-keypad-output hidden></output>
-                <div
-                  class="sim-actions"
-                  role="group"
-                  aria-label="Try the selected control"
-                >
-                  <button
-                    type="button"
-                    data-sim-action="hold"
-                    aria-pressed="false"
-                  >
-                    Hold
-                  </button>
-                  <button type="button" data-sim-action="up" disabled>
-                    Wheel up ↑
-                  </button>
-                  <button type="button" data-sim-action="down" disabled>
-                    Wheel down ↓
-                  </button>
-                  <button type="button" data-sim-action="double" hidden>
-                    Double press
-                  </button>
-                  <button type="button" data-sim-action="reset">
-                    Reset demo
-                  </button>
-                </div>
-                <p class="result-instruction">
-                  Browser demo only. Nothing is sent to your Mac.
-                </p>
-              </div>
-              <p class="scene-meta">
-                <span></span>12 thumb buttons<span></span
-                ><span id="scene-hand">Corsair Scimitar</span>
-              </p>
+      <section class="am-band am-windows" id="windows" data-surface="windows" data-tint="utility" aria-labelledby="windows-title">
+        <div class="am-wrap">
+          <header class="am-head">
+            <h2 id="windows-title">Throw your windows around</h2>
+            <p>Press <b data-printed="12"></b> for Utility modes in any app. Put two windows side by side, switch desktops or zoom in on what you’re reading.</p>
+          </header>
+          <div class="am-desk" data-desk data-view="normal" role="img" aria-label="Example Mac desktop with three Spaces">
+            <div class="am-desk-thumbs" aria-hidden="true"><i>Desktop 1</i><i>Desktop 2</i><i>Desktop 3</i></div>
+            <div class="am-spaces" data-spaces></div>
+          </div>
+          <ul class="am-moves am-moves-four">
+            <li class="am-move" data-move="6"><p><strong>Snap left or right</strong></p></li>
+            <li class="am-move" data-move="3"><p><strong>Change Space</strong></p></li>
+            <li class="am-move" data-move="4"><p><strong>See every window or none</strong></p></li>
+            <li class="am-move" data-move="11"><p><strong>Zoom</strong></p></li>
+          </ul>
+          <p class="am-status" role="status" data-status>Hold a button, then roll your wheel.</p>
+        </div>
+      </section>
+
+      <section class="am-band am-review" id="engineers" data-surface="review" data-tint="vsCode" aria-labelledby="review-title">
+        <div class="am-wrap am-split am-split-flip">
+          <div class="am-side">
+            <h2 id="review-title">Read the changes your agent made</h2>
+            <p>Hold a button in VS Code to preview a change. Roll the wheel to mark that file and move on. Let go to stage the marked files. Opening a preview on its own won’t stage anything.</p>
+            <ul class="am-moves">
+              <li class="am-move" data-move="8"><p><strong>Press to open a change. Roll to mark it.</strong></p></li>
+              <li class="am-move" data-move="5"><p><strong>Review in reverse</strong></p></li>
+            </ul>
+            <p class="am-status" role="status" data-status>Five files are waiting.</p>
+            <p class="am-small">This uses <a href="https://github.com/EthanSK/better-git-vscode">Better Git</a>, a separate extension for VS Code. <button type="button" class="am-plain" data-again>Put the files back</button></p>
+          </div>
+          <div class="am-review-view">
+            <ol class="am-files" data-files aria-label="Changed files"></ol>
+            <div class="am-eyes" data-eyes data-open="false" aria-hidden="true">
+              <p class="am-eyes-name" data-eyes-name></p>
+              <pre data-eyes-diff></pre>
             </div>
           </div>
         </div>
       </section>
 
-      <section class="setup-preview-section" id="ethan" aria-label="Ethan’s setup">
-        <div class="wrap">
-          <a class="setup-preview" href="https://ethansk.github.io/ethan-setup/" target="_blank" rel="noopener noreferrer">
-            <img src="./assets/ethan-setup-preview.jpg?v=__SITE_VERSION__" width="1586" height="992" alt="" loading="lazy" />
-            <span class="setup-preview-copy"><strong>Ethan’s setup</strong><span>ethansk.github.io/ethan-setup</span></span>
-            <span class="setup-preview-arrow" aria-hidden="true">↗</span>
-          </a>
-        </div>
-      </section>
-
-      <section class="hud-section" id="hud" aria-labelledby="hud-title">
-        <div class="wrap">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">The heads-up display</p>
-              <h2 id="hud-title">
-                See what every<br /><span>button does</span>
-              </h2>
+      <section class="am-explore am-lit" id="hud" data-lit data-surface="main" aria-labelledby="hud-title">
+        <div class="am-flood" data-flood aria-hidden="true"></div>
+        <div class="am-wrap">
+          <header class="am-head">
+            <h2 id="hud-title">Same 12 buttons, every app</h2>
+            <p>Pick the app in front and press <b data-printed="2">2</b> for its own controls. The legend shows up on your Mac so you never have to remember them.</p>
+          </header>
+          <div class="am-dock" data-dock role="group" aria-label="App in front"></div>
+          <div class="am-explorer">
+            <div class="am-modes" data-modes role="group" aria-label="Modes"></div>
+            <div class="am-screen am-screen-large">
+              <div data-native-hud id="explore-hud"></div>
+              <div class="native-hud-hidden" data-legend-hidden hidden>The Default legend is hidden<button type="button" data-show-legend>Show it</button></div>
+              <p class="am-typed" data-typed hidden></p>
             </div>
-            <p>
-              The HUD I use on my Mac. Click a button to open its mode.
-              The mouse lights up to match.
-            </p>
-          </div>
-          <div class="hud-demo">
-            <div class="mode-menu" role="group" aria-label="Preview a mode">
-              <button type="button" data-hud-mode="default" aria-pressed="true">
-                <span class="mode-dot" style="--mode-color: #e0dce8"></span
-                >Default
-              </button>
-              <button
-                type="button"
-                data-hud-mode="utility"
-                aria-pressed="false"
-              >
-                <span class="mode-dot" style="--mode-color: #a057ff"></span
-                >Utility
-              </button>
-              <button type="button" data-hud-mode="keys" aria-pressed="false">
-                <span class="mode-dot" style="--mode-color: #ff6800"></span>Keys
-              </button>
-              <button type="button" data-hud-mode="keypad" aria-pressed="false">
-                <span class="mode-dot" style="--mode-color: #32b8e2"></span
-                >Keypad
-              </button>
-              <button type="button" data-hud-mode="codex" aria-pressed="false">
-                <span class="mode-dot" style="--mode-color: #71bbb0"></span
-                >Codex
-              </button>
-              <label class="more-modes" for="more-modes"
-                >More controls<select
-                  id="more-modes"
-                  aria-label="More controls"
-                >
-                  <option value="">Choose a mode…</option>
-                </select></label
-              >
-              <a class="map-link" href="./mouse-map.html"
-                >Open the full map <span aria-hidden="true">↗</span></a
-              >
-              <div class="mode-mouse" aria-hidden="true">
-                <svg viewBox="0 0 130 160">
-                  <path
-                    class="mouse-shell"
-                    d="M65 12C30 12 15 43 15 92c0 39 18 56 50 56s50-17 50-56c0-49-15-80-50-80Z"
-                  />
-                  <path class="mouse-seam" d="M65 12v59M18 73q47-10 94 0" />
-                  <rect
-                    class="mouse-light"
-                    x="59"
-                    y="33"
-                    width="12"
-                    height="27"
-                    rx="6"
-                  />
-                  <path class="mouse-light" d="m55 110 10-10 10 10-10 10Z" />
-                  <g class="mouse-grid-light">
-                    <path d="M23 82v8m0 5v8m0 5v8m7-35v8m0 5v8m0 5v8" />
-                  </g></svg
-                ><span id="mode-light-label">Default lighting</span>
-              </div>
-            </div>
-            <div>
-              <label class="sim-app sim-app-hud"
-                >Current app<select
-                  data-current-app
-                  aria-label="HUD current app"
-                ></select
-              ></label>
-              <div class="hud-hand" role="group" aria-label="HUD mouse">
-                <button type="button" data-hud-hand="razer" aria-pressed="false">Razer</button>
-                <button type="button" data-hud-hand="corsair" aria-pressed="true">Corsair</button>
-              </div>
-              <div data-native-hud id="hud-frame"></div>
-              <div class="native-hud-hidden" data-legend-hidden hidden>
-                Default legend hidden<button type="button" data-show-legend>Show legend</button>
-              </div>
-              <p
-                class="hud-explanation"
-                id="hud-explanation"
-                aria-live="polite"
-              >
-                Select a control to see what it does.
-              </p>
-              <div
-                class="sim-actions"
-                role="group"
-                aria-label="Try the selected control"
-              >
-                <button
-                  type="button"
-                  data-sim-action="hold"
-                  aria-pressed="false"
-                >
-                  Hold
-                </button>
-                <button type="button" data-sim-action="up" disabled>
-                  Wheel up ↑
-                </button>
-                <button type="button" data-sim-action="down" disabled>
-                  Wheel down ↓
-                </button>
-                <button type="button" data-sim-action="double" hidden>
-                  Double press
-                </button>
-                <button type="button" data-sim-action="reset">
-                  Reset demo
-                </button>
-              </div>
-              <div class="sim-output sim-output-hud" data-keypad-output hidden>
-                <span>Keypad text</span
-                ><output data-sim-output aria-live="off">Try a button</output
-                ><small data-sim-history></small>
-              </div>
-              <p class="hud-caption">
-                Generated from the app source. Actions run in this page only.
-                <span class="repair-key">❌</span> marks a reported
-                physical issue.
-              </p>
-            </div>
-          </div>
-          <div class="hud-features">
-            <article class="voice-feature" id="watch-and-talk">
-              <div class="voice-bars" aria-hidden="true">
-                <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-              </div>
-              <h3>YouTube pauses when I start talking</h3>
-              <p>
-                Press a top button to dictate with <a href="https://ethansk.github.io/AgentFlow/">AgentFlow</a>.
-                The YouTube video I’m watching pauses automatically, then resumes
-                when I finish — only if my setup paused it. Choose where the
-                transcript goes and keep working while it’s delivered.
-              </p>
-              <p>The pause comes from the separate AgentFlow YouTube Bridge Chrome extension and macOS helper. <a href="https://github.com/EthanSK/AgentFlow/tree/main/companions/youtube-bridge">Their source is public</a>; installing Agentic Mouse alone does not install them.</p>
-              <p><a href="https://github.com/EthanSK/agentic-mouse/blob/main/docs/YOUTUBE-BRIDGE.md" target="_blank" rel="noopener noreferrer">Setup guide <span aria-hidden="true">↗</span></a></p>
-            </article>
-            <article>
-              <h3>Controls for the app I’m using</h3>
-              <p>
-                Open app mode in Codex, Chrome or VS Code. Steer a message,
-                change browser pages, or move through code with the wheel.
-              </p>
-              <p>AgentFlow can place a short XML reference to highlighted Codex text between the words I speak before and after it. <a href="https://github.com/EthanSK/AgentFlow#real-time-context">How real-time context works</a>.</p>
-            </article>
-            <article>
-              <h3>Mouse lighting matches the mode</h3>
-              <p>
-                Utility is violet. Keys is orange. Each mouse keeps its own
-                mode, lighting and legend. Exit the mode to return to everyday
-                controls.
-              </p>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <section class="setup-section" id="setup" aria-labelledby="setup-title">
-        <div class="wrap">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">My desk setup</p>
-              <h2 id="setup-title">What’s on my desk</h2>
-            </div>
-            <p>
-              A left-handed mouse, a right-handed mouse, a big bamboo desk, and
-              a chair I can properly lounge back in.
-            </p>
-          </div>
-          <a class="setup-preview desk-setup-preview" href="https://ethansk.github.io/ethan-setup/" target="_blank" rel="noopener noreferrer">
-            <img src="./assets/ethan-setup-preview.jpg?v=__SITE_VERSION__" width="1586" height="992" alt="" loading="lazy" />
-            <span class="setup-preview-copy"><strong>Explore Ethan’s setup</strong><span>The full desk and the software I use with it.</span></span>
-            <span class="setup-preview-arrow" aria-hidden="true">↗</span>
-          </a>
-          <div class="setup-list">
-            <a
-              class="setup-item"
-              href="https://www.razer.com/gb-en/gaming-mice/razer-naga-left-handed-edition"
-              ><img
-                src="./assets/razer.webp"
-                class="setup-razer"
-                width="500"
-                height="500"
-                alt="Razer Naga"
-                loading="lazy"
-              />
+            <div class="am-explain">
+              <button type="button" class="am-key am-key-big" data-selected-key aria-label="Press the selected button"><span data-selected-number>4</span></button>
               <div>
-                <span class="setup-tag">Left hand</span>
-                <h3>Razer Naga Left-Handed Edition</h3>
-                <p>Black. Twelve side buttons.</p>
+                <p class="am-explain-title" data-explain-title>Try a button</p>
+                <p data-explain>Press any card to use it.</p>
               </div>
-              <span class="arrow" aria-hidden="true">↗</span></a
-            >
-            <a
-              class="setup-item"
-              href="https://www.corsair.com/uk/en/p/gaming-mouse/ch-9314415-ww/scimitar-elite-wireless-se-mmo-gaming-mouse-black-yellow-ch-9314415-ww"
-              ><img
-                src="./assets/corsair.webp"
-                width="1200"
-                height="1200"
-                alt="Corsair Scimitar"
-                loading="lazy"
-              />
-              <div>
-                <span class="setup-tag">Right hand</span>
-                <h3>Corsair Scimitar Elite Wireless SE</h3>
-                <p>Black and yellow. Twelve adjustable side buttons.</p>
+              <div class="am-explain-actions">
+                <button type="button" class="am-solid" data-act="up">Roll up</button>
+                <button type="button" class="am-solid" data-act="down">Roll down</button>
+                <button type="button" class="am-solid" data-act="long">Hold</button>
+                <button type="button" class="am-solid" data-act="double">Press twice</button>
               </div>
-              <span class="arrow" aria-hidden="true">↗</span></a
-            >
-            <a
-              class="setup-item"
-              href="https://www.hbada.uk/products/hbada-e3-pro-ergonomic-office-chair?variant=57072259858807"
-              ><img
-                src="./assets/hbada.webp"
-                width="1200"
-                height="1200"
-                alt="Grey Hbada E3 Pro ergonomic chair with footrest"
-                loading="lazy"
-              />
-              <div>
-                <span class="setup-tag">Lean back</span>
-                <h3>Hbada E3 Pro 2026</h3>
-                <p>Grey mesh. Recline. Footrest out.</p>
-              </div>
-              <span class="arrow" aria-hidden="true">↗</span></a
-            >
-            <a
-              class="setup-item"
-              href="https://flexispot.co.uk/next-generation-standing-desk-e7-pro"
-              ><div class="desk-icon" aria-hidden="true"></div>
-              <div>
-                <span class="setup-tag">The foundation</span>
-                <h3>FlexiSpot E7 Pro (2025)</h3>
-                <p>180 × 80 cm bamboo top. Black frame.</p>
-                <p><small>The shop page now shows the 2026 model.</small></p>
-              </div>
-              <span class="arrow" aria-hidden="true">↗</span></a
-            >
+            </div>
           </div>
-          <p class="setup-note">
-            Running on my MacBook Pro, with AgentFlow, Karabiner-Elements and
-            iCUE.<br />Product imagery and names belong to Razer, Corsair and
-            Hbada.
-          </p>
+          <p class="am-small">This is the button map from the app itself. The page only shows what each button would do and never controls your Mac. <a href="./mouse-map.html">See every button on one page</a></p>
         </div>
       </section>
 
-      <section class="creator-end" aria-labelledby="end-title">
-        <div class="wrap">
-          <p class="eyebrow">Get Agentic Mouse</p>
-          <h2 id="end-title">Try it with your own mouse</h2>
-          <p>
-            The code and setup instructions are public, so you can adapt the controls
-            for your own mouse and the apps you use.
-          </p>
-          <div class="end-actions">
-            <a class="pill" data-app-download hidden>Download for Mac</a>
-            <a class="pill" href="https://github.com/EthanSK/agentic-mouse"
-              >View the source <span aria-hidden="true">↗</span></a
-            ><a
-              class="text-link"
-              href="./setup.html"
-              >Read the setup guide <span aria-hidden="true">→</span></a
-            >
+      <section class="am-band am-setup" id="setup" aria-labelledby="setup-title">
+        <div class="am-wrap">
+          <header class="am-head">
+            <h2 id="setup-title">Put it on your mouse</h2>
+            <p>Agentic Mouse is Ethan’s own setup, made public so you can copy it and change it. Expect to spend some time setting it up by hand, or give the guide to your agent.</p>
+          </header>
+          <div class="am-setup-grid">
+            <div class="am-mice">
+              <a href="https://www.corsair.com/uk/en/p/gaming-mouse/ch-9314415-ww/scimitar-elite-wireless-se-mmo-gaming-mouse-black-yellow-ch-9314415-ww"><img src="./assets/corsair.webp?v=__SITE_VERSION__" width="1200" height="1200" alt="" loading="lazy" /><span><strong>Right hand</strong>Corsair Scimitar Elite Wireless SE</span></a>
+              <a href="https://www.razer.com/gb-en/gaming-mice/razer-naga-left-handed-edition"><img src="./assets/razer.webp?v=__SITE_VERSION__" width="500" height="500" alt="" loading="lazy" /><span><strong>Left hand</strong>Razer Naga Left-Handed Edition</span></a>
+            </div>
+            <div class="am-steps-wrap">
+              <ol class="am-steps">
+                <li><strong>Plug in one of these mice</strong><span>These are the two it was built with. Either one is enough.</span></li>
+                <li><strong>Install Karabiner-Elements</strong><span>It reads the thumb buttons. The files you need are in the guide.</span></li>
+                <li><strong>Open Agentic Mouse</strong><span>You need macOS 13 or later, and you will be asked to allow Accessibility.</span></li>
+                <li><strong>Make the buttons yours</strong><span>Point your agent at the source and tell it what you want each one to do.</span></li>
+              </ol>
+              <div class="am-actions">
+                <a class="am-solid am-solid-big" data-app-download hidden>Download for Mac</a>
+                <a class="am-solid am-solid-big" href="./setup.html">Read the setup guide</a>
+                __AGENT_SETUP_LINK__
+                <a class="text-link" href="https://github.com/EthanSK/agentic-mouse">Get the source <span aria-hidden="true">↗</span></a>
+              </div>
+              <p class="release-status">You can build it from source today. A signed download will appear here once its release checks pass.</p>
+              <p class="am-small">Speech to text needs <a href="https://ethansk.github.io/AgentFlow/">Agent Flow</a>. Corsair lighting needs the iCUE SDK. Some controls still need testing on the real mice, so read the <a href="https://github.com/EthanSK/agentic-mouse/blob/main/docs/LIMITATIONS.md">limitations</a> and <a href="https://github.com/EthanSK/agentic-mouse/blob/main/docs/LIVE-PROOF.md">what has been tested</a> first.</p>
+            </div>
           </div>
-          <p>__AGENT_SETUP_LINK__</p>
-          <p class="release-status">Source is available. A signed app download will appear here once its release checks pass.</p>
-          <details class="build-note">
-            <summary>A personal build, with a few things to know</summary>
-            <p>
-              Source builds remain available. Set up
-              Karabiner and iCUE for your own mouse. The proprietary iCUE SDK is not
-              bundled. Some controls still need physical acceptance; the
-              previews keep those marked.
-            </p>
-            <p>
-              Custom commands are designed to stop when the Mac locks or the
-              session becomes uncertain. A website demonstration is not a
-              physical acceptance test. Read the
-              <a
-                href="https://github.com/EthanSK/agentic-mouse/blob/main/docs/LIMITATIONS.md"
-                >limitations</a
-              >
-              and
-              <a
-                href="https://github.com/EthanSK/agentic-mouse/blob/main/docs/LIVE-PROOF.md"
-                >verification notes</a
-              >
-              before copying the setup.
-            </p>
-            <p>Not affiliated with Apple, Razer, Corsair, Hbada or OpenAI.</p>
-          </details>
         </div>
       </section>
 
-      <section class="skills-section" id="skills" aria-labelledby="skills-title">
-        <div class="wrap">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">The rest of my setup</p>
-              <h2 id="skills-title">Skills I use<br />with my agents</h2>
-            </div>
-            <p>Reusable instructions and small tools for how I work. Take the public ones you like, or have a look at the private workflows behind the setup.</p>
-          </div>
-          <h3 class="skills-heading">Published skills</h3>
-          <div class="skills-grid">
-              <details class="skill-card" id="skill-outstanding-items">
-                <summary>
-                  <span class="skill-platform">Codex · Claude Code</span>
-                  <h4>Outstanding Items</h4>
-                  <p>Keep the list out of the chat. Get one useful next step.</p>
-                </summary>
-                <div class="skill-detail">
-                  <p>A private, editable list keeps track of what you asked for. Adding something records it; it does not tell the agent to start.</p>
-                  <div class="skill-links"><a href="https://github.com/EthanSK/outstanding-items">GitHub <span aria-hidden="true">↗</span></a><a href="https://ethansk.github.io/outstanding-items/">Website <span aria-hidden="true">↗</span></a></div>
-                </div>
-              </details>
-              <details class="skill-card" id="skill-response-preferences">
-                <summary>
-                  <span class="skill-platform">Codex</span>
-                  <h4>Response Preferences</h4>
-                  <p>Consistent replies, useful highlights, and files you can actually read.</p>
-                </summary>
-                <div class="skill-detail">
-                  <p>Fixed meanings for markers and colours, underlined clues, and your original question above the answer. Includes a local Markdown and code editor.</p>
-                  <div class="skill-links"><a href="https://github.com/EthanSK/response-preferences">GitHub <span aria-hidden="true">↗</span></a><a href="https://ethansk.github.io/response-preferences/">Website <span aria-hidden="true">↗</span></a></div>
-                </div>
-              </details>
-              <details class="skill-card" id="skill-submit-chatgpt-feedback">
-                <summary>
-                  <span class="skill-platform">Codex · macOS verified</span>
-                  <h4>Submit ChatGPT Feedback</h4>
-                  <p>Report a problem from the conversation where it happened.</p>
-                </summary>
-                <div class="skill-detail">
-                  <p>Send feedback through the installed Codex client without a dialog taking focus. Submission needs your permission; diagnostic logs stay off by default.</p>
-                  <div class="skill-links"><a href="https://github.com/EthanSK/submit-chatgpt-feedback">GitHub <span aria-hidden="true">↗</span></a><a href="https://ethansk.github.io/submit-chatgpt-feedback/">Website <span aria-hidden="true">↗</span></a></div>
-                </div>
-              </details>
-              <details class="skill-card" id="skill-local-web-debug-mode">
-                <summary>
-                  <span class="skill-platform">Codex · Claude Code</span>
-                  <h4>Local Web Debug Mode</h4>
-                  <p>Let the agent read browser logs while you reproduce the bug.</p>
-                </summary>
-                <div class="skill-detail">
-                  <p>Temporary local logging connects the browser to the agent. Reproduce, inspect, fix, retry, then remove the temporary code.</p>
-                  <div class="skill-links"><a href="https://github.com/EthanSK/local-web-debug-mode">GitHub <span aria-hidden="true">↗</span></a></div>
-                </div>
-              </details>
-          </div>
-          <details class="skills-disclosure">
-            <summary>More published skills</summary>
-            <div class="skills-grid">
-              <details class="skill-card" id="skill-deepgram-stt">
-                <summary>
-                  <span class="skill-platform">Claude Code</span>
-                  <h4>Deepgram transcription</h4>
-                  <p>Turn voice notes and audio files into text.</p>
-                </summary>
-                <div class="skill-detail">
-                  <p>Uses your Deepgram API key and sends the selected audio to Deepgram. Supports Telegram voice notes and standalone audio files.</p>
-                  <div class="skill-links"><a href="https://github.com/EthanSK/claude-code-deepgram-stt-skill">GitHub <span aria-hidden="true">↗</span></a></div>
-                </div>
-              </details>
-              <details class="skill-card" id="skill-emoji-consistency">
-                <summary>
-                  <span class="skill-platform">Claude Code</span>
-                  <h4>Emoji Consistency</h4>
-                  <p>Keep the same emoji for the same project or task.</p>
-                </summary>
-                <div class="skill-detail">
-                  <p>Looks up a saved assignment and reuses it across sessions. This tracks named things; Response Preferences gives reply markers their fixed meanings.</p>
-                  <div class="skill-links"><a href="https://github.com/EthanSK/emoji-consistency">GitHub <span aria-hidden="true">↗</span></a></div>
-                </div>
-              </details>
-              <details class="skill-card" id="skill-self-reload-plugins">
-                <summary>
-                  <span class="skill-platform">Claude Code · macOS / Windows</span>
-                  <h4>Reload Claude plugins</h4>
-                  <p>Reconnect missing plugin tools from the running terminal session.</p>
-                </summary>
-                <div class="skill-detail">
-                  <p>Sends /reload-plugins into the Claude Code terminal. Choose the version for your operating system.</p>
-                  <div class="skill-links"><a href="https://github.com/EthanSK/claude-skill-self-reload-plugins-mac">macOS source <span aria-hidden="true">↗</span></a><a href="https://github.com/EthanSK/claude-skill-self-reload-plugins-windows">Windows source <span aria-hidden="true">↗</span></a></div>
-                </div>
-              </details>
-            </div>
-          </details>
-          <details class="skills-disclosure" id="private-skills">
-            <summary>Other skills in my setup</summary>
-            <p>These are private skills I use. The descriptions are here as ideas; their source and personal configuration are not published.</p>
-            <div class="skills-grid">
-              <details class="skill-card" id="skill-agent-handoff">
-                <summary>
-                  <span class="skill-platform">Private skill</span>
-                  <h4>Conversation handoffs</h4>
-                  <p>Continue a long conversation without losing what is left to do.</p>
-                </summary>
-                <div class="skill-detail">
-                  <p>Checks what already happened, carries over the unfinished work, and avoids repeating completed actions.</p>
-                </div>
-              </details>
-              <details class="skill-card" id="skill-use-macbook-display">
-                <summary>
-                  <span class="skill-platform">Private skills</span>
-                  <h4>Browser and display control</h4>
-                  <p>Keep agent-controlled windows on the right screen.</p>
-                </summary>
-                <div class="skill-detail">
-                  <p>Checks the target window before acting and leaves my other browser pages, displays and active media alone.</p>
-                </div>
-              </details>
-              <details class="skill-card" id="skill-macos-heads-up-notification">
-                <summary>
-                  <span class="skill-platform">Private integration</span>
-                  <h4>Completion notifications</h4>
-                  <p>Tell me what finished without pulling me out of what I am doing.</p>
-                </summary>
-                <div class="skill-detail">
-                  <p>Short native Mac notifications name the request and its result. The local notification sender is separate from the public Response Preferences skill.</p>
-                </div>
-              </details>
-              <details class="skill-card" id="skill-skill-factory">
-                <summary>
-                  <span class="skill-platform">Private skill</span>
-                  <h4>Skill Factory</h4>
-                  <p>Turn a useful repeated workflow into a maintained skill.</p>
-                </summary>
-                <div class="skill-detail">
-                  <p>Keeps the main instructions short, moves detailed procedures into references, and checks the scripts before calling the skill ready.</p>
-                </div>
-              </details>
-              <details class="skill-card" id="skill-op-agentic-refactor-skill">
-                <summary>
-                  <span class="skill-platform">Private skill</span>
-                  <h4>Refactor diff splitter</h4>
-                  <p>Review the new logic without rereading code that only moved.</p>
-                </summary>
-                <div class="skill-detail">
-                  <p>Stages unchanged relocated code and leaves new logic in the unstaged diff. Preserves the working files and takes an index snapshot first.</p>
-                </div>
-              </details>
-              <details class="skill-card" id="skill-write-user-facing-messages">
-                <summary>
-                  <span class="skill-platform">Private skill</span>
-                  <h4>Product wording</h4>
-                  <p>Write labels and explanations from what the product actually does.</p>
-                </summary>
-                <div class="skill-detail">
-                  <p>Uses my wording corrections and past examples to keep messages plain, short and accurate.</p>
-                </div>
-              </details>
-            </div>
-          </details>
-          <details class="skills-disclosure">
-            <summary>Earlier experiments</summary>
-            <p>Public source, with a couple of important limits.</p>
-            <div class="skills-experiments">
-              <article>
-                <a href="https://github.com/EthanSK/pre-commit-codex-review">Pre-Commit Codex Review <span aria-hidden="true">↗</span></a>
-                <p>An automatic Claude/Codex review loop. I disabled automatic use in my setup because of the usage cost.</p>
-              </article>
-              <article>
-                <a href="https://github.com/EthanSK/codex-file-links-open-in-ide">Codex file-link experiment <span aria-hidden="true">↗</span></a>
-                <p>A documented failed attempt to change where Codex opens file links. Reference only; I do not recommend installing the patch.</p>
-              </article>
-            </div>
-          </details>
-          <details class="skills-disclosure">
-            <summary>Related tools I have published</summary>
-            <div class="skills-experiments">
-              <article>
-                <a href="https://github.com/EthanSK/agent-bridge">Agent Bridge <span aria-hidden="true">↗</span></a>
-                <p>Let agents on your own machines exchange messages over SSH.</p>
-              </article>
-              <article>
-                <a href="https://github.com/EthanSK/ethans-delivery-rankings">Delivery Rankings <span aria-hidden="true">↗</span></a>
-                <p>A forkable dinner board with a skill for recording order history and your own ratings. Private receipt details stay out; it does not place orders.</p>
-              </article>
-            </div>
-          </details>
-        </div>
-      </section>
-      <section class="linkedin-section" id="follow" aria-labelledby="follow-title">
-        <div class="wrap linkedin-layout">
-          <a class="linkedin-icon" href="https://www.linkedin.com/in/ethansk/" aria-label="Ethan SK on LinkedIn">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286ZM5.337 7.433a2.062 2.062 0 1 1 0-4.124 2.062 2.062 0 0 1 0 4.124ZM7.119 20.452H3.555V9h3.564v11.452ZM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003Z"/></svg>
-          </a>
-          <div class="linkedin-copy">
-            <p class="eyebrow">Ethan SK · LinkedIn</p>
-            <h2 id="follow-title">More tips on the<br />agentic future.</h2>
-            <p>Follow me for more tips on the agentic future — the tools, skills and setup I use.</p>
-            <div class="linkedin-actions">
-              <a class="pill" href="https://www.linkedin.com/in/ethansk/">Follow me on LinkedIn <span aria-hidden="true">↗</span></a>
-              <a class="text-link" href="https://www.linkedin.com/in/ethansk/recent-activity/all/">See recent posts <span aria-hidden="true">↗</span></a>
-            </div>
-          </div>
-        </div>
+      <section class="am-desk-link" id="ethan" aria-label="Ethan’s setup">
+        <a href="https://ethansk.github.io/ethan-setup/">
+          <img src="./assets/ethan-setup-preview.jpg?v=__SITE_VERSION__" width="1586" height="992" alt="" loading="lazy" />
+          <span><strong>See the desk it was made for</strong>Ethan’s full setup, with the rest of the gear and software <span aria-hidden="true">↗</span></span>
+        </a>
       </section>
     </main>
-    <dialog class="speech-demo" id="speech-demo" aria-labelledby="speech-title">
-      <button type="button" id="close-speech" aria-label="Close speech demo">
-        ×
-      </button>
-      <p class="eyebrow" id="speech-hand">Top button</p>
-      <h2 id="speech-title">Activate speech mode</h2>
-      <div class="speech-wave" aria-hidden="true">
-        <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-      </div>
-      <p id="speech-example"></p>
-      <p class="speech-note">
-        The top button starts dictation with AgentFlow. In my setup, YouTube
-        pauses while I talk, then resumes the video it paused when I finish.
-        This is an example only; no microphone or video player is controlled
-        here. DPI stays at 2,750.
-      </p>
-    </dialog>
-    <footer class="site-footer">
-      <div class="wrap">
-        <span>Ethan SK · My personal setup</span
-        ><span
-          ><a href="https://ethansk.github.io/ethan-setup/">Ethan’s setup ↗</a> · <a href="https://github.com/EthanSK">More of my projects ↗</a> ·
-          Source available · Ethan Source-Available No-Sale Terms 1.1 · 2026</span
-        >
-      </div>
-      <p class="wrap">All wording on this site is AI generated. Sorry it's cringe.</p>
 
-<p class="wrap"><span>Source: <a href="https://github.com/EthanSK/agentic-mouse/blob/main/LICENSE">Ethan Source-Available No-Sale Terms 1.1</a>. Earlier releases and third-party material keep their own licenses.</span></p>
-</footer>
-    <noscript
-      ><p class="no-js-note">
-        Enable JavaScript for the interactive walkthrough, or
-        <a
-          href="https://github.com/EthanSK/agentic-mouse/blob/main/docs/MICE.md"
-          >read the mouse map</a
-        >.
-      </p></noscript
-    >
+    <footer class="am-foot">
+      <div class="am-wrap">
+        <p><strong>Made by Ethan S-K</strong></p>
+        <ul>
+          <li><a href="https://github.com/EthanSK/agentic-mouse">GitHub</a></li>
+          <li><a href="https://www.linkedin.com/in/ethansk/">LinkedIn</a></li>
+          <li><a href="https://ethansk.github.io/ethan-setup/">Ethan’s setup</a></li>
+          <li><a href="./setup.html">Setup guide</a></li>
+          <li><a href="./mouse-map.html">Every button</a></li>
+        </ul>
+        <p>Source available under the <a href="https://github.com/EthanSK/agentic-mouse/blob/main/LICENSE">Ethan Source-Available No-Sale Terms 1.1</a>. Earlier releases and third-party material keep their own licences. Mouse photos and names belong to Corsair and Razer. Not affiliated with Apple, Corsair, Razer, Google or OpenAI.</p>
+        <p>All wording on this site is AI generated. Sorry it's cringe.</p>
+      </div>
+    </footer>
 
     <script type="module" src="./release-download.mjs?v=__SITE_VERSION__"></script>
-    <script type="module" src="./showcase.js?v=__SITE_VERSION__"></script>
+    <script type="module" src="./showcase.js?v=__SITE_VERSION__" onerror="document.documentElement.classList.add('is-offline')"></script>
   </body>
 </html>

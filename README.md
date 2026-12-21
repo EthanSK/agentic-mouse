@@ -50,13 +50,13 @@ Assign Codex's Cycle speed and Increase/Decrease reasoning effort shortcuts in i
 
 ## Try the website
 
-The website is a working browser demo of the mouse controls, with a [skills directory](https://ethansk.github.io/agentic-mouse/#skills) covering other tools and workflows behind the setup:
+[Try Agentic Mouse in your browser](https://ethansk.github.io/agentic-mouse/). Drag the mouse to turn it, switch hands and press a numbered button on the mouse or its on-screen legend. For wheel actions, hold a button and scroll, or use the arrows.
 
-1. **Rotate either mouse.** Drag the models, then switch hands to try each thumb grid.
-2. **Press a mode button.** The native-style HUD opens beside the mouse with Utility, Keys, or the current app’s controls. Press Exit to return.
-3. **Try the gestures.** Hold a wheel control and use Wheel up / Wheel down. Open Keys → Keypad to type a local example.
+- [Talk to an agent](https://ethansk.github.io/agentic-mouse/#talk) and point at text or add a screenshot while dictating.
+- [Switch Codex chats](https://ethansk.github.io/agentic-mouse/#chats), adjust reasoning and pin a chat.
+- [Try window controls](https://ethansk.github.io/agentic-mouse/#windows) or [explore the controls for each app](https://ethansk.github.io/agentic-mouse/#hud).
 
-The HUD’s labels, card colours, printed-button crosswalk, repair markers, and mode transitions are generated from the native Swift source. On phones, the HUD appears below the mouse and scrolls into view when you press a key. The 3D hardware is recreated from product photographs. The demo does not control your Mac or access your microphone.
+The legend gets its labels, colours, printed button numbers, repair markers and mode changes from the native Swift source. The 3D models are based on product photographs. All examples run on the page. They leave your microphone and other apps alone.
 
 My interactive room now lives in [Ethan’s setup](https://ethansk.github.io/ethan-setup/), with its own [repository and setup inventory](https://github.com/EthanSK/ethan-setup). Scroll or pinch to zoom, drag to look around, and click the hardware or screens to explore them. This repository remains the source of truth for Agentic Mouse, its HUD and the mouse controls used by both websites.
 

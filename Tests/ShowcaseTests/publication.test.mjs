@@ -1,0 +1,108 @@
+// Exercise the actual Pages output, including all setup documents. Run with make test-site. — GPT-6.3 Astra
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { guides } from '../../Site/render-setup.mjs';
+
+const site = new URL('../../.build.noindex/site/', import.meta.url);
+const read = path => readFileSync(new URL(path, site), 'utf8');
+const home = 'https://ethansk.github.io/agentic-mouse/';
+const pages = ['index.html', 'mouse-map.html', ...guides.map(guide => guide.page)];
+
+test('each public page has one matching share preview and appears in the sitemap', () => {
+  const sitemap = read('sitemap.xml');
+  const version = read('index.html').match(/simulator-data\.json\?v=([a-f0-9]{16})/)[1];
+  for (const path of pages) {
+    const page = read(path);
+    const url = path === 'index.html' ? home : home + path;
+    const tags = [...page.matchAll(/<meta (?:property|name)="([^"]+)" content="([^"]+)"\s*\/>/g)];
+    const value = key => {
+      const results = tags.filter(tag => tag[1] === key);
+      assert.equal(results.length, 1, path + ' ' + key);
+      return results[0][2];
+    };
+    assert.ok(sitemap.includes('<loc>' + url + '</loc>'), path);
+    assert.ok(page.includes('<link rel="canonical" href="' + url + '"'), path);
+    assert.equal(value('og:url'), url);
+    assert.equal(value('og:type'), 'website');
+    assert.equal(value('twitter:card'), 'summary_large_image');
+    assert.equal(value('og:image'), home + 'assets/social-card.png?v=' + version);
+    // Markdown and Python encode apostrophes differently in double-quoted attributes. — GPT-6.3 Astra
+    assert.equal(value('og:title').replaceAll('&#x27;', "'"), page.match(/<title>([^<]+)<\/title>/)[1]);
+    assert.equal(value('og:description'), value('description'));
+    for (const key of ['title', 'description', 'image', 'image:alt']) {
+      assert.equal(value('twitter:' + key), value('og:' + key));
+    }
+    assert.doesNotMatch(page, /__(?:SHARE_TAGS|SITE_VERSION|AGENT_SETUP_LINK)__/);
+  }
+});
+
+test('published routes and local assets resolve beneath the Pages project path', () => {
+  for (const path of pages) {
+    const page = read(path);
+    for (const [, href] of page.matchAll(/(?:href|src)="([^"]+)"/g)) {
+      const url = new URL(href, home + path);
+      if (!url.href.startsWith(home)) continue;
+      const file = url.pathname.slice(new URL(home).pathname.length) || 'index.html';
+      assert.ok(existsSync(new URL(file, site)), path + ' links to missing ' + file);
+      if (url.hash && file.endsWith('.html')) {
+        const id = decodeURIComponent(url.hash.slice(1));
+        assert.ok(read(file).includes('id="' + id + '"'), path + ' links to missing ' + href);
+      }
+    }
+  }
+});
+
+test('each example still teaches the action assigned to that button on both mice', () => {
+  // If Swift moves a control, update the story and its gesture together before publishing. — GPT-6.3 Astra
+  const { sources } = JSON.parse(read('simulator-data.json'));
+  const page = read('index.html');
+  for (const source of Object.values(sources)) {
+    const { defaults, modes } = source;
+    for (const [section, mode, expected] of [
+      ['talk', defaults.codex, ['top', 'screenshotPaste', 'Enter']],
+      ['chats', modes.codex, ['codexChatHistory', 'codexReasoningEffort', 'Pin/Unpin', 'Voice mode']],
+      ['watch-and-talk', defaults.codex, ['youtubeScrub', 'top']],
+      ['windows', modes.utility, ['magnetWindow', 'spaces', 'systemOverview', 'zoom']],
+      ['engineers', defaults.vsCode, ['Next · Eyes', 'Previous · Eyes']],
+    ]) {
+      const scene = page.split('id="' + section + '"')[1].split('</section>')[0];
+      const gesture = [...scene.matchAll(/data-move="(\w+)"/g)].map(([, key]) => {
+        if (key === 'top') return key;
+        const control = mode.controls.find(entry => entry.cell === Number(key));
+        return control.wheel?.id ?? control.title;
+      });
+      assert.deepEqual(gesture, expected, source.name + ' ' + section);
+    }
+  }
+});
+
+test('saved website, reference links and browser modules follow the published homepage', () => {
+  const page = read('index.html');
+  const manifest = JSON.parse(read('site.webmanifest'));
+  const theme = page.match(/name="theme-color" content="([^"]+)"/)[1];
+  assert.equal(manifest.theme_color, theme);
+  assert.equal(manifest.background_color, theme);
+  assert.equal(manifest.description, page.match(/name="description" content="([^"]+)"/)[1]);
+  const readme = readFileSync(new URL('../../README.md', import.meta.url), 'utf8');
+  for (const [, id] of readme.matchAll(/ethansk\.github\.io\/agentic-mouse\/#([a-z-]+)/g)) {
+    assert.ok(page.includes('id="' + id + '"'), 'Missing section ' + id);
+  }
+  const version = page.match(/simulator-data\.json\?v=([a-f0-9]+)/)[1];
+  for (const name of ['showcase.js', 'mouse-stage.mjs', 'workflows.mjs', 'thumb-input.mjs', 'map.mjs']) {
+    const code = read(name);
+    assert.doesNotMatch(code, /__SITE_VERSION__/);
+    for (const [, path, tag] of code.matchAll(/"\.\/([\w-]+\.mjs)([^"]*)"/g)) {
+      assert.ok(existsSync(new URL(path, site)), name + ' uses ' + path);
+      assert.equal(tag, '?v=' + version);
+    }
+  }
+});
+
+test('the searchable map explains each gesture even with scripts turned off', () => {
+  const reference = read('mouse-map.html');
+  assert.equal(/<td><\/td>|Hold and <|__MAP_SECTIONS__/.test(reference), false);
+  assert.match(reference, /Tap or hold 3/);
+  assert.match(reference, /Press twice to stage and open the next change/);
+  assert.match(reference, /Hold and roll down for Paste screenshot/);
+});

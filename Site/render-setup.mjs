@@ -5,10 +5,10 @@ import { posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const guides = [
-  { source: "SETUP-GUIDE.md", page: "setup.html" },
-  { source: "AGENT-SETUP.md", page: "agent-setup.html" },
-  { source: "REPRODUCE.md", page: "reproduce.html" },
-  { source: "SETUP.md", page: "setup-reference.html" },
+  { source: "SETUP-GUIDE.md", page: "setup.html", description: "Prepare a Razer Naga or Corsair Scimitar for Agentic Mouse and check the buttons on your Mac." },
+  { source: "AGENT-SETUP.md", page: "agent-setup.html", description: "Help someone set up their own mouse, apps and shortcuts while keeping their existing settings." },
+  { source: "REPRODUCE.md", page: "reproduce.html", description: "Copy a setup prompt for your coding agent and download the rules, bindings and example settings." },
+  { source: "SETUP.md", page: "setup-reference.html", description: "Build Agentic Mouse, configure Karabiner and connect the apps you use." },
 ];
 
 const downloads = {
@@ -69,7 +69,9 @@ export function renderSetupPages(root, revision) {
   const escape = new MarkdownIt().utils.escapeHtml;
   const pages = Object.fromEntries(documents.map((guide) => {
     const navigation = documents.map((item) => `<a href="./${item.page}"${item.page === guide.page ? ' aria-current="page"' : ""}>${escape(item.title)}</a>`).join("\n");
-    const html = template.replaceAll("__GUIDE_TITLE__", escape(guide.title))
+    const pageTitle = guide.title.includes("Agentic Mouse") ? guide.title : guide.title + " · Agentic Mouse";
+    const html = template.replaceAll("__GUIDE_TITLE__", escape(pageTitle))
+      .replace("__GUIDE_DESCRIPTION__", escape(guide.description))
       .replace("__GUIDE_NAV__", navigation).replace("__GUIDE_CONTENTS__", guide.contents)
       .replace("__GUIDE_BODY__", guide.body)
       .replaceAll("__GUIDE_SOURCE__", guide.source).replaceAll("__SOURCE_REVISION__", revision)

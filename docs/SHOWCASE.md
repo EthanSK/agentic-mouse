@@ -6,27 +6,23 @@ Build with `make test-site`, then serve `.build.noindex/site`. GitHub Actions ru
 
 `Sources/ShowcaseExporter` links `ScimitarKit` and exercises the real `ModePickerCoordinator` with inert leases, manual clocks, and recording HUDs. It exports the reachable mode graph, labels, colours, repair markers, physical crosswalk, wheel descriptions, app list, and keypad groups. No native configuration, installed app icons, hardware connection, or private preferences are read.
 
-`docs/simulator.mjs` consumes that generated graph. Both hands keep their own mode and Default-legend state. Automatic app mode follows the browser’s Current app selector; manual selection stays fixed, including through Chrome’s website submenu. Keypad text and action feedback are disposable browser examples. Third-party apps, OS actions, external bridge execution, and the native input security system are not emulated. The hero and controls chapter load the same separately authored Naga Left-Handed Edition and Scimitar Elite Wireless SE meshes. Each physical key carries only its printed number; the browser resolves its action through the native crosswalk. The hardware geometry is a photo-based reconstruction, not manufacturer CAD or an automatic scan.
+`docs/simulator.mjs` consumes that generated graph. Both hands keep their own mode and Default-legend state. Automatic app mode follows the app selector; manual selection stays fixed, including through Chrome’s website submenu. Keypad text and action feedback are disposable browser examples. Third-party apps, OS actions, external bridge execution, and the native input security system are not emulated. The homepage loads separately authored Naga Left-Handed Edition and Scimitar Elite Wireless SE meshes. Each physical key carries only its printed number; the browser resolves its action through the native crosswalk. The hardware geometry is a photo-based reconstruction, not manufacturer CAD or an automatic scan.
 
 `Scripts/build-site.py` writes `.build.noindex/site`, including generated `simulator-data.json` and a no-JavaScript full map. It applies a content-derived cache version to the homepage, CSS and browser modules. The published data identifies the exact source commit; uncommitted native work is not silently bundled into a deployment. The historical `docs/script.js` table is no longer consumed by the homepage or the generated full map. Do not use it as the showcase’s source of truth.
 
-The Three.js chapter renders on scroll, resize and interaction, with a capped
-pixel ratio. Its camera world matrix must be current **before** projecting HTML
-buttons: projecting before the first render can place focus targets far outside
-the chapter. Keyboard testing caught that failure. The enclosing chapter uses
-`overflow: clip`, which does not create a hidden scroll container. Keep the HTML
-grid usable if WebGL is unavailable. The scroll tour permanently yields after
-visitor input; mobile and reduced-motion layouts have no long pinned chapter.
+The interactive mouse lives in `mouse-stage.mjs`. Its Three.js camera world matrix must be current **before** projecting the speech switch and button positions. Keep ordinary vertical scrolling available. The shared motion helper pauses off screen and yields to visitor input. The stage adapts pixel density to measured frame times and respects reduced motion. The two-mouse viewer on Ethan’s setup still uses `hero-mice.mjs`.
+
+Each example in `workflows.mjs` uses an independent simulator. The displayed numbers come from the hand’s exported crosswalk, including after a hand change. The scenes illustrate dictation, Codex, background playback, window control and Better Git with local examples. They neither request microphone access nor send input to other apps. `thumb-input.mjs` handles pointer, keyboard, cancellation and wheel gestures. Only an active hold takes the wheel. The number row works in the visible example and can be switched off.
+
+`Scripts/build-site.py` derives the sitemap, page previews and web app metadata from the rendered pages. Edit the original page title or description, then rebuild. The complete map works without JavaScript. Its optional search filters the generated rows.
 
 ## Native HUD preview
 
-The controls chapter and HUD section share `docs/native-hud.mjs`. A physical mouse
-key, HUD card, or keyboard activation updates both views through the same simulator.
+The homepage and full interactive legend share `docs/native-hud.mjs`. A physical mouse key, HUD card or keyboard activation updates both views through the same simulator.
 The browser renders the native 4 × 3 hierarchy: action titles above printed source
 labels, navigation colours, quieter opaque action fills, selection borders, repair
 crosses, the mode footer, and Keypad cycles with the pending character highlighted.
-The main HUD sits beside the mouse on desktop and below it on phones. Phone key
-activation scrolls only enough to bring the HUD into view. The native application
+The main HUD sits beside the mouse on desktop and below it on phones. The native application
 and the visitor's Mac are never controlled.
 
 `ShowcaseExporter` derives card colours from `ModeHUDCardColors`, borders from
@@ -57,10 +53,7 @@ Browser dependencies are pinned and served from `lib/`, without runtime CDN impo
   spatial index for exact mesh picking, so each frame does not scan every triangle
   twelve times. MIT; see `lib/THREE-MESH-BVH-LICENSE.txt`. The bundled module exports
   only `MeshBVH` and `acceleratedRaycast`, with Three.js kept external.
-- [GSAP 3.15.0](https://www.npmjs.com/package/gsap/v/3.15.0): GSAP and ScrollTrigger.
-  Their distribution headers retain the copyright and
-  [GSAP Standard License](https://gsap.com/standard-license/) reference.
-- [Manrope](https://fonts.google.com/specimen/Manrope), loaded through Google Fonts,
+- [Archivo](https://fonts.google.com/specimen/Archivo), loaded through Google Fonts,
   with a system sans-serif fallback.
 
 The repository's [Ethan Source-Available No-Sale Terms 1.1 terms](../LICENSE) cover only its first-party code, not third-party trademarks,
@@ -68,14 +61,7 @@ photography or separately licensed dependencies.
 
 ## Rebuild the 3D hardware
 
-The browser loads two compressed GLB assets from `models/`. They are shared between
-both hero views and the side-button chapter. The default side view faces the thumb
-buttons; Reset view restores that orientation. Returning to the controls chapter
-starts on the right mouse, unless a hero key explicitly opens the left mouse's
-action. Keyboard focus lights the physical key rather than drawing a flat square
-over its angled face. A hidden key cannot intercept a
-click through the shell. Product photographs and an HTML button grid remain usable
-when WebGL or model loading is unavailable.
+The browser starts with the Corsair and loads the left-handed Razer GLB on request. The opening view faces the thumb buttons. Drag the shell or use the arrow keys to turn it. Home, a double click on the shell or the reset control restores that orientation. A hidden key cannot intercept a click through the shell. Keep product photos and the HTML legend usable if WebGL or a model is unavailable.
 
 To change the physical reconstruction, use Blender 5.2 and run:
 
@@ -98,14 +84,13 @@ linked below, including Razer Gallery 2/4/5 and Corsair SE images 1/4/5.
 
 ## Images
 
-Every displayed image retains its source aspect ratio. Hardware thumbnails use
-`object-fit: contain`; the lounge reveal clips the frame without stretching it.
+Keep the original proportions of product photos. These credits include artwork retained from earlier versions of the site.
 
 - `corsair.webp`: [Corsair Scimitar Elite Wireless SE product image](https://assets.corsair.com/image/upload/c_scale,q_auto,w_1200/products/Gaming-Mice/CH-9314415-WW/gallery/SCIMITAR_ELITE_SE_BLK-YLO_01.png).
 - `razer.webp`: [Razer Naga Left-Handed Edition thumbnail](https://medias-p1.phoenix.razer.com/sys-master-phoenix-images-container/h09/hba/9529652346910/naga-left-handed-2-500x500.png), used only at small sizes.
 - `razer-angled.webp`: AI-assisted background replacement of Razer's high-resolution
   Gallery 3 photograph from the [official product gallery](https://www.razer.com/gaming-mice/razer-naga-left-handed-edition/RZ01-03410100-R3M1).
-  The light background blends into the hero; the physical grid remains in its
+  In the earlier hero, the light background blended into the page; the physical grid remains in its
   original left-handed orientation. It is a presentation image, not a mapping source.
 - `razer-side.webp`: Gallery 4 from the same official Razer product gallery, converted
   to WebP without changing its proportions, used as the thumb-grid reference inset.
@@ -118,10 +103,8 @@ Every displayed image retains its source aspect ratio. Hardware thumbnails use
   The final image was generated afresh from those two original photos, without
   feeding earlier AI composites back into the face reference.
   The reclining pose and chair are AI reimagined. Both mice rest on the main
-  desktop, with one in use and the other parked beside it. The image
-  remains labelled as AI on the page; it is not a documentary photograph or a
-  live application screenshot. Private photo-library originals stay outside the
-  repository. The image URL uses the site's content version for browser updates.
+  desktop, with one in use and the other parked beside it. Identify this image as AI-generated wherever used. Private photo-library originals stay outside the
+  repository.
 
 Product photography and names remain the property of their respective owners.
 Original private identity reference files, native configuration, review transcripts,
@@ -138,8 +121,7 @@ desktop. The Corsair invoice confirms
 `CH-9314415-WW` (black/yellow), the Razer order names the Naga Left-Handed Edition,
 and the Hbada order confirms the grey E3 Pro 2026 with footrest. The chair URL selects
 that exact variant. FlexiSpot has replaced the original product page with the 2026
-revision, so the site explicitly identifies Ethan's 2025 model and the link's
-limitation. Keep private receipts, invoice files and order URLs outside Git.
+revision, so distinguish Ethan’s 2025 model when citing the replacement page. Keep private receipts, invoice files and order URLs outside Git.
 
 The build advances asset cache versions automatically. After publication, verify
 the exact live HTML, modules and generated data against the build artifact. A website preview cannot prove physical mouse
