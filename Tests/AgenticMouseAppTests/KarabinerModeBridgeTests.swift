@@ -81,8 +81,10 @@ final class KarabinerModeBridgeTests: XCTestCase {
     func testAcknowledgedWriteSurvivesStalledTeardownAndReapsOnlyItsChild() throws {
         let helper = try makeAcknowledgementHelper("printf '%s\\n' \"$payload\"\nexec /bin/sleep 30\n")
         let started = ProcessInfo.processInfo.systemUptime
+        // Use the production deadline. A busy Mac can spend 250 ms just
+        // starting a fresh shell, before the teardown being tested. — GPT-6.3 Astra
         try KarabinerCLIVariableUpdate.run(executablePath: helper.path, variables: ["lease": 123],
-                                           timeout: 0.25, supportsAcknowledgedInput: true)
+                                           supportsAcknowledgedInput: true)
         XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - started, 2)
         let pid = try XCTUnwrap(Int32(String(contentsOf: temporaryDirectory.appendingPathComponent("ack-child.pid"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
         XCTAssertEqual(kill(pid, 0), -1)
@@ -149,12 +151,15 @@ final class KarabinerModeBridgeTests: XCTestCase {
         try "#!/bin/sh\nprintf '%s\\n' \"$1\" >> '\(calls.path)'\nexec /bin/sleep 30\n"
             .write(to: helper, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: helper.path)
+        // Include cold process startup in the same budget the real probe gets. — GPT-6.3 Astra
+        let started = ProcessInfo.processInfo.systemUptime
         XCTAssertThrowsError(try KarabinerCLIVariableUpdate.run(executablePath: helper.path,
-            variables: ["lease": 123], timeout: 0.25)) { error in
+            variables: ["lease": 123])) { error in
             guard case KarabinerModeBridgeError.commandLineTimedOut = error else {
                 return XCTFail("Expected a bounded probe failure, got \(error)")
             }
         }
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - started, 2)
         XCTAssertEqual(try String(contentsOf: calls, encoding: .utf8), "--help\n")
     }
 

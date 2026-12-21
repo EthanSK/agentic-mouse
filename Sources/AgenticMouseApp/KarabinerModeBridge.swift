@@ -340,6 +340,31 @@ enum KarabinerCLIVariableUpdate {
     private static var capabilities: [String: Bool] = [:]
 }
 
+/// Ethan's 11 + wheel click is already complete when Karabiner
+/// sees the second press. Never reclassify it using delivery time. — GPT-6.3 Astra
+struct NextWindowCommand: Decodable {
+    let source: MouseSource
+    private let command: String
+    private let physicalCell: PhysicalCell
+
+    private enum CodingKeys: String, CodingKey {
+        case command, source
+        case physicalCell = "physical_cell"
+    }
+
+    static func decode(_ data: Data) -> Self? {
+        guard let value = try? JSONDecoder().decode(Self.self, from: data),
+              value.command == "agentic_mouse_next_window",
+              value.physicalCell == .switchApp, value.source.isPhysicalAdapter else { return nil }
+        return value
+    }
+
+    func action(inDefaultMode: Bool, inputAge: TimeInterval) -> ModeUtilityAction? {
+        guard inDefaultMode, (0...0.5).contains(inputAge) else { return nil }
+        return .cycleCurrentAppWindows
+    }
+}
+
 /// Receives Karabiner 16 `send_user_command` payloads over its documented
 /// UNIX datagram endpoint. A lock marker prevents this app from stealing a
 /// socket owned by another user-command server; only its own stale crash socket

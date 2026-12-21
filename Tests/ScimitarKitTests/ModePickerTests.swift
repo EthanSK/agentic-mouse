@@ -112,7 +112,7 @@ final class ModePickerTests: XCTestCase {
                 guard case .consume(let step) = wheel.route(verticalDelta: delta, isContinuous: false),
                       let action = step.control.spotifyVolumeAction(for: step.direction) else { return XCTFail("missing held action") }
                 XCTAssertEqual(step.source, source)
-                XCTAssertEqual(action, StandardAppMode.spotifyVolumeAction(for: step.direction))
+                XCTAssertEqual(action, StandardAppMode.spotifyVolumeAction(for: delta < 0 ? .up : .down))
                 guard case .consume = wheel.route(verticalDelta: -delta, isContinuous: false)
                 else { return XCTFail("volume must accept reversal") }
                 selectSpotifyVolume(.release)

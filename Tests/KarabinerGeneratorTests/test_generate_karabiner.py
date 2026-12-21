@@ -761,19 +761,16 @@ class KarabinerGeneratorTests(unittest.TestCase):
             switch_app = next(
                 item for item in rule["manipulators"]
                 if item.get("from", {}).get("key_code") == switch_key
-                and "to_if_held_down" in item
                 and device in item.get("conditions", [])
+                and any(e.get("key_code") == "tab" for e in item.get("to_after_key_up", []))
             )
+            self.assertNotIn("to_if_held_down", switch_app)
+            self.assertNotIn("parameters", switch_app)
+            self.assertEqual([e.get("key_code") for e in switch_app["to"]], [None])
             self.assertEqual(
-                [
-                    {key: value for key, value in event.items() if key != "conditions"}
-                    for event in switch_app["to_if_held_down"]
-                    if "key_code" in event
-                ],
-                [
-                    {"key_code": "tab", "modifiers": ["left_command"], "repeat": False},
-                    {"key_code": "left_command", "repeat": True},
-                ],
+                [{k: v for k, v in event.items() if k != "conditions"}
+                 for event in switch_app["to_after_key_up"] if "key_code" in event],
+                [{"key_code": "tab", "modifiers": ["left_command"], "repeat": False}],
             )
 
     def test_recording_buttons_send_balanced_agent_flow_commands_with_session_checks(self):

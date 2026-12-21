@@ -312,7 +312,9 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
         for direction: WheelChordDirection
     ) -> StandardAppModeAction? {
         guard self == .spotifyVolume || self == .spotifyUtilityVolume else { return nil }
-        return StandardAppMode.spotifyVolumeAction(for: direction)
+        // Ethan's “up is down” affected both Spotify cards. Convert the
+        // ratchet once so the shortcut, feedback and map agree. — GPT-6.3 Astra
+        return StandardAppMode.spotifyVolumeAction(for: direction == physicalUpDirection ? .up : .down)
     }
 
     public func mediaTrackAction(for direction: WheelChordDirection) -> MediaTrackAction? {
@@ -477,10 +479,10 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
         switch self {
         case .windowWidth, .windowHeight, .chromeVSCodeLayout, .youtubeScrub, .codexResponseSpeed,
              .codexReasoningEffort, .vsCodeCursorHistory, .vsCodeStageRange, .codexPin, .claudePin,
-             .screenshotPaste, .applicationWindows:
+             .screenshotPaste, .applicationWindows, .spotifyVolume, .spotifyUtilityVolume:
             return .down
         case .horizontalScroll, .youtubeVolume, .brightness, .zoom, .clipboard, .systemOverview,
-             .cycleWindows, .magnetWindow, .spaces, .mediaTracks, .chromeTabs, .spotifyVolume, .spotifyUtilityVolume,
+             .cycleWindows, .magnetWindow, .spaces, .mediaTracks, .chromeTabs,
              .codexChatHistory, .claudeTabs:
             return .up
         }

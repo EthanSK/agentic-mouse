@@ -401,6 +401,70 @@ final class ModeUtilityActionExecutorTests: XCTestCase {
         ))
     }
 
+    func testDevelopmentGestureTraceNeedsLocalOptInIsBoundedAndExpiresAcrossRelaunch() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        // Use the same epoch as the install receipt. Adding three hours to
+        // an unconverted Date can land one floating-point step before expiry.
+        // Found and fixed by GPT-6.3 Astra.
+        let start = Date().timeIntervalSince1970
+        let now = Date(timeIntervalSince1970: start)
+        let seed = "123 \(start)\n"
+        func load(_ age: TimeInterval = 0) -> DevelopmentGestureTrace? {
+            DevelopmentGestureTrace(file: file, build: "123", now: now.addingTimeInterval(age))
+        }
+        XCTAssertNil(load())
+        try seed.write(to: file, atomically: true, encoding: .utf8)
+        let trace = try XCTUnwrap(load())
+        for _ in 0..<131 { trace.record(.nextWindow, .sent, source: .corsair) }
+        let bounded = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertEqual(bounded.split(separator: "\n").count, 129)
+        XCTAssertTrue(bounded.hasSuffix("corsair nextWindow sent\n"))
+        let restarted = try XCTUnwrap(load(10_799))
+        let deadline = Date(timeIntervalSince1970: start + 10_800)
+        restarted.expireIfNeeded(now: deadline.addingTimeInterval(-0.001))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        restarted.expireIfNeeded(now: deadline)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        trace.record(.nextWindow, .failed)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        try seed.write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertNil(load(10_801))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        try seed.write(to: file, atomically: true, encoding: .utf8)
+        let cancelled = try XCTUnwrap(load())
+        try FileManager.default.removeItem(at: file)
+        cancelled.record(.spotifyUp, .sent)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    func testNextWindowPressPostsOneNativeCycleOnlyWhileFreshAndInDefault() throws {
+        for source in MouseSource.allCases {
+            let payload = #"{"command":"agentic_mouse_next_window","source":"\#(source.rawValue)","physical_cell":11}"#
+            let command = try XCTUnwrap(NextWindowCommand.decode(Data(payload.utf8)))
+            XCTAssertEqual(command.source, source)
+            XCTAssertNil(command.action(inDefaultMode: false, inputAge: 0))
+            XCTAssertNil(command.action(inDefaultMode: true, inputAge: 1))
+            XCTAssertNil(command.action(inDefaultMode: true, inputAge: -1))
+            // Delivery time is only a freshness guard. Holding 11 never arms an app switcher.
+            let action = try XCTUnwrap(command.action(inDefaultMode: true, inputAge: 0.2))
+            XCTAssertEqual(action, .cycleCurrentAppWindows)
+            var posts: [[SyntheticKeyboardChordPoster.Event]] = []
+            let executor = ModeUtilityActionExecutor(postKeyboardChord: { posts.append($0); return true },
+                                                     accessibilityTrusted: { true })
+            try executor.perform(action, source: source).get()
+            XCTAssertEqual(posts.count, 1)
+            let events = try XCTUnwrap(posts.first)
+            XCTAssertEqual(events.map(\.keyCode), [55, 50, 50, 55])
+            XCTAssertEqual(events.map(\.flags), [[.maskCommand], [.maskCommand], [.maskCommand], []])
+            for invalid in [payload.replacingOccurrences(of: "11", with: "8"),
+                            payload.replacingOccurrences(of: source.rawValue, with: "wand"),
+                            payload.replacingOccurrences(of: "next_window", with: "another_action")] {
+                XCTAssertNil(NextWindowCommand.decode(Data(invalid.utf8)))
+            }
+        }
+    }
+
     func testCommandShortcutsSendOneCycleAndRespectInputGates() {
         for (action, key) in [(ModeUtilityAction.selectAll, CGKeyCode(0)), (.save, CGKeyCode(1)), (.cycleCurrentAppWindows, CGKeyCode(50))] {
             var events: [SyntheticKeyboardChordPoster.Event] = []

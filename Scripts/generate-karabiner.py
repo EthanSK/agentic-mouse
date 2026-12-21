@@ -678,37 +678,33 @@ def switch_window_routes(
     """
     own = _binding_variable(pressed["id"])
     partner = _binding_variable(held["id"])
-    wheel_second = pressed["action"] == "play-pause-current-media"
     conditions = pressed["conditions"]
     unambiguous = [
         {"type": "expression_if", "expression": f"{_binding_variable(binding['id'])} == 0"}
         for binding in other_switch_apps
     ]
 
-    def chord(state: int) -> dict[str, Any]:
-        # Ethan's “just switching to the next window” starts on the first click.
-        # Only an open app chooser needs Command-Escape before Command-grave.
-        # Found and fixed by GPT-6.3 Astra.
-        events = []
-        if state == 4:
-            events.append({"key_code": "escape", "modifiers": ["left_command"], "repeat": False})
-        events.append({"key_code": "grave_accent_and_tilde", "modifiers": ["left_command"], "repeat": False})
-        modifiers = ({"mandatory": ["left_command"], "optional": ["caps_lock"]}
-                     if state == 4 else {"optional": ["caps_lock", "left_command"]})
-        return {
-            "type": "basic", "from": {**pressed["from"], "modifiers": modifiers},
+    # Ethan's quick and held clicks both mean “next window”. Wait only for
+    # the second button, never a timer. State 1 is pending, 2 is claimed.
+    # Command-Tab belongs exclusively to an unclaimed release. — GPT-6.3 Astra
+    source = pressed["id"].split("-", 1)[0]
+    routes = []
+    for state in (1, 2):
+        routes.append({
+            "type": "basic",
+            "from": {**pressed["from"], "modifiers": {"optional": ["caps_lock", "left_command"]}},
             "conditions": conditions + unambiguous + [
                 {"type": "variable_if", "name": partner, "value": state},
             ],
-            "to": [*events,
-                   {"set_variable": {"name": partner, "value": 2}},
-                   {"set_variable": {"name": own, "value": 2}}],
+            "to": [
+                {"set_variable": {"name": partner, "value": 2}},
+                {"set_variable": {"name": own, "value": 2}},
+                {"send_user_command": {"payload": {
+                    "command": "agentic_mouse_next_window", "source": source, "physical_cell": 11,
+                }}, "repeat": False},
+            ],
             "to_after_key_up": [{"set_variable": {"name": own, "value": 0}}],
-        }
-
-    routes = [chord(1), chord(2)]
-    if wheel_second:
-        routes.append(chord(4))
+        })
     # Never fall through to a solo action for an ambiguous chord.
     routes.append({
         "type": "basic", "from": copy.deepcopy(pressed["from"]),
@@ -840,7 +836,7 @@ def build_documents(
                 runtime_route = copy.deepcopy(route)
                 # During a mode transition consume an outstanding 11's wheel
                 # click without playing media. Never take a mode's cell 11.
-                if binding is switch_app or any("key_code" in e for e in route["to"]):
+                if binding is switch_app or any("send_user_command" in e for e in route["to"]):
                     for expression in lease_exclusions_by_binding.get(switch_app["id"], []):
                         runtime_route["conditions"].append({"type": "expression_unless", "expression": expression})
                 proof_grouped[binding["rule"]].append((sort_id, runtime_route))

@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private let logSink: LogSink
+    private let gestureTrace = DevelopmentGestureTrace.installed()
     private var log: Log
     private var runtimeRetention = ApplicationRuntimeRetention()
 
@@ -942,6 +943,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func systemDidWake(_ notification: Notification) {
+        gestureTrace?.expireIfNeeded()
         let now = ProcessInfo.processInfo.systemUptime
         guard wakeRecoveryGate.shouldRecover(at: now) else {
             log.debug("coalesced duplicate screen/system wake recovery")
@@ -2915,6 +2917,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ) {
         DispatchQueue.main.async { [weak self] in
             guard let self, self.mouseCommandsAllowed else { return }
+            let event: DevelopmentGestureTrace.Event = step.direction == step.control.physicalUpDirection ? .spotifyUp : .spotifyDown
             let result = self.applicationShortcutDispatcher.perform(
                 StandardAppModeShortcutResolver.shortcut(for: action),
                 targetBundleIdentifier: AppSpecificTarget.spotify.bundleIdentifier,
@@ -2922,12 +2925,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
             switch result {
             case .success:
+                self.gestureTrace?.record(event, .sent, source: step.source)
                 self.log.info(
                     "Spotify \(action.title.lowercased()) ratchet \(step.detentCount) posted from "
                         + "\(step.source.displayName) wheel chord"
                 )
                 self.flashWheelActionFeedback(step)
             case .failure(let error):
+                self.gestureTrace?.record(event, .failed, source: step.source)
                 self.modeHUDPresenters[step.source]?.flashProblem(error.description)
                 self.flashWheelActionFeedback(
                     step,
@@ -3495,6 +3500,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     let direction = self.vsCodeStagePreviewPlay.lastDirection(for: command.source)?.rawValue ?? "none"
                     let started = self.vsCodeStagePreviewPlay.pressWheel(source: command.source, inputTime: inputTime)
                     self.log.notice("Better Git review Play wheel click from \(command.source.displayName) \(started ? "requested" : "ignored"); hostReady=\(hostReady), holdActive=\(holdActive), inputAgeMs=\(ageMs), direction=\(direction)")
+                    return
+                }
+                if let command = NextWindowCommand.decode(data) {
+                    let age = ProcessInfo.processInfo.systemUptime - inputTime
+                    guard let action = command.action(inDefaultMode: self.isDefaultWheelContext(command.source),
+                                                      inputAge: age) else {
+                        self.gestureTrace?.record(.nextWindow, .rejected, source: command.source)
+                        return
+                    }
+                    switch self.modeUtilityActionExecutor.perform(action, source: command.source) {
+                    case .success:
+                        self.gestureTrace?.record(.nextWindow, .sent, source: command.source)
+                    case .failure(let error):
+                        self.gestureTrace?.record(.nextWindow, .failed, source: command.source)
+                        self.log.notice("Next window shortcut failed: \(error)")
+                    }
                     return
                 }
                 if let command = try? YouTubePlaybackToggleCommand.decode(data) {

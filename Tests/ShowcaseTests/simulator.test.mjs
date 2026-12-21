@@ -116,6 +116,18 @@ test("Utility 5 opens Intelligence on demand and Utility 8 adjusts Spotify volum
   }
 });
 
+test("both Spotify controls display the physical scroll direction on each mouse", () => {
+  for (const hand of ["corsair", "razer"]) {
+    for (const mode of ["spotify", "utility"]) {
+      const { wheel } = map.sources[hand].modes[mode].controls.find(
+        item => item.wheel?.id === (mode === "spotify" ? "spotifyVolume" : "spotifyUtilityVolume"),
+      );
+      assert.equal(wheel.up, "Volume up");
+      assert.equal(wheel.down, "Volume down");
+    }
+  }
+});
+
 test("left/right modes and Default legend toggles remain independent", () => {
   const simulator = new MouseSimulator(map);
   const legendCell = simulator.mode.controls.find(

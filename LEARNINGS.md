@@ -4217,7 +4217,7 @@ Check the translated shortcuts in both press orders and with the chooser
 already open. Use the [Chrome window and tab check](docs/LIVE-PROOF.md)
 for physical acceptance.
 
-## 2026-12-21 — Separate Next Window from App Exposé
+## 2026-12-21 — Separate Next Window from App Exposé (build 484, superseded for holds)
 
 “Switching to the next window” means Command–grave on the first overlap
 and on each new click. Cancel an already-open app chooser once. Never send
@@ -4229,3 +4229,26 @@ up worked while the card said down. Keep the negative Quartz delta that
 triggered it. Describe that motion through the shared physical direction
 table so the HUD and website both show up. Check both motion and dispatch
 against the [physical gestures](docs/LIVE-PROOF.md).
+
+## 2026-12-21 — Why Switch App waits only for release
+
+When revisiting this gesture, remind Ethan why the chooser belongs on the
+keyboard. Starting Command-Tab during a hold puts the chooser in the way
+of a later window click. Waiting after release to see whether a separate
+wheel click follows makes every ordinary tap slower. Neither is needed if
+both buttons overlap. A release without a wheel click can switch apps
+immediately. This works for a quick overlap and for a long hold in either
+press order.
+
+The previous rule replay could confirm the emitted keys but could not prove
+that macOS switched windows. Use the native Next Window action when the
+second button goes down. Claim both buttons until their respective releases.
+Keep device, mode and session checks. Test actual [window and tab outcomes](docs/LIVE-PROOF.md)
+separately from the event sequence.
+
+## 2026-12-21 — Spotify volume follows physical scrolling
+
+Both Spotify controls receive a negative Quartz delta on a physical upward
+ratchet. Resolve the action from the same physical direction table as the
+HUD and website. Comparing two actions fed the same raw sign missed the
+reversal. Check the sign against the expected key, label and immediate reversal.

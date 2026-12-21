@@ -47,10 +47,15 @@ iCUE database or profile file behind the app's back.
    in each window. Quickly press Default 11 and the same
    mouse’s wheel together, starting with each button in turn. Try each release
    order. Expect one step to the next window immediately, with no overview,
-   app switch or media toggle. Repeat with the app chooser already visible. Keep one button
-   down and click the other twice more to cycle two windows. Release both.
-   Each window must retain its original tab. Repeat in a second app.
-   Verify a solo tap of 11, a hold with scrolling and a solo wheel click.
+   app switch or media toggle. Keep one button down and click the other
+   twice more to cycle two windows. Release both.
+   Hold 11 for several seconds. No chooser should appear. Click the wheel
+   to advance immediately, then click twice more. Each window must retain
+   its original tab. Repeat in a second app. In Utilities and Spotify mode
+   check that scrolling up raises Spotify volume and down lowers it, including
+   an immediate reversal. Check App Exposé separately in Extra Utilities.
+   Verify a solo tap and a longer solo press of 11 switch once on release.
+   A solo wheel click still plays or pauses.
    Repeat on the other mouse. A click from another mouse must never pair.
 4. Confirm the semantic map with `swift run agentic-mouse-doctor mapping`.
 5. Run `swift run agentic-mouse-doctor icue` to inspect the SDK connection,

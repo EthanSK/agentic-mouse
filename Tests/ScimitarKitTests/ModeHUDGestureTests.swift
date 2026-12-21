@@ -91,9 +91,9 @@ final class ModeHUDGestureTests: XCTestCase {
             XCTAssertEqual(legend[2].displayTitle(on: source), "Screenshot · Paste ↓")
             XCTAssertEqual(legend[5].displayTitle(on: source), "YouTube −5 sec · Hold 2× / Scrub ↕")
             XCTAssertEqual(legend[10].displayTitle(on: source), "Switch App")
-            XCTAssertEqual(legend[10].mouseHint?.lines, ["Tap · Hold to choose", "11 + wheel click → next window"])
+            XCTAssertEqual(legend[10].mouseHint?.lines, ["Release 11 to switch apps", "11 + wheel click → next window"])
             XCTAssertEqual(legend[10].accessibilityDescription(on: source),
-                           "Switch App. Tap to switch apps. Hold and scroll to choose an app. Press 11 and the wheel together in either order to switch to the next window of this app.")
+                           "Switch App. Release 11 to switch apps. Click 11 and the wheel together in either order for the next window. Keep 11 down and click again to keep cycling.")
             XCTAssertEqual(legend.filter { $0.mouseHint != nil }.map(\.cell), [.switchApp])
             XCTAssertNil(legend[10].gesture)
             XCTAssertEqual(legend[9].displayTitle(on: source), "Legend toggle · Hold ⌘", "a hold without motion keeps its words")

@@ -1,32 +1,14 @@
-// Button 11 is undecided (1) until release, a deliberate hold (4), or a
-// same-mouse window switch (2). Karabiner checks the whole held batch against
-// the initial state. Keep Command last so release still closes the chooser.
+// Ethan wants no wait for a normal tap. Keep 11 pending until release,
+// however long it is held. A same-mouse wheel click claims both buttons
+// before either solo shortcut can fire. The keyboard owns the app chooser.
 // Found and fixed by GPT-6.3 Astra.
 {
   "id": "hold-open-app-switcher",
   "title": "Switch App",
-  "description": "Tap to switch apps. Hold to choose an app. Press 11 and the wheel together in either order to switch to the next window of this app.",
+  "description": "Release 11 to switch apps. Click 11 and the wheel together in either order for the next window. Keep 11 down and click again to keep cycling.",
   "manipulator": {
-    "parameters": { "basic.to_if_held_down_threshold_milliseconds": 160 },
     "to": [
       { "set_variable": { "name": "$binding_variable", "value": 1 } }
-    ],
-    "to_if_held_down": [
-      {
-        "set_variable": { "name": "$binding_variable", "value": 4 },
-        "conditions": [{ "type": "variable_if", "name": "$binding_variable", "value": 1 }]
-      },
-      {
-        "key_code": "tab",
-        "modifiers": ["left_command"],
-        "repeat": false,
-        "conditions": [{ "type": "variable_if", "name": "$binding_variable", "value": 1 }]
-      },
-      {
-        "key_code": "left_command",
-        "repeat": true,
-        "conditions": [{ "type": "variable_if", "name": "$binding_variable", "value": 1 }]
-      }
     ],
     "to_after_key_up": [
       {

@@ -31,9 +31,9 @@ class SwitchAppLifecycleTests(unittest.TestCase):
         self.assertEqual(m["to"], [{"set_variable": {"name": "$binding_variable", "value": 1}}])
         self.assertNotIn("to_delayed_action", m)
         self.assertNotIn("to_if_alone", m)
-        self.assertEqual(m["parameters"], {"basic.to_if_held_down_threshold_milliseconds": 160})
-        self.assertEqual(m["to_if_held_down"][-1]["key_code"], "left_command")
-        self.assertIs(m["to_if_held_down"][-1]["repeat"], True)
+        self.assertNotIn("to_if_held_down", m)
+        self.assertNotIn("parameters", m)
+        self.assertEqual(m["to_after_key_up"][0]["key_code"], "tab")
         self.assertFalse(m["to_after_key_up"][0]["repeat"])
 
     def test_release_bound_variables_survive_the_press_in_both_exports(self):
@@ -98,39 +98,33 @@ class SwitchAppLifecycleTests(unittest.TestCase):
                     self.assertEqual(replay.up(second), [])
                 self.assertEqual(replay.up(first), [])
 
-    def test_hold_opens_chooser_once_and_only_cancels_it_when_open(self):
+    def test_holding_alone_stays_silent_until_release_and_never_holds_command(self):
         for replay in self.replays():
             for clicks in range(5):
                 self.assertEqual(replay.down("11"), [])
-                self.assertEqual(replay.hold(), [SWITCH, COMMAND])
-                for step in range(clicks):
-                    expected = [CANCEL, NEXT] if step == 0 else [NEXT]
-                    self.assertEqual(replay.down("wheel"), expected)
+                self.assertNotIn("to_if_held_down", replay.downs["11"])
+                self.assertEqual(replay.hold(), [])
+                self.assertFalse(replay.modifiers)
+                for _ in range(clicks):
+                    self.assertEqual(replay.down("wheel"), [NEXT])
                     self.assertEqual(replay.up("wheel"), [])
-                self.assertEqual(replay.up("11"), [])
+                self.assertEqual(replay.up("11"), [] if clicks else [SWITCH])
 
-    def test_chrome_gets_window_shortcuts_after_keyboard_translation(self):
-        # The virtual keyboard's FnKeyboardUsageMap translates Fn + Down into
-        # Page Down before shortcuts are matched. Found and fixed by GPT-6.3 Astra.
-        def translated(key, modifiers):
-            if key == "down_arrow" and "fn" in modifiers:
-                return "page_down", tuple(m for m in modifiers if m != "fn")
-            return key, modifiers
-
-        for first, second, chooser in (("wheel", "11", False), ("11", "wheel", False), ("11", "wheel", True)):
-            for replay in self.replays():
-                replay.bundle = "com.google.Chrome"
-                with self.subTest(source=replay.source, first=first, chooser=chooser):
-                    self.assertEqual(replay.down(first), [])
-                    if chooser:
-                        self.assertEqual(replay.hold(), [SWITCH, COMMAND])
-                    for expected in ([CANCEL, NEXT] if chooser else [NEXT], [NEXT], [NEXT]):
-                        shortcuts = [translated(*event) for event in replay.down(second)]
-                        self.assertNotIn(("page_down", ("left_control",)), shortcuts, "Chrome Next Tab")
-                        self.assertNotIn(("down_arrow", ("left_control",)), shortcuts, "App Exposé")
-                        self.assertEqual(shortcuts, expected)
-                        self.assertEqual(replay.up(second), [])
-                    self.assertEqual(replay.up(first), [])
+    def test_chrome_gets_only_native_next_window_even_if_held_button_changes(self):
+        # No Escape, Tab, App Exposé or Control-Page Down in either order.
+        for replay in self.replays():
+            replay.bundle = "com.google.Chrome"
+            for first in ("wheel", "11"):
+                other = "11" if first == "wheel" else "wheel"
+                self.assertEqual(replay.down(first), [])
+                self.assertEqual(replay.hold(), [])
+                self.assertEqual(replay.down(other), [NEXT])
+                self.assertEqual(replay.up(first), [])
+                self.assertEqual(replay.down(first), [NEXT])
+                self.assertEqual(replay.up(other), [])
+                self.assertEqual(replay.down(other), [NEXT])
+                self.assertEqual(replay.up(other), [])
+                self.assertEqual(replay.up(first), [])
 
     def test_no_stale_output_after_session_reset_or_rejected_lease(self):
         for replay in self.replays():
@@ -182,8 +176,7 @@ LEASE = "agentic_mouse_session_unlocked_expires_at"
 COMMAND = ("left_command", ())
 SWITCH = ("tab", ("left_command",))
 MEDIA = ("play_or_pause", ())
-CANCEL = ("escape", ("left_command",))
-NEXT = ("grave_accent_and_tilde", ("left_command",))
+NEXT = ("agentic_mouse_next_window", ())
 
 
 class SwitchReplay:
@@ -222,6 +215,12 @@ class SwitchReplay:
             if "set_variable" in e:
                 variable = e["set_variable"]
                 self.values[variable["name"]] = variable["value"]
+            elif "send_user_command" in e:
+                payload = e["send_user_command"]["payload"]
+                assert payload == {"command": NEXT[0], "source": self.source, "physical_cell": 11}
+                assert e["repeat"] is False
+                assert any(LEASE in c.get("expression", "") for c in e["conditions"])
+                result.append((payload["command"], ()))
             else:
                 result.append((e.get("key_code", e.get("consumer_key_code")), tuple(e.get("modifiers", []))))
         return result

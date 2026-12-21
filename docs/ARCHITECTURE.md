@@ -102,8 +102,9 @@ or Razer button identifies its canonical physical cell; it does not create a
 device-specific action. A tap of canonical cell 10 toggles that source
 mouse's Default legend outside modes, while holding it supplies a lazy Command
 modifier to another control. The same cell exits its active mode, while canonical
-cell 11 opens Switch App on a hold. Pressing it and the wheel together in either
-order sends [Next Window](MICE.md) on the first and subsequent clicks.
+cell 11 switches apps on an unclaimed release. On the second press of
+[11 and the wheel](MICE.md), Karabiner claims both buttons and sends the
+native Next Window request. Holding 11 never presses Command or Tab.
 Cell 12 opens Utility immediately. Only explicit hardware or handedness behavior
 may diverge. The left-handed Razer mirrors only the explicitly handed Keys
 arrows. One-cell wheel controls keep the same accepted physical polarity on

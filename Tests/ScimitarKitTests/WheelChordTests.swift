@@ -45,14 +45,26 @@ final class WheelChordTests: XCTestCase {
         }
     }
 
-    func testSpotifyUtilityVolumeUsesCellEightAndTheExistingSpotifyPolarity() {
+    func testBothSpotifyVolumeControlsUsePhysicalWheelUpForLouderOnBothMice() {
         for source in [MouseSource.corsair, .razer] {
             let control = WheelChordControl.utilityControl(for: .applicationWindowsButton, source: source)
             XCTAssertEqual(control, .spotifyUtilityVolume)
             XCTAssertEqual(control?.diagnosticCell, .applicationWindowsButton)
             XCTAssertNil(control?.utilityClickAction)
-            for direction in [WheelChordDirection.up, .down] {
-                XCTAssertEqual(control?.spotifyVolumeAction(for: direction), StandardAppMode.spotifyVolumeAction(for: direction))
+            for family in [WheelChordControl.spotifyUtilityVolume, .spotifyVolume] {
+                let wheel = WheelChordStateMachine()
+                wheel.setActive(family, for: source)
+                XCTAssertEqual(family.physicalUpDirection, .down)
+                for delta: Int64 in [-1, 1, -1] {
+                    guard case .consume(let step) = wheel.route(verticalDelta: delta, isContinuous: false)
+                    else { return XCTFail("Spotify must accept a ratchet and its immediate reversal") }
+                    XCTAssertEqual(step.source, source)
+                    XCTAssertEqual(step.control, family)
+                    let action = family.spotifyVolumeAction(for: step.direction)
+                    XCTAssertEqual(action?.keyCode, delta < 0 ? 126 : 125)
+                    XCTAssertEqual(action?.modifiers, [.command])
+                    XCTAssertEqual(family.feedbackActionTitle(for: step.direction), delta < 0 ? "Volume up" : "Volume down")
+                }
             }
             XCTAssertTrue(control!.isActiveUtilityRoute(page: .modes, activeControl: control))
             XCTAssertFalse(control!.isActiveUtilityRoute(page: .extraUtilities, activeControl: control))
@@ -919,7 +931,7 @@ final class WheelChordTests: XCTestCase {
         XCTAssertEqual(WheelChordControl.chromeTabs.chromeTabHistoryAction(for: .down), .forward)
         XCTAssertNil(WheelChordControl.zoom.chromeTabHistoryAction(for: .up))
         XCTAssertEqual(
-            WheelChordControl.spotifyVolume.spotifyVolumeAction(for: .up),
+            WheelChordControl.spotifyVolume.spotifyVolumeAction(for: .down),
             StandardAppModeAction(
                 cell: StandardAppMode.spotifyVolumeWheelCell,
                 title: "Volume up",
@@ -928,7 +940,7 @@ final class WheelChordTests: XCTestCase {
             )
         )
         XCTAssertEqual(
-            WheelChordControl.spotifyVolume.spotifyVolumeAction(for: .down),
+            WheelChordControl.spotifyVolume.spotifyVolumeAction(for: .up),
             StandardAppModeAction(
                 cell: StandardAppMode.spotifyVolumeWheelCell,
                 title: "Volume down",
@@ -968,8 +980,10 @@ final class WheelChordTests: XCTestCase {
             (.spaces, .down, "Space Left"),
             (.chromeTabs, .up, "Tab History Back"),
             (.chromeTabs, .down, "Tab History Forward"),
-            (.spotifyVolume, .up, "Volume up"),
-            (.spotifyVolume, .down, "Volume down"),
+            (.spotifyVolume, .down, "Volume up"),
+            (.spotifyVolume, .up, "Volume down"),
+            (.spotifyUtilityVolume, .down, "Volume up"),
+            (.spotifyUtilityVolume, .up, "Volume down"),
             (.mediaTracks, .up, "Previous Track"),
             (.mediaTracks, .down, "Next Track"),
             (.vsCodeCursorHistory, .up, "Cursor History Forward"),
