@@ -701,7 +701,10 @@ def switch_window_routes(
             "to_after_key_up": [{"set_variable": {"name": own, "value": 0}}],
         }
 
-    expose = {"key_code": "down_arrow", "modifiers": ["left_control", "fn"], "repeat": False}
+    # Switch App: send the physical Control + Down shortcut for App Exposé.
+    # The virtual keyboard translates Fn + Down to Page Down, so adding Fn
+    # selects Chrome's next tab. Found and fixed by GPT-6.3 Astra.
+    expose = {"key_code": "down_arrow", "modifiers": ["left_control"], "repeat": False}
     escape = {"key_code": "escape", "repeat": False}
     advance = {"key_code": "grave_accent_and_tilde", "modifiers": ["left_command"], "repeat": False}
     routes = [chord(1, 2, expose)]

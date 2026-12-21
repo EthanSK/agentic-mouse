@@ -109,6 +109,28 @@ class SwitchAppLifecycleTests(unittest.TestCase):
                     self.assertEqual(replay.up("wheel"), [])
                 self.assertEqual(replay.up("11"), [])
 
+    def test_chrome_gets_window_shortcuts_after_keyboard_translation(self):
+        # The virtual keyboard's FnKeyboardUsageMap translates Fn + Down into
+        # Page Down before shortcuts are matched. Found and fixed by GPT-6.3 Astra.
+        def translated(key, modifiers):
+            if key == "down_arrow" and "fn" in modifiers:
+                return "page_down", tuple(m for m in modifiers if m != "fn")
+            return key, modifiers
+
+        for first, second, chooser in (("wheel", "11", False), ("11", "wheel", False), ("11", "wheel", True)):
+            for replay in self.replays():
+                replay.bundle = "com.google.Chrome"
+                with self.subTest(source=replay.source, first=first, chooser=chooser):
+                    self.assertEqual(replay.down(first), [])
+                    if chooser:
+                        self.assertEqual(replay.hold(), [SWITCH, COMMAND])
+                    for expected in ([CANCEL, EXPOSE] if chooser else [EXPOSE], [ESCAPE, NEXT], [NEXT]):
+                        shortcuts = [translated(*event) for event in replay.down(second)]
+                        self.assertNotIn(("page_down", ("left_control",)), shortcuts, "Chrome Next Tab")
+                        self.assertEqual(shortcuts, expected)
+                        self.assertEqual(replay.up(second), [])
+                    self.assertEqual(replay.up(first), [])
+
     def test_no_stale_output_after_session_reset_or_rejected_lease(self):
         for replay in self.replays():
             for button in ("11", "wheel"):
@@ -159,7 +181,7 @@ LEASE = "agentic_mouse_session_unlocked_expires_at"
 COMMAND = ("left_command", ())
 SWITCH = ("tab", ("left_command",))
 MEDIA = ("play_or_pause", ())
-EXPOSE = ("down_arrow", ("left_control", "fn"))
+EXPOSE = ("down_arrow", ("left_control",))
 ESCAPE = ("escape", ())
 CANCEL = ("escape", ("left_command",))
 NEXT = ("grave_accent_and_tilde", ("left_command",))
@@ -169,6 +191,7 @@ class SwitchReplay:
     """Replay actual ordered rules, retaining each button's own release handler."""
     def __init__(self, doc, source):
         self.source = source
+        self.bundle = "com.apple.finder"
         self.rules = next(r for r in doc["rules"]
                           if r["description"] == f"Agentic Mouse — {source.title()} base layer")["manipulators"]
         bindings = json.loads((ROOT / "Karabiner/bindings/bindings.json").read_text())["bindings"]
@@ -189,12 +212,12 @@ class SwitchReplay:
             required, optional = set(mods.get("mandatory", [])), set(mods.get("optional", []))
             if not required <= self.modifiers or ("any" not in optional and self.modifiers - required - optional):
                 continue
-            if admitted(m["conditions"], self.values, device or actual, "com.apple.finder"):
+            if admitted(m["conditions"], self.values, device or actual, self.bundle):
                 return m
 
     def emit(self, outputs):
         # Karabiner filters the complete output list before applying any writes.
-        batch = [e for e in outputs if admitted(e.get("conditions", []), self.values, {}, "com.apple.finder")]
+        batch = [e for e in outputs if admitted(e.get("conditions", []), self.values, {}, self.bundle)]
         result = []
         for e in batch:
             if "set_variable" in e:

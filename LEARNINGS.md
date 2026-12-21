@@ -3913,7 +3913,7 @@ The physical mice’s Default Switch App card says `Switch App · Hold`; the wan
 Ethan reported Cycle Speed and Reasoning Effort failing in Codex sidechats. Live mouse diagnostics showed repeated `Codex chat focus changed` results with `new-burst=false cached-target=true`. The 11 November burst optimization kept any cached AX composer for five seconds since the latest request; retries extended that stale target indefinitely after moving to another pane. Reuse the target only while its existing live `Target.hasFocus` guard passes. A lost, replaced or unreadable composer starts fresh resolution immediately, preserving focus-once behavior for rapid steps in the same pane. Keep the native shortcuts, per-request user-input cancellation, selected-text preservation, lock/trust gates, queue deadlines and wheel direction unchanged. Regression coverage alternates main/side focus without an inactivity gap and keeps repeated invalid targets recoverable. Computer Use rejected direct Codex app access, so source/log/unit evidence is distinct from a live UI or physical acceptance pass.
 
 
-## 2026-11-18 — Switch App with a wheel click opens App Exposé
+## 2026-11-18 — Switch App with a wheel click opens App Exposé (original mapping, superseded)
 
 When Ethan says “click the wheel button while holding Corsair 11,” use the same-mouse Switch App chord on both mice. Preserve the immediate native Command-Tab press and release. Karabiner temporarily removes a mandatory modifier from an output, so include Command on Escape to cancel the switcher before sending the configured Control-Fn-Down App Exposé shortcut without Command. Emit it once per hold. Keep standalone wheel click on Play/Pause and live modes on their own cell 11. Verify both generated rules against their exact keyboard and pointing interfaces. Generator checks prove the binding and sequence, while physical acceptance checks the Dock’s response.
 
@@ -4204,3 +4204,15 @@ App Exposé directly. Only send Command-Escape when cancelling a real chooser.
 Test both down orders, both up orders and the next solo tap against the
 ordered rules, then check the hardware separately. The live checklist
 is in [LIVE-PROOF.md](docs/LIVE-PROOF.md).
+
+## 2026-12-21 — Keep Switch App on windows in Chrome
+
+For this gesture Karabiner sends a keyboard shortcut through its virtual
+keyboard. Use Control + Down for App Exposé. The keyboard's
+`FnKeyboardUsageMap` maps Fn + Down to Page Down (usage 0x51 to 0x4e).
+Chrome on macOS treats Control + Page Down as Next Tab. A Quartz arrow
+event can carry the secondary Fn flag without a physical Fn press.
+Copying that flag into a Karabiner shortcut changes what the app receives.
+Check the translated shortcuts in both press orders and with the chooser
+already open. Use the [Chrome window and tab check](docs/LIVE-PROOF.md)
+for physical acceptance.

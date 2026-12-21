@@ -2868,8 +2868,7 @@
             {
               "key_code": "down_arrow",
               "modifiers": [
-                "left_control",
-                "fn"
+                "left_control"
               ],
               "repeat": false,
               "conditions": [
@@ -3382,8 +3381,7 @@
             {
               "key_code": "down_arrow",
               "modifiers": [
-                "left_control",
-                "fn"
+                "left_control"
               ],
               "repeat": false,
               "conditions": [
@@ -3470,8 +3468,7 @@
             {
               "key_code": "down_arrow",
               "modifiers": [
-                "left_control",
-                "fn"
+                "left_control"
               ],
               "repeat": false,
               "conditions": [
@@ -5905,8 +5902,7 @@
             {
               "key_code": "down_arrow",
               "modifiers": [
-                "left_control",
-                "fn"
+                "left_control"
               ],
               "repeat": false,
               "conditions": [
@@ -6419,8 +6415,7 @@
             {
               "key_code": "down_arrow",
               "modifiers": [
-                "left_control",
-                "fn"
+                "left_control"
               ],
               "repeat": false,
               "conditions": [
@@ -6507,8 +6502,7 @@
             {
               "key_code": "down_arrow",
               "modifiers": [
-                "left_control",
-                "fn"
+                "left_control"
               ],
               "repeat": false,
               "conditions": [
