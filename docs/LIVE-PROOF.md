@@ -46,8 +46,8 @@ iCUE database or profile file behind the app's back.
    With three Chrome windows and multiple tabs in each, note the active tab
    in each window. Quickly press Default 11 and the same
    mouse’s wheel together, starting with each button in turn. Try each release
-   order. Expect the current app’s windows immediately, no app switch and no
-   media toggle. Repeat with the app chooser already visible. Keep one button
+   order. Expect one step to the next window immediately, with no overview,
+   app switch or media toggle. Repeat with the app chooser already visible. Keep one button
    down and click the other twice more to cycle two windows. Release both.
    Each window must retain its original tab. Repeat in a second app.
    Verify a solo tap of 11, a hold with scrolling and a solo wheel click.
@@ -59,9 +59,8 @@ iCUE database or profile file behind the app's back.
    Space left/right without entering a mode. Enter Utility with cell 12, then
    hold cells 1 and 11 and ratchet once each way to prove Brightness and Zoom.
    Press cell 2 to select all in a disposable text field. Tap cell 5 to open the
-   Codex floating window, then dismiss it with Option–Space. Tap cell 8 with two windows of one app open to cycle between them. Hold cell 8
-   and scroll up to toggle App Exposé, then release. Repeat with wheel down.
-   Each hold toggles once and releasing it must not cycle windows. Both buttons stay on Utility.
+   Codex floating window, then dismiss it with Option–Space. Hold cell 8
+   and scroll to adjust Spotify volume. Releasing it must leave windows unchanged.
    Hold cell 6 and verify one wheel-up ratchet sends
    Window snapping Left while one wheel-down ratchet sends Window snapping Right. Hold cell 4 and
    verify one wheel-up ratchet enters Mission Control while one wheel-down
@@ -71,7 +70,8 @@ iCUE database or profile file behind the app's back.
    and every wheel action stays one step per ratchet. Press Utility cell 12 to
    open Extra Utilities, confirm its source-aware label is Corsair 12 / Razer
    10. Hold Extra Utilities cell 1 (Corsair 1 / Razer 3) and confirm only the
-   first wheel-down ratchet opens App Exposé. Press Extra Utilities cell 12
+   first physical scroll up opens App Exposé. Check that the card says
+   “App Exposé ↑” and scrolling down leaves the overview unchanged. Press Extra Utilities cell 12
    and confirm Stay
    performs exactly one manual `Agentic Mouse Layout v1` restore through the
    reserved Control-Option-Command-A shortcut.

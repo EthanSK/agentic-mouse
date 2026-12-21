@@ -324,7 +324,7 @@
     },
     {
       "id": "corsair-side-11-switch-app",
-      "description": "Corsair 11 switches apps alone or shows windows with the wheel in either order",
+      "description": "Corsair 11 switches apps alone or cycles windows with the wheel in either order",
       "action": "hold-open-app-switcher",
       "rule": "Corsair base layer",
       "from": {
@@ -712,7 +712,7 @@
     },
     {
       "id": "razer-side-11-switch-app",
-      "description": "Razer 11 switches apps alone or shows windows with the wheel in either order",
+      "description": "Razer 11 switches apps alone or cycles windows with the wheel in either order",
       "action": "hold-open-app-switcher",
       "rule": "Razer base layer",
       "from": {

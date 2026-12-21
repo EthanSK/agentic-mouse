@@ -102,8 +102,9 @@ or Razer button identifies its canonical physical cell; it does not create a
 device-specific action. A tap of canonical cell 10 toggles that source
 mouse's Default legend outside modes, while holding it supplies a lazy Command
 modifier to another control. The same cell exits its active mode, while canonical
-cell 11 opens Switch App on a hold and shares the [window gesture](MICE.md)
-with the wheel in either order. Cell 12 opens Utility immediately. Only explicit hardware or handedness behavior
+cell 11 opens Switch App on a hold. Pressing it and the wheel together in either
+order sends [Next Window](MICE.md) on the first and subsequent clicks.
+Cell 12 opens Utility immediately. Only explicit hardware or handedness behavior
 may diverge. The left-handed Razer mirrors only the explicitly handed Keys
 arrows. One-cell wheel controls keep the same accepted physical polarity on
 both mice.
@@ -350,12 +351,11 @@ native key events. Secure editable fields accept the same direct input; unknown
 focus and app changes still fail closed.
 The coordinator keeps a cycle-free navigation path per mouse, reusing an
 existing ancestor rather than stacking duplicate pages. On both mice, Utility
-cell 2 sends Select All (Command-A). Tapping cell 8 cycles the current app’s
-windows (Command–grave). Holding cell 8 and scrolling in either direction
-toggles App Exposé once and suppresses the tap on release. Cells 3, 4 and 6 control Spaces, Mission Control / Show Desktop and
+cell 2 sends Select All (Command-A). Holding cell 8 and scrolling adjusts Spotify
+volume. Cells 3, 4 and 6 control Spaces, Mission Control / Show Desktop and
 Window snapping with the wheel. Cell 7 handles the Utility password and cell 12 opens
-Extra Utilities. Extra Utilities cell 1 also opens App Exposé with a held
-wheel-down gesture. Cell 12 sends one Control-Option-Command-A cycle to
+Extra Utilities. Extra Utilities cell 1 opens App Exposé once per hold on a
+physical scroll up (negative Quartz delta). Cell 12 sends one Control-Option-Command-A cycle to
 invoke Stay's verified global restore
 hotkey for `Agentic Mouse Layout v1`; no automatic restore, AppleScript, or Stay
 UI automation exists in Agentic Mouse. Extra Utilities cell 9 sends one

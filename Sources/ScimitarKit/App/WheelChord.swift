@@ -158,7 +158,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
     }
 
     /// The shared dispatcher must validate the page that owns this control.
-    /// The down-only App Exposé control belongs to Extra Utilities.
+    /// The one-way App Exposé control belongs to Extra Utilities. — GPT-6.3 Astra
     public func isActiveUtilityRoute(
         page: ModePickerPage,
         activeControl: WheelChordControl?
@@ -438,7 +438,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
         case .claudeTabs:
             return direction == .up ? "Chat Forward" : "Chat Back"
         case .applicationWindows:
-            // Wheel-up is intentionally consumed without an action.
+            // The inactive direction is consumed without feedback. — GPT-6.3 Astra
             return nil
         case .brightness, .zoom, .clipboard, .systemOverview, .cycleWindows, .magnetWindow, .spaces:
             return nil
@@ -472,13 +472,15 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
     /// Quartz enum sign; keep that exception local as the runtime does. The
     /// website export and the HUD motion arrow both read this one table.
     public var physicalUpDirection: WheelChordDirection {
+        // Ethan scrolls up for App Exposé. Keep the working negative delta and
+        // describe that motion in the HUD and simulator. Found and fixed by GPT-6.3 Astra.
         switch self {
         case .windowWidth, .windowHeight, .chromeVSCodeLayout, .youtubeScrub, .codexResponseSpeed,
              .codexReasoningEffort, .vsCodeCursorHistory, .vsCodeStageRange, .codexPin, .claudePin,
-             .screenshotPaste:
+             .screenshotPaste, .applicationWindows:
             return .down
         case .horizontalScroll, .youtubeVolume, .brightness, .zoom, .clipboard, .systemOverview,
-             .applicationWindows, .cycleWindows, .magnetWindow, .spaces, .mediaTracks, .chromeTabs, .spotifyVolume, .spotifyUtilityVolume,
+             .cycleWindows, .magnetWindow, .spaces, .mediaTracks, .chromeTabs, .spotifyVolume, .spotifyUtilityVolume,
              .codexChatHistory, .claudeTabs:
             return .up
         }

@@ -672,7 +672,7 @@ def switch_window_routes(
     """Ethan's “click both at the same time”: the second down wins, in either order.
 
     Button 11 and the wheel use separate keyboard and pointing interfaces.
-    Match each through its own binding. Both remember the window step until
+    Match each through its own binding. Both suppress their solo actions until
     their respective releases, even if the user swaps which one stays down.
     Found and fixed by GPT-6.3 Astra.
     """
@@ -685,9 +685,14 @@ def switch_window_routes(
         for binding in other_switch_apps
     ]
 
-    def chord(state: int, next_state: int, *events: dict[str, Any]) -> dict[str, Any]:
-        # Only state 4 owns a native app chooser. Strip its held Command
-        # for App Exposé and preserve it on Escape to cancel the chooser.
+    def chord(state: int) -> dict[str, Any]:
+        # Ethan's “just switching to the next window” starts on the first click.
+        # Only an open app chooser needs Command-Escape before Command-grave.
+        # Found and fixed by GPT-6.3 Astra.
+        events = []
+        if state == 4:
+            events.append({"key_code": "escape", "modifiers": ["left_command"], "repeat": False})
+        events.append({"key_code": "grave_accent_and_tilde", "modifiers": ["left_command"], "repeat": False})
         modifiers = ({"mandatory": ["left_command"], "optional": ["caps_lock"]}
                      if state == 4 else {"optional": ["caps_lock", "left_command"]})
         return {
@@ -696,22 +701,14 @@ def switch_window_routes(
                 {"type": "variable_if", "name": partner, "value": state},
             ],
             "to": [*events,
-                   {"set_variable": {"name": partner, "value": next_state}},
-                   {"set_variable": {"name": own, "value": next_state}}],
+                   {"set_variable": {"name": partner, "value": 2}},
+                   {"set_variable": {"name": own, "value": 2}}],
             "to_after_key_up": [{"set_variable": {"name": own, "value": 0}}],
         }
 
-    # Switch App: send the physical Control + Down shortcut for App Exposé.
-    # The virtual keyboard translates Fn + Down to Page Down, so adding Fn
-    # selects Chrome's next tab. Found and fixed by GPT-6.3 Astra.
-    expose = {"key_code": "down_arrow", "modifiers": ["left_control"], "repeat": False}
-    escape = {"key_code": "escape", "repeat": False}
-    advance = {"key_code": "grave_accent_and_tilde", "modifiers": ["left_command"], "repeat": False}
-    routes = [chord(1, 2, expose)]
+    routes = [chord(1), chord(2)]
     if wheel_second:
-        routes.append(chord(4, 2, {**escape, "modifiers": ["left_command"]}, expose))
-    # Exit App Exposé once. Additional clicks move one window at a time.
-    routes.extend([chord(2, 3, escape, advance), chord(3, 3, advance)])
+        routes.append(chord(4))
     # Never fall through to a solo action for an ambiguous chord.
     routes.append({
         "type": "basic", "from": copy.deepcopy(pressed["from"]),

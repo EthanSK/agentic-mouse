@@ -4205,7 +4205,7 @@ Test both down orders, both up orders and the next solo tap against the
 ordered rules, then check the hardware separately. The live checklist
 is in [LIVE-PROOF.md](docs/LIVE-PROOF.md).
 
-## 2026-12-21 — Keep Switch App on windows in Chrome
+## 2026-12-21 — Keep Switch App on windows in Chrome (build 482, superseded)
 
 For this gesture Karabiner sends a keyboard shortcut through its virtual
 keyboard. Use Control + Down for App Exposé. The keyboard's
@@ -4216,3 +4216,16 @@ Copying that flag into a Karabiner shortcut changes what the app receives.
 Check the translated shortcuts in both press orders and with the chooser
 already open. Use the [Chrome window and tab check](docs/LIVE-PROOF.md)
 for physical acceptance.
+
+## 2026-12-21 — Separate Next Window from App Exposé
+
+“Switching to the next window” means Command–grave on the first overlap
+and on each new click. Cancel an already-open app chooser once. Never send
+an overview shortcut or an extra Escape on the next click. Release must
+stay silent even if the wheel came first or the held button changes.
+
+Extra Utilities already has App Exposé. Ethan confirmed that scrolling
+up worked while the card said down. Keep the negative Quartz delta that
+triggered it. Describe that motion through the shared physical direction
+table so the HUD and website both show up. Check both motion and dispatch
+against the [physical gestures](docs/LIVE-PROOF.md).

@@ -24,7 +24,7 @@ temporary lighting, but it does not write iCUE settings.
 | Button 6 | Click for instant YouTube −5 sec on release; hold, release, then hold + wheel for Volume; press with the wheel for Play/Pause; hold for 2× and click the wheel once at 2× to lock, then hold and release to unlock; hold + wheel for up +5 sec, down −5 sec |
 | Button 9 | Open Keys mode |
 | Button 10 | Tap to toggle this mouse's Default legend; hold as Command with another control; universal Exit inside modes |
-| Button 11 | Tap to switch apps. Hold and scroll to choose an app. Press 11 and the wheel together in either order for this app’s windows. |
+| Button 11 | Tap to switch apps. Hold and scroll to choose an app. Press 11 and the wheel together in either order for this app’s next window. |
 | Button 12 | Open Utility immediately |
 | Every DPI stage | 2,750 DPI |
 
@@ -40,7 +40,9 @@ Normal behavior
 stays normal unless a mode is deliberately entered or the two approved VS Code
 overrides apply to physical cells 5 and 8.
 
-In Utilities, hold Corsair 8 / Razer 8 and turn the wheel for Spotify volume. This replaces Cycle windows / App Exposé on that Utilities card; the Default Switch App wheel-click still opens App Exposé. Spotify mode’s own Volume card is unchanged.
+In Utilities, hold Corsair 8 / Razer 8 and turn the wheel for Spotify volume.
+For App Exposé, enter Extra Utilities, hold Corsair 1 / Razer 3 and scroll up.
+The overview opens once per hold.
 
 Inside Chrome mode, click cell 3 (Corsair 3 / Razer 1) to close the current tab immediately. A second click within 340 ms reopens it instead of closing another tab. Cell 11 remains the separate Reopen tab action.
 
@@ -51,9 +53,10 @@ native app chooser, scroll to select an app and release to confirm. Tap the
 wheel alone to play or pause on release.
 
 Press 11 and click the same mouse’s wheel in either order. As soon as both
-are down, App Exposé shows the current app’s windows. If the chooser is already
-open, the wheel click cancels it first. Keep one button down and click the
-other again to leave the overview and cycle windows. Release both to reset.
+are down, macOS switches to the next window of the current app (Command–grave).
+If the app chooser is open, the wheel click cancels it first. Keep one button
+down and click the other again to advance one window at a time. Release both
+to reset. App Exposé stays on its own Extra Utilities control.
 
 A tap needs no double-click delay. Only the chooser waits for a hold.
 Two completely separate taps with no overlap still perform two actions.

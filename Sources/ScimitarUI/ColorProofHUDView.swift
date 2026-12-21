@@ -592,7 +592,9 @@ struct ModeHUDView: View {
             .accessibilityLabel(Text(
                 "\(item.accessibilityDescription(on: model.source)), \(item.printedControlLabel(on: model.source))"
             ))
-            .padding(.horizontal, ModeHUDLayoutMetrics.cardHorizontalContentInset)
+            // Leave room for “11 + wheel click → next window” at the native
+            // card size without shrinking the small text. Found and fixed by GPT-6.3 Astra.
+            .padding(.horizontal, ModeHUDLayoutMetrics.cardHorizontalContentInset / (mouseHint == nil ? 1 : 2))
             .frame(maxWidth: .infinity, minHeight: 66)
             .padding(.vertical, 12)
             .background(

@@ -22,11 +22,17 @@ test("the native HUD preserves each hand's physical order and printed repair mar
         assert.equal(card.label.includes("×"), control.unavailable);
         assert.equal(card.title, control.title);
         if (mode === "default" && card.cell === 11) {
-          assert.deepEqual(card.hint, ["Tap · Hold to choose", "11 + wheel click → windows"]);
+          assert.deepEqual(card.hint, ["Tap · Hold to choose", "11 + wheel click → next window"]);
         } else {
           assert.equal(card.hint, undefined);
         }
         assert.match(card.fill, /^#[0-9a-f]{6}$/);
+        if (mode === "extra" && card.cell === 1) {
+          assert.equal(card.title, "App Exposé ↑");
+          assert.equal(control.wheel.up, "App Exposé");
+          assert.equal(control.wheel.down, undefined);
+          assert.equal(control.wheel.oncePerHold, true);
+        }
         if (control.destinationColor) {
           assert.equal(card.fill, control.destinationColor);
           assert.equal(card.border, control.destinationColor);

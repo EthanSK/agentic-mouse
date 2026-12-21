@@ -1,11 +1,11 @@
 // Button 11 is undecided (1) until release, a deliberate hold (4), or a
-// same-mouse wheel click (2/3). Karabiner checks the whole held batch against
+// same-mouse window switch (2). Karabiner checks the whole held batch against
 // the initial state. Keep Command last so release still closes the chooser.
 // Found and fixed by GPT-6.3 Astra.
 {
   "id": "hold-open-app-switcher",
   "title": "Switch App",
-  "description": "Tap to switch apps. Hold to choose an app. Press 11 and the wheel together in either order for this app’s windows.",
+  "description": "Tap to switch apps. Hold to choose an app. Press 11 and the wheel together in either order to switch to the next window of this app.",
   "manipulator": {
     "parameters": { "basic.to_if_held_down_threshold_milliseconds": 160 },
     "to": [

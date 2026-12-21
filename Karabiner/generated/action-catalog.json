@@ -166,7 +166,7 @@
     {
       "id": "hold-open-app-switcher",
       "title": "Switch App",
-      "description": "Tap to switch apps. Hold to choose an app. Press 11 and the wheel together in either order for this app’s windows.",
+      "description": "Tap to switch apps. Hold to choose an app. Press 11 and the wheel together in either order to switch to the next window of this app.",
       "source": "app-switching/hold-open-app-switcher.jsonc",
       "manipulator": {
         "parameters": {

@@ -408,37 +408,25 @@ final class WheelChordTests: XCTestCase {
         XCTAssertEqual(afterRearm.direction, .down)
     }
 
-    func testApplicationWindowsUsesOnlyWheelDownAndActsOncePerHold() {
-        let state = WheelChordStateMachine()
-        state.setActive(.applicationWindows, for: .corsair)
-
-        guard case .consumeInactiveDirection(let ignoredUp) = state.route(
-            verticalDelta: 1,
-            isContinuous: false
-        ), case .consume(let firstDown) = state.route(
-            verticalDelta: -1,
-            isContinuous: false
-        ), case .consumeAfterFirstHoldAction(let secondDown) = state.route(
-            verticalDelta: -1,
-            isContinuous: false
-        ) else {
-            return XCTFail("App Exposé should accept only the first wheel-down detent")
+    func testApplicationWindowsUsesOnlyPhysicalWheelUpAndActsOncePerHold() {
+        for source in [MouseSource.corsair, .razer] {
+            let state = WheelChordStateMachine()
+            state.setActive(.applicationWindows, for: source)
+            guard case .consumeInactiveDirection(let ignored) = state.route(verticalDelta: 1, isContinuous: false),
+                  case .consume(let first) = state.route(verticalDelta: -1, isContinuous: false),
+                  case .consumeAfterFirstHoldAction(let second) = state.route(verticalDelta: -1, isContinuous: false)
+            else {
+                return XCTFail("App Exposé should accept only the first physical scroll up")
+            }
+            XCTAssertEqual([ignored.detentCount, first.detentCount, second.detentCount], [1, 2, 3])
+            XCTAssertEqual(first.direction, WheelChordControl.applicationWindows.physicalUpDirection)
+            XCTAssertEqual(first.control.utilityAction(for: first.direction), .showApplicationWindows)
+            state.setActive(nil, for: source)
+            state.setActive(.applicationWindows, for: source)
+            XCTAssertEqual(state.route(verticalDelta: -1, isContinuous: false), .consume(.init(
+                source: source, control: .applicationWindows, direction: .down, detentCount: 1
+            )))
         }
-        XCTAssertEqual(ignoredUp.detentCount, 1)
-        XCTAssertEqual(firstDown.detentCount, 2)
-        XCTAssertEqual(secondDown.detentCount, 3)
-
-        state.setActive(nil, for: .corsair)
-        state.setActive(.applicationWindows, for: .corsair)
-        XCTAssertEqual(
-            state.route(verticalDelta: -1, isContinuous: false),
-            .consume(.init(
-                source: .corsair,
-                control: .applicationWindows,
-                direction: .down,
-                detentCount: 1
-            ))
-        )
     }
 
     func testAppExposeRoutesFromExtraUtilitiesInsteadOfOrdinaryUtilities() {

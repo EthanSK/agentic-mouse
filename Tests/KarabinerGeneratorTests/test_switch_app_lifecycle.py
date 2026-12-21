@@ -83,7 +83,7 @@ class SwitchAppLifecycleTests(unittest.TestCase):
                 for up, last in ((first, second), (second, first)):
                     with self.subTest(source=replay.source, first=first, up=up):
                         self.assertEqual(replay.down(first), [])
-                        self.assertEqual(replay.down(second), [EXPOSE])
+                        self.assertEqual(replay.down(second), [NEXT])
                         # Even a queued hold check must not switch after either press order.
                         self.assertEqual(replay.hold(), [])
                         self.assertEqual(replay.up(up), [])
@@ -93,8 +93,8 @@ class SwitchAppLifecycleTests(unittest.TestCase):
                         self.assertEqual(replay.down("wheel"), [])
                         self.assertEqual(replay.up("wheel"), [MEDIA])
                 replay.down(first)
-                for keys in ([EXPOSE], [ESCAPE, NEXT], [NEXT], [NEXT]):
-                    self.assertEqual(replay.down(second), keys)
+                for _ in range(4):
+                    self.assertEqual(replay.down(second), [NEXT])
                     self.assertEqual(replay.up(second), [])
                 self.assertEqual(replay.up(first), [])
 
@@ -104,7 +104,7 @@ class SwitchAppLifecycleTests(unittest.TestCase):
                 self.assertEqual(replay.down("11"), [])
                 self.assertEqual(replay.hold(), [SWITCH, COMMAND])
                 for step in range(clicks):
-                    expected = [[CANCEL, EXPOSE], [ESCAPE, NEXT], [NEXT], [NEXT]][step]
+                    expected = [CANCEL, NEXT] if step == 0 else [NEXT]
                     self.assertEqual(replay.down("wheel"), expected)
                     self.assertEqual(replay.up("wheel"), [])
                 self.assertEqual(replay.up("11"), [])
@@ -124,9 +124,10 @@ class SwitchAppLifecycleTests(unittest.TestCase):
                     self.assertEqual(replay.down(first), [])
                     if chooser:
                         self.assertEqual(replay.hold(), [SWITCH, COMMAND])
-                    for expected in ([CANCEL, EXPOSE] if chooser else [EXPOSE], [ESCAPE, NEXT], [NEXT]):
+                    for expected in ([CANCEL, NEXT] if chooser else [NEXT], [NEXT], [NEXT]):
                         shortcuts = [translated(*event) for event in replay.down(second)]
                         self.assertNotIn(("page_down", ("left_control",)), shortcuts, "Chrome Next Tab")
+                        self.assertNotIn(("down_arrow", ("left_control",)), shortcuts, "App Exposé")
                         self.assertEqual(shortcuts, expected)
                         self.assertEqual(replay.up(second), [])
                     self.assertEqual(replay.up(first), [])
@@ -181,8 +182,6 @@ LEASE = "agentic_mouse_session_unlocked_expires_at"
 COMMAND = ("left_command", ())
 SWITCH = ("tab", ("left_command",))
 MEDIA = ("play_or_pause", ())
-EXPOSE = ("down_arrow", ("left_control",))
-ESCAPE = ("escape", ())
 CANCEL = ("escape", ("left_command",))
 NEXT = ("grave_accent_and_tilde", ("left_command",))
 

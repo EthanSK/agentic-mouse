@@ -610,10 +610,12 @@ class KarabinerGeneratorTests(unittest.TestCase):
                 if {"type": "expression_unless", "expression": picker_expression}
                 in manipulator.get("conditions", [])
             ]
-            # Four additional cell-11 rules handle wheel-first presses, including ambiguity.
+            # Wheel-first, repeat and ambiguous inputs all respect this mouse's mode lease. — GPT-6.3 Astra
             wheel = f"agentic_mouse_{source_name}_wheel_play_pause_pending"
             reverse = [m for m in gated if "key_code" in m["from"] and wheel in str(m["conditions"])]
-            self.assertEqual(len(reverse), 4)
+            self.assertEqual(len(reverse), 3)
+            self.assertEqual(sorted(c["value"] for m in reverse for c in m["conditions"]
+                                    if c.get("name") == wheel and c["type"] == "variable_if"), [1, 2])
             self.assertEqual(sum("pointing_button" not in m["from"] and m not in reverse for m in gated), 14)
             other_source = "razer" if source_name == "corsair" else "corsair"
             other_variable = picker["leaseVariablesBySource"][other_source]

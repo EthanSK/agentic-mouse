@@ -39,13 +39,15 @@ final class ModeHUDGestureTests: XCTestCase {
             case .down:
                 XCTAssertFalse(control.accepts(control.physicalUpDirection), "\(control)")
                 XCTAssertTrue(control.accepts(physicalDown), "\(control)")
-            case .up, .leftRight:
-                XCTFail("\(control) has no upward-only or horizontal mouse wheel")
+            case .up:
+                XCTAssertTrue(control.accepts(control.physicalUpDirection), "\(control)")
+                XCTAssertFalse(control.accepts(physicalDown), "\(control)")
+            case .leftRight:
+                XCTFail("\(control) has no horizontal mouse wheel")
             }
         }
-        // Ethan's accepted one-way gestures are both physical wheel down.
         XCTAssertEqual(WheelChordControl.screenshotPaste.hudMotion, .down)
-        XCTAssertEqual(WheelChordControl.applicationWindows.hudMotion, .down)
+        XCTAssertEqual(WheelChordControl.applicationWindows.hudMotion, .up)
         XCTAssertEqual(WheelChordControl.codexPin.hudMotion, .upDown, "either direction toggles once")
     }
 
@@ -89,9 +91,9 @@ final class ModeHUDGestureTests: XCTestCase {
             XCTAssertEqual(legend[2].displayTitle(on: source), "Screenshot · Paste ↓")
             XCTAssertEqual(legend[5].displayTitle(on: source), "YouTube −5 sec · Hold 2× / Scrub ↕")
             XCTAssertEqual(legend[10].displayTitle(on: source), "Switch App")
-            XCTAssertEqual(legend[10].mouseHint?.lines, ["Tap · Hold to choose", "11 + wheel click → windows"])
+            XCTAssertEqual(legend[10].mouseHint?.lines, ["Tap · Hold to choose", "11 + wheel click → next window"])
             XCTAssertEqual(legend[10].accessibilityDescription(on: source),
-                           "Switch App. Tap to switch apps. Hold and scroll to choose an app. Press 11 and the wheel together in either order to show this app’s windows.")
+                           "Switch App. Tap to switch apps. Hold and scroll to choose an app. Press 11 and the wheel together in either order to switch to the next window of this app.")
             XCTAssertEqual(legend.filter { $0.mouseHint != nil }.map(\.cell), [.switchApp])
             XCTAssertNil(legend[10].gesture)
             XCTAssertEqual(legend[9].displayTitle(on: source), "Legend toggle · Hold ⌘", "a hold without motion keeps its words")
@@ -211,9 +213,13 @@ final class ModeHUDGestureTests: XCTestCase {
         }
         let tracks = ModePickerCoordinator.keysLegend(for: .corsair).first { $0.cell == .mediaTracksWheelControl }!
         XCTAssertEqual(tracks.displayTitle(on: .corsair), "Next Track · Tracks ↕")
-        let expose = ModePickerCoordinator.extraUtilitiesLegend(for: .corsair).first { $0.cell == .applicationWindowsWheelControl }!
-        XCTAssertEqual(expose.displayTitle(on: .corsair), "App Exposé ↓")
-        XCTAssertEqual(expose.displayTitle(on: .wand), "App Exposé ↓")
+        for source in [MouseSource.corsair, .razer, .wand] {
+            let expose = ModePickerCoordinator.extraUtilitiesLegend(for: source).first { $0.cell == .applicationWindowsWheelControl }!
+            XCTAssertEqual(expose.displayTitle(on: source), "App Exposé ↑")
+        }
+        let exposeControl = WheelChordControl.applicationWindows
+        XCTAssertEqual(exposeControl.utilityAction(for: exposeControl.wandDirection(positive: false)), .showApplicationWindows)
+        XCTAssertNil(exposeControl.utilityAction(for: exposeControl.wandDirection(positive: true)))
         let chromeTabs = ChromeMode.definition.legend.first { $0.cell == ChromeModeAction.cycleTabsWithWheel.cell }!
         XCTAssertEqual(chromeTabs.displayTitle(on: .razer), "Tab History ↕")
     }
