@@ -346,11 +346,18 @@ struct NextWindowCommand: Decodable {
     let source: MouseSource
     private let command: String
     private let physicalCell: PhysicalCell
+    private let closesChooser: Bool?
 
     private enum CodingKeys: String, CodingKey {
         case command, source
         case physicalCell = "physical_cell"
+        case closesChooser = "closes_chooser"
     }
+
+    /// While the app chooser is open, Command–grave moves its selection instead
+    /// of the window. Give macOS a moment to close it. A click before the
+    /// chooser opens has nothing to wait for. — Claude Opus 5.6
+    var settle: TimeInterval { closesChooser == true ? 0.06 : 0 }
 
     static func decode(_ data: Data) -> Self? {
         guard let value = try? JSONDecoder().decode(Self.self, from: data),

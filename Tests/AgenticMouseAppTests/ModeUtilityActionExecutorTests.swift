@@ -446,7 +446,10 @@ final class ModeUtilityActionExecutorTests: XCTestCase {
             XCTAssertNil(command.action(inDefaultMode: false, inputAge: 0))
             XCTAssertNil(command.action(inDefaultMode: true, inputAge: 1))
             XCTAssertNil(command.action(inDefaultMode: true, inputAge: -1))
-            // Delivery time is only a freshness guard. Holding 11 never arms an app switcher.
+            XCTAssertEqual(command.settle, 0, "a click before the app chooser opens must not wait")
+            let closing = payload.replacingOccurrences(of: "11}", with: #"11,"closes_chooser":true}"#)
+            XCTAssertEqual(try XCTUnwrap(NextWindowCommand.decode(Data(closing.utf8))).settle, 0.06)
+            // Delivery time is only a freshness guard.
             let action = try XCTUnwrap(command.action(inDefaultMode: true, inputAge: 0.2))
             XCTAssertEqual(action, .cycleCurrentAppWindows)
             var posts: [[SyntheticKeyboardChordPoster.Event]] = []

@@ -43,20 +43,25 @@ iCUE database or profile file behind the app's back.
    captured only from its exact pointing device and emits Play/Pause. The
    Corsair wheel passed Ethan's physical Play/Pause acceptance on 9 August
    2026; the Razer wheel remains unaccepted until reconnected and tested.
+   Start with Default 11 on its own. Tap it and keep the mouse still. The app
+   must switch once on release and no chooser may stay on screen. Hold it for
+   several seconds. The app chooser must open and stay open. Scroll to another
+   app and release to choose it. Release without scrolling to check the
+   ordinary switch.
    With three Chrome windows and multiple tabs in each, note the active tab
-   in each window. Quickly press Default 11 and the same
-   mouse’s wheel together, starting with each button in turn. Try each release
-   order. Expect one step to the next window immediately, with no overview,
-   app switch or media toggle. Keep one button down and click the other
-   twice more to cycle two windows. Release both.
-   Hold 11 for several seconds. No chooser should appear. Click the wheel
-   to advance immediately, then click twice more. Each window must retain
-   its original tab. Repeat in a second app. In Utilities and Spotify mode
-   check that scrolling up raises Spotify volume and down lowers it, including
-   an immediate reversal. Check App Exposé separately in Extra Utilities.
-   Verify a solo tap and a longer solo press of 11 switch once on release.
+   in each window. Press 11 and the same mouse’s wheel together, starting with
+   each button in turn. Try each release order. Expect one step to the next
+   window, with no app switch, overview or media toggle. Do this at three
+   speeds, since each closes the app chooser differently: both at once, the
+   wheel about a third of a second after 11, and the wheel once the chooser is
+   on screen. In every case keep one button down and click the other twice more
+   to cycle two windows. Release both and confirm that nothing else switches.
+   Each window must retain its original tab. Repeat in a second app.
    A solo wheel click still plays or pauses.
    Repeat on the other mouse. A click from another mouse must never pair.
+   In Utilities and Spotify mode check that scrolling up raises Spotify volume
+   and down lowers it, including an immediate reversal. Check App Exposé
+   separately in Extra Utilities.
 4. Confirm the semantic map with `swift run agentic-mouse-doctor mapping`.
 5. Run `swift run agentic-mouse-doctor icue` to inspect the SDK connection,
    selected mouse, macro keys and LED LUIDs. This is read-only.

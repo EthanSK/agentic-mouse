@@ -1,19 +1,49 @@
-// Ethan wants no wait for a normal tap. Keep 11 pending until release,
-// however long it is held. A same-mouse wheel click claims both buttons
-// before either solo shortcut can fire. The keyboard owns the app chooser.
-// Found and fixed by GPT-6.3 Astra.
+// Tap 11 to switch apps, or hold it for the native chooser. Nothing is sent on
+// the press, so a wheel click can still claim it for the next window.
+//
+// The variable is 0 idle, 1 undecided, 2 claimed by the wheel. Once Command-Tab
+// is sent it holds the time by which macOS has opened the chooser.
+// Karabiner checks every condition in a list before the list changes anything.
+//
+// Keep a bare Command after each Command-Tab. Karabiner only lets go of a
+// shortcut's own modifiers at the next real key event, so the bare key is what
+// ends a tap straight away and what stays down for as long as 11 is held.
+// Rebuilt by Claude Opus 5.6 from the lifecycle Ethan accepted in August.
 {
   "id": "hold-open-app-switcher",
   "title": "Switch App",
-  "description": "Release 11 to switch apps. Click 11 and the wheel together in either order for the next window. Keep 11 down and click again to keep cycling.",
+  "description": "Tap to switch apps. Hold to choose an app, then release. Click the wheel while 11 is down for the next window of the current app.",
   "manipulator": {
+    "parameters": { "basic.to_if_held_down_threshold_milliseconds": 200 },
     "to": [
       { "set_variable": { "name": "$binding_variable", "value": 1 } }
+    ],
+    "to_if_held_down": [
+      {
+        "set_variable": { "name": "$binding_variable", "expression": "system.now.milliseconds + 300" },
+        "conditions": [{ "type": "variable_if", "name": "$binding_variable", "value": 1 }]
+      },
+      {
+        "key_code": "tab",
+        "modifiers": ["left_command"],
+        "repeat": false,
+        "conditions": [{ "type": "variable_if", "name": "$binding_variable", "value": 1 }]
+      },
+      {
+        "key_code": "left_command",
+        "repeat": true,
+        "conditions": [{ "type": "variable_if", "name": "$binding_variable", "value": 1 }]
+      }
     ],
     "to_after_key_up": [
       {
         "key_code": "tab",
         "modifiers": ["left_command"],
+        "repeat": false,
+        "conditions": [{ "type": "variable_if", "name": "$binding_variable", "value": 1 }]
+      },
+      {
+        "key_code": "left_command",
         "repeat": false,
         "conditions": [{ "type": "variable_if", "name": "$binding_variable", "value": 1 }]
       },

@@ -295,8 +295,8 @@ public enum DefaultMapLegend {
                 let action = assignment?.action ?? "Switch App"
                 return ModeHUDLegendItem(cell: cell, actionTitle: action, accent: accent(for: action))
                     .withMouseHint(.init(
-                        lines: ["Release 11 to switch apps", "11 + wheel click → next window"],
-                        spoken: "Release 11 to switch apps. Click 11 and the wheel together in either order for the next window. Keep 11 down and click again to keep cycling."
+                        lines: ["Tap · Hold to choose", "11 + wheel click → next window"],
+                        spoken: "Tap to switch apps. Hold and scroll to choose an app, then release. Press 11 and the wheel together in either order for the next window of this app."
                     ))
             } else {
                 title = assignment?.action ?? "Spare"

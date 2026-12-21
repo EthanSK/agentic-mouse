@@ -674,7 +674,7 @@ def switch_window_routes(
     Button 11 and the wheel use separate keyboard and pointing interfaces.
     Match each through its own binding. Both suppress their solo actions until
     their respective releases, even if the user swaps which one stays down.
-    Found and fixed by GPT-6.3 Astra.
+    States are described in hold-open-app-switcher.jsonc. — Claude Opus 5.6
     """
     own = _binding_variable(pressed["id"])
     partner = _binding_variable(held["id"])
@@ -683,28 +683,49 @@ def switch_window_routes(
         {"type": "expression_if", "expression": f"{_binding_variable(binding['id'])} == 0"}
         for binding in other_switch_apps
     ]
-
-    # Ethan's quick and held clicks both mean “next window”. Wait only for
-    # the second button, never a timer. State 1 is pending, 2 is claimed.
-    # Command-Tab belongs exclusively to an unclaimed release. — GPT-6.3 Astra
     source = pressed["id"].split("-", 1)[0]
-    routes = []
-    for state in (1, 2):
-        routes.append({
+
+    def next_window(state: dict[str, Any], *close_chooser: dict[str, Any]) -> dict[str, Any]:
+        payload = {"command": "agentic_mouse_next_window", "source": source, "physical_cell": 11}
+        modifiers: dict[str, Any] = {"optional": ["caps_lock", "left_command"]}
+        if close_chooser:
+            # The app waits for the chooser to go before it moves to a window.
+            payload["closes_chooser"] = True
+            # 11 is holding Command. Making it mandatory lifts it for these events.
+            modifiers = {"mandatory": ["left_command"], "optional": ["caps_lock"]}
+        return {
             "type": "basic",
-            "from": {**pressed["from"], "modifiers": {"optional": ["caps_lock", "left_command"]}},
-            "conditions": conditions + unambiguous + [
-                {"type": "variable_if", "name": partner, "value": state},
-            ],
+            "from": {**pressed["from"], "modifiers": modifiers},
+            "conditions": conditions + unambiguous + [state],
             "to": [
+                *close_chooser,
                 {"set_variable": {"name": partner, "value": 2}},
                 {"set_variable": {"name": own, "value": 2}},
-                {"send_user_command": {"payload": {
-                    "command": "agentic_mouse_next_window", "source": source, "physical_cell": 11,
-                }}, "repeat": False},
+                {"send_user_command": {"payload": payload}, "repeat": False},
             ],
             "to_after_key_up": [{"set_variable": {"name": own, "value": 0}}],
-        })
+        }
+
+    routes = [next_window({"type": "variable_if", "name": partner, "value": state}) for state in (1, 2)]
+    if pressed["action"] == "play-pause-current-media":
+        # 11 has already sent Command-Tab. Escape cancels a chooser that is on
+        # screen but appears to miss one that is still opening: Ethan's quick
+        # clicks failed where a long hold worked. For the first 300 ms, step the
+        # selection back to the current app and let go of Command, which ends it
+        # without switching. After that he may have moved the selection, so only
+        # Escape is safe.
+        now = "system.now.milliseconds"
+        routes += [
+            next_window(
+                {"type": "expression_if", "expression": f"{partner} > {now}"},
+                {"key_code": "tab", "modifiers": ["left_command", "left_shift"], "repeat": False},
+                {"key_code": "left_command", "repeat": False},
+            ),
+            next_window(
+                {"type": "expression_if", "expression": f"({partner} > 2) and ({partner} <= {now})"},
+                {"key_code": "escape", "modifiers": ["left_command"], "repeat": False},
+            ),
+        ]
     # Never fall through to a solo action for an ambiguous chord.
     routes.append({
         "type": "basic", "from": copy.deepcopy(pressed["from"]),

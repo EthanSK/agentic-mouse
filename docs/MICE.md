@@ -24,7 +24,7 @@ temporary lighting, but it does not write iCUE settings.
 | Button 6 | Click for instant YouTube −5 sec on release; hold, release, then hold + wheel for Volume; press with the wheel for Play/Pause; hold for 2× and click the wheel once at 2× to lock, then hold and release to unlock; hold + wheel for up +5 sec, down −5 sec |
 | Button 9 | Open Keys mode |
 | Button 10 | Tap to toggle this mouse's Default legend; hold as Command with another control; universal Exit inside modes |
-| Button 11 | Release 11 alone to switch apps. Click the same wheel with 11 for the next window, immediately or after a hold. |
+| Button 11 | Tap to switch apps. Hold and scroll to choose an app, then release. Press 11 and the same mouse’s wheel together in either order for this app’s next window. |
 | Button 12 | Open Utility immediately |
 | Every DPI stage | 2,750 DPI |
 
@@ -50,16 +50,19 @@ Inside Chrome mode, click cell 3 (Corsair 3 / Razer 1) to close the current tab 
 
 Inside Chrome mode, cell 8 opens a website submenu for YouTube, X, Facebook, Ethan's GitHub, LinkedIn, Gemini, and Grok; the chosen site opens directly beside the active Chrome tab.
 
-**Switch App (button 11).** Release 11 alone to switch apps immediately.
-Holding it leaves the current app in front. Use Command-Tab on the keyboard
-to open the app chooser. A wheel click alone still plays or pauses on release.
+**Switch App (button 11).** Tap 11 to switch apps as soon as you let go. Hold
+it for a fifth of a second to open the macOS app chooser, scroll to select an
+app and release to confirm. A wheel click alone still plays or pauses on release.
 
-Click the wheel while 11 is down for the next window of this app. Either
-button can go down first. A quick overlap works the same as a long hold.
-Keep 11 down and click again to cycle windows. Release both to reset.
+Press 11 and click the same mouse’s wheel for the next window of this app.
+Either button can go down first and a quick overlap works the same as a long
+hold. If the app chooser is open, the click closes it and you stay in the
+current app. Keep one button down and click the other again to keep cycling.
+Release both to reset.
 
-The two presses must overlap. Once a solo release has switched apps there
-is no waiting period to catch a later click. App Exposé remains in Extra Utilities.
+The two presses must overlap. A tap never waits to see whether a wheel click
+follows, so two separate taps still do two things. If 11 is held on both mice,
+a wheel click does nothing. App Exposé remains in Extra Utilities.
 
 In VS Code only, physical cell 5 owns Previous and physical cell 8 owns Next,
 both in Default and the entered VS Code page. Agentic Mouse starts modern Eyes

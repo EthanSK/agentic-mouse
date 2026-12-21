@@ -3417,6 +3417,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         count == 1 ? "RATCHET" : "RATCHETS"
     }
 
+    private func performNextWindow(_ action: ModeUtilityAction, source: MouseSource) {
+        switch modeUtilityActionExecutor.perform(action, source: source) {
+        case .success:
+            gestureTrace?.record(.nextWindow, .sent, source: source)
+        case .failure(let error):
+            gestureTrace?.record(.nextWindow, .failed, source: source)
+            log.notice("Next window shortcut failed: \(error)")
+        }
+    }
+
     private func startKarabinerUserCommands() {
         if let userCommandReceiver {
             guard !userCommandReceiver.isHealthy else { return }
@@ -3516,12 +3526,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         self.gestureTrace?.record(.nextWindow, .rejected, source: command.source)
                         return
                     }
-                    switch self.modeUtilityActionExecutor.perform(action, source: command.source) {
-                    case .success:
-                        self.gestureTrace?.record(.nextWindow, .sent, source: command.source)
-                    case .failure(let error):
-                        self.gestureTrace?.record(.nextWindow, .failed, source: command.source)
-                        self.log.notice("Next window shortcut failed: \(error)")
+                    guard command.settle > 0 else {
+                        self.performNextWindow(action, source: command.source)
+                        return
+                    }
+                    // The delayed click still belongs to this app. Drop it if focus,
+                    // mode or session changes before the chooser closes. — GPT-6.3 Astra
+                    let target = NSWorkspace.shared.frontmostApplication?.processIdentifier
+                    DispatchQueue.main.asyncAfter(deadline: .now() + command.settle) { [weak self] in
+                        guard let self, self.mouseCommandsAllowed else { return }
+                        let age = ProcessInfo.processInfo.systemUptime - inputTime
+                        guard let target, NSWorkspace.shared.frontmostApplication?.processIdentifier == target,
+                              let current = command.action(inDefaultMode: self.isDefaultWheelContext(command.source),
+                                                           inputAge: age) else {
+                            self.gestureTrace?.record(.nextWindow, .rejected, source: command.source)
+                            return
+                        }
+                        self.performNextWindow(current, source: command.source)
                     }
                     return
                 }

@@ -4230,21 +4230,25 @@ triggered it. Describe that motion through the shared physical direction
 table so the HUD and website both show up. Check both motion and dispatch
 against the [physical gestures](docs/LIVE-PROOF.md).
 
-## 2026-12-21 — Why Switch App waits only for release
+## 2026-12-21 — Keep the native app chooser on a solo hold
 
-When revisiting this gesture, remind Ethan why the chooser belongs on the
-keyboard. Starting Command-Tab during a hold puts the chooser in the way
-of a later window click. Waiting after release to see whether a separate
-wheel click follows makes every ordinary tap slower. Neither is needed if
-both buttons overlap. A release without a wheel click can switch apps
-immediately. This works for a quick overlap and for a long hold in either
-press order.
+Release-only switching in builds 486 and 487 was rejected after physical
+use. A single tap still needs to switch immediately on release. A click
+that begins after release is a separate gesture. Do not add a wait for it.
+See [Switch App](docs/MICE.md) for the current interaction.
 
-The previous rule replay could confirm the emitted keys but could not prove
-that macOS switched windows. Use the native Next Window action when the
-second button goes down. Claim both buttons until their respective releases.
-Keep device, mode and session checks. Test actual [window and tab outcomes](docs/LIVE-PROOF.md)
-separately from the event sequence.
+The last output matters. In the Karabiner 17.0.0 test engine, the previous
+rules emitted no Tab while 11 was down. On release their final keyboard
+report still contained Command. Check the virtual keyboard reports,
+including modifiers, as well as the list of requested shortcuts. On a tap,
+the last report should have no keys or modifiers. On a hold, Command
+must remain down after Tab goes up and clear when 11 comes up.
+
+A wheel click before the hold cancels the chooser trigger. After the hold,
+a click during the opening transition and a click in the visible chooser
+exercise different cancellation paths. The timing is a heuristic. Simulated
+input can establish the reports sent but cannot prove the Dock selection
+or the visible Chrome window. Follow the [physical checklist](docs/LIVE-PROOF.md).
 
 ## 2026-12-21 — Spotify volume follows physical scrolling
 

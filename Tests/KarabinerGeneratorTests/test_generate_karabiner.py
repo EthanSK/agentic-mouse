@@ -764,14 +764,13 @@ class KarabinerGeneratorTests(unittest.TestCase):
                 and device in item.get("conditions", [])
                 and any(e.get("key_code") == "tab" for e in item.get("to_after_key_up", []))
             )
-            self.assertNotIn("to_if_held_down", switch_app)
-            self.assertNotIn("parameters", switch_app)
-            self.assertEqual([e.get("key_code") for e in switch_app["to"]], [None])
-            self.assertEqual(
-                [{k: v for k, v in event.items() if k != "conditions"}
-                 for event in switch_app["to_after_key_up"] if "key_code" in event],
-                [{"key_code": "tab", "modifiers": ["left_command"], "repeat": False}],
-            )
+            def keys(phase):
+                return [{k: v for k, v in event.items() if k != "conditions"}
+                        for event in switch_app[phase] if "key_code" in event]
+            command_tab = {"key_code": "tab", "modifiers": ["left_command"], "repeat": False}
+            self.assertEqual(keys("to"), [], "the wheel can still claim the press")
+            self.assertEqual(keys("to_if_held_down"), [command_tab, {"key_code": "left_command", "repeat": True}])
+            self.assertEqual(keys("to_after_key_up"), [command_tab, {"key_code": "left_command", "repeat": False}])
 
     def test_recording_buttons_send_balanced_agent_flow_commands_with_session_checks(self):
         # Both physical sources enter Agent Flow's existing Primary reducer. An extra F
