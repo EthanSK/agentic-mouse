@@ -204,6 +204,10 @@ func exportSource(_ source: MouseSource) -> SiteSource {
             let press = ModePickerCommand(action: .select, source: source, physicalCell: item.cell, phase: .press)
             let cellProbe = SiteProbe(source: source, commands: route.commands, app: route.app)
             cellProbe.coordinator.handle(press)
+            if modeID == "codex", item.cell == CodexModeAction.closeTab.cell {
+                // A plain click now finishes on release, after the wheel-click choice.
+                cellProbe.coordinator.handle(.init(action: .select, source: source, physicalCell: item.cell, phase: .release))
+            }
             if cellProbe.modeID != modeID {
                 control.next = cellProbe.modeID
                 if cellProbe.coordinator.followsFrontmostApp != probe.coordinator.followsFrontmostApp {

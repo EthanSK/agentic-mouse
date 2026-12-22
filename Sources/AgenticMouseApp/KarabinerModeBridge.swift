@@ -138,12 +138,13 @@ final class KarabinerCLIModeLease: SessionSecurityLease {
             do {
                 let expiry = reportsFailure ? self.nextExpiry() : 0
                 var values = [self.variableName: expiry]
-                // Neither half of the 11 + wheel gesture may fire after a session change.
+                // Discard pending app switches, media clicks and tab chords across sessions.
                 // Reset on both edges in case the previous clear never landed. Never on renew.
                 if sessionEdge && self.variableName == SessionSecurityController.variableName {
                     for source in ["corsair", "razer"] {
                         values["agentic_mouse_\(source)_side_11_switch_app_pending"] = 0
                         values["agentic_mouse_\(source)_wheel_play_pause_pending"] = 0
+                        values["agentic_mouse_\(source)_codex_close_tab_pending"] = 0
                     }
                 }
                 try self.updateVariables(commandLinePath, values)

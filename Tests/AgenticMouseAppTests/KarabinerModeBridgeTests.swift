@@ -171,7 +171,7 @@ final class KarabinerModeBridgeTests: XCTestCase {
         }
     }
 
-    func testSessionEdgesClearBothSwitchAppHoldsButHeartbeatsPreserveThem() throws {
+    func testSessionEdgesClearAppMediaAndTabHoldsButHeartbeatsPreserveThem() throws {
         let activated = expectation(description: "fresh input after unlock")
         let renewed = expectation(description: "periodic renewal")
         let locked = expectation(description: "lock")
@@ -199,6 +199,7 @@ final class KarabinerModeBridgeTests: XCTestCase {
                 for source in ["corsair", "razer"] {
                     expected["agentic_mouse_\(source)_side_11_switch_app_pending"] = 0
                     expected["agentic_mouse_\(source)_wheel_play_pause_pending"] = 0
+                    expected["agentic_mouse_\(source)_codex_close_tab_pending"] = 0
                 }
             }
             XCTAssertEqual(values, expected)

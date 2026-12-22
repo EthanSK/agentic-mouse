@@ -156,10 +156,12 @@ public final class ModePickerCoordinator {
     private let hud: ModeHUDPresenting
     private let scheduler: TickScheduler
     private let selectAllGesture: ReservedModeHUDGesture
-    // Formerly codexClosePressed / lastCodexCloseAt: Chrome now shares the
-    // same immediate-close / double-click-undo state, once per source.
-    private var tabClosePressed = false
-    private var lastTabCloseAt: TimeInterval?
+    // Ethan's Codex Close tab waits for release so a wheel click can own the
+    // whole press. Only Chrome still has a double-click window. — GPT-6.3 Astra
+    private var codexClosePending = false
+    private var chromeClosePressed = false
+    private var lastChromeCloseAt: TimeInterval?
+
     private let log: Log
     private let heartbeatInterval: TimeInterval
 
@@ -168,7 +170,6 @@ public final class ModePickerCoordinator {
     public var onKeypadModeRequested: ((MouseSource) -> Bool)?
     public var onKeypadInput: ((MouseSource, PhysicalCell, ModePickerCommand.Phase) -> Void)?
     public var onAppSpecificInput: ((MouseSource, AppSpecificTarget, PhysicalCell, ModePickerCommand.Phase, TimeInterval) -> Bool)?
-    // Formerly onCodexReopenClosedTab; semantic callback, not another binding.
     public var onReopenClosedTab: ((MouseSource, AppSpecificTarget) -> Bool)?
     public var onNativeAppSpecificInput: ((MouseSource, AppSpecificTarget, PhysicalCell, ModePickerCommand.Phase, TimeInterval) -> Bool)?
     public var shouldRouteVSCodeCursorHistoryAsButton: ((MouseSource) -> Bool)?
@@ -230,6 +231,14 @@ public final class ModePickerCoordinator {
         case .close:
             guard command.phase == .press else { return }
             exit(reason: .userRequested)
+        case .codexTabWheelClick:
+            guard command.phase == .press, command.source.isPhysicalAdapter,
+                  command.source == source, command.physicalCell == CodexModeAction.closeTab.cell,
+                  isActive, page == .appSpecific, appSpecificTarget == .codex,
+                  codexClosePending else { return }
+            // A refused reopen must never turn into a destructive close on release.
+            codexClosePending = false
+            _ = onReopenClosedTab?(command.source, .codex)
         case .select:
             guard isActive else {
                 lease.deactivate()
@@ -444,6 +453,8 @@ public final class ModePickerCoordinator {
     /// Refreshes only the direct frontmost-app journey. A manually selected
     /// target remains locked until the user exits or chooses another app.
     public func updateFrontmostApp(_ context: FrontmostAppModeContext) {
+        // A manually chosen Codex page survives focus changes. Its held close must not.
+        if context.target != .codex { codexClosePending = false }
         if isActive, isWandHome {
             // Switch App from the wand changes the frontmost app while Default
             // is still showing; redraw its current-app card truthfully.
@@ -470,10 +481,10 @@ public final class ModePickerCoordinator {
         log.info("Frontmost app mode changed to \(context.displayName)")
     }
 
-    // Formerly resetCodexCloseGesture; reset for either app on every teardown.
     private func resetTabCloseGesture() {
-        tabClosePressed = false
-        lastTabCloseAt = nil
+        codexClosePending = false
+        chromeClosePressed = false
+        lastChromeCloseAt = nil
     }
 
     private func route(
@@ -487,24 +498,33 @@ public final class ModePickerCoordinator {
             log.debug("ignored a mode event from the other exact-device coordinator")
             return
         }
-        // Ethan's "double click the close button" undoes the first close.
-        // Keep the first press immediate; never dispatch a second Command-W.
-        // Match the existing 340 ms mouse double-click window without adding
-        // a timer or delaying single clicks. The wand retains its own layers.
-        if source != .wand, page == .appSpecific, !nativeOutputHandled,
-           let target = appSpecificTarget,
-           (target == .codex && cell == CodexModeAction.closeTab.cell
-            || target == .chrome && cell == ChromeModeAction.closeCurrentTab.cell) {
+        if source.isPhysicalAdapter, page == .appSpecific, appSpecificTarget == .codex,
+           cell == CodexModeAction.closeTab.cell {
+            guard !nativeOutputHandled else { codexClosePending = false; return }
+            if phase == .press {
+                // A manually selected page can be open while another app has focus.
+                guard !codexClosePending, followsFrontmostApp || resolveFrontmostApp?().target == .codex else { return }
+                codexClosePending = true
+                recordSelection(cell: cell)
+            } else if codexClosePending {
+                codexClosePending = false
+                // The existing shortcut executor accepts one action on its press phase.
+                _ = onAppSpecificInput?(source, .codex, cell, .press, inputTime)
+            }
+            return
+        }
+        if source.isPhysicalAdapter, page == .appSpecific, !nativeOutputHandled,
+           let target = appSpecificTarget, target == .chrome, cell == ChromeModeAction.closeCurrentTab.cell {
             if phase == .release {
-                tabClosePressed = false
-            } else if !tabClosePressed {
-                tabClosePressed = true
-                let elapsed = lastTabCloseAt.map { inputTime - $0 }
-                lastTabCloseAt = nil
+                chromeClosePressed = false
+            } else if !chromeClosePressed {
+                chromeClosePressed = true
+                let elapsed = lastChromeCloseAt.map { inputTime - $0 }
+                lastChromeCloseAt = nil
                 if let elapsed, elapsed >= 0, elapsed <= 0.34 {
                     _ = onReopenClosedTab?(source, target)
                 } else if onAppSpecificInput?(source, target, cell, phase, inputTime) == true {
-                    lastTabCloseAt = inputTime
+                    lastChromeCloseAt = inputTime
                 }
                 recordSelection(cell: cell)
             }

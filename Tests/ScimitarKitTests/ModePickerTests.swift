@@ -2,79 +2,199 @@ import XCTest
 @testable import ScimitarKit
 
 final class ModePickerTests: XCTestCase {
-    func testCodexAndChromeDoubleCloseReopensWithoutDelayingOrClosingAnotherTab() {
-        for target in [AppSpecificTarget.codex, .chrome] {
-            for source in [MouseSource.corsair, .razer] {
-                for manual in [false, true] {
-                    let coordinator = makeCoordinator()
-                    var commands: [String] = []
-                    coordinator.resolveFrontmostApp = {
-                        .init(target: target, displayName: target.displayName, bundleIdentifier: target.bundleIdentifier)
+    func testCodexCloseNeedsReleaseAndRapidTapsNeverReopen() throws {
+        try exerciseCodexClose { coordinator, source, send, events in
+            for t in [10.0, 10.05, 10.18] {
+                let previous = events()
+                send(.select, .press, t)
+                send(.select, .press, t + 0.01)
+                XCTAssertEqual(events(), previous)
+                send(.select, .release, t + 0.02)
+                send(.select, .release, t + 0.03)
+                XCTAssertEqual(events(), previous + ["close"])
+            }
+            XCTAssertEqual(events(), ["close", "close", "close"])
+        }
+    }
+
+    func testCodexWheelClickReopensOnceWithoutClosingEvenOnFailure() throws {
+        try exerciseCodexClose { coordinator, source, send, events in
+            send(.codexTabWheelClick, .press, 1) // No hold.
+            send(.select, .press, 2)
+            let other: MouseSource = source == .corsair ? .razer : .corsair
+            for foreign in [other, .wand] {
+                coordinator.handle(.init(action: .codexTabWheelClick, source: foreign, physicalCell: CodexModeAction.closeTab.cell))
+            }
+            coordinator.handle(.init(action: .codexTabWheelClick, source: source, physicalCell: CodexMode.pinToggleCell))
+            send(.codexTabWheelClick, .release, 2.1)
+            XCTAssertEqual(events(), [])
+            send(.codexTabWheelClick, .press, 4)
+            XCTAssertEqual(events(), ["reopen"])
+            send(.codexTabWheelClick, .press, 4.01)
+            send(.select, .release, 4.02)
+            send(.codexTabWheelClick, .press, 4.03)
+            XCTAssertEqual(events(), ["reopen"])
+            var refused = 0
+            coordinator.onReopenClosedTab = { _, _ in refused += 1; return false }
+            send(.select, .press, 5)
+            send(.codexTabWheelClick, .press, 5.001)
+            send(.select, .release, 5.002)
+            XCTAssertEqual(refused, 1)
+            XCTAssertEqual(events(), ["reopen"])
+            send(.select, .press, 5.01)
+            send(.select, .release, 5.02)
+            XCTAssertEqual(events(), ["reopen", "close"])
+        }
+    }
+
+    func testCodexCloseCannotSurviveInterruptedOwnership() throws {
+        for cause in ["other", "retarget", "exit", "loss", "sleep", "native"] {
+            try exerciseCodexClose { coordinator, source, send, events in
+                send(.select, .press, 10)
+                switch cause {
+                case "other":
+                    coordinator.handle(.init(action: .select, source: source, physicalCell: CodexModeAction.newTask.cell))
+                case "retarget":
+                    for target in [AppSpecificTarget.chrome, .codex] {
+                        coordinator.updateFrontmostApp(.init(target: target, displayName: target.displayName, bundleIdentifier: target.bundleIdentifier))
                     }
-                    coordinator.onAppSpecificInput = { _, _, _, _, _ in commands.append("close"); return true }
-                    coordinator.onReopenClosedTab = { actualSource, actualTarget in
-                        XCTAssertEqual(actualSource, source)
-                        XCTAssertEqual(actualTarget, target)
-                        commands.append("reopen"); return true
-                    }
-                    if manual {
-                        coordinator.enterAppSelector(source: source)
-                        coordinator.handle(.init(action: .select, source: source, physicalCell: target.selectorCell!, phase: .press))
-                    } else {
-                        coordinator.enterAppSpecific(source: source)
-                    }
-                    let cell = target == .codex ? CodexModeAction.closeTab.cell : ChromeModeAction.closeCurrentTab.cell
-                    func send(_ phase: ModePickerCommand.Phase, _ time: TimeInterval) {
-                        coordinator.handle(.init(action: .select, source: source, physicalCell: cell, phase: phase), inputTime: time)
-                    }
-                    send(.press, 10)
-                    XCTAssertEqual(commands, ["close"], "First press must close immediately")
-                    send(.press, 10.01) // A duplicate down is not a second click.
-                    XCTAssertEqual(commands, ["close"])
-                    send(.release, 10.05)
-                    send(.press, 10.2)
-                    send(.release, 10.25)
-                    XCTAssertEqual(commands, ["close", "reopen"])
-                    send(.press, 10.3) // A third click starts a fresh pair.
-                    send(.release, 10.35)
-                    send(.press, 11)
-                    XCTAssertEqual(commands, ["close", "reopen", "close", "close"])
+                case "exit": coordinator.shutdown()
+                case "loss": coordinator.handleDeviceLost(source)
+                case "sleep": coordinator.handleSystemSleep()
+                default: send(.selectNative, .press, 10.01)
                 }
+                if !coordinator.isActive { coordinator.enterAppSpecific(source: source) }
+                send(.codexTabWheelClick, .press, 10.02)
+                send(.select, .release, 10.03)
+                XCTAssertEqual(events(), [], cause)
             }
         }
     }
 
-    func testCodexAndChromeCloseUndoCancelsOnFailureOtherInputRetargetAndModeExit() {
-        for target in [AppSpecificTarget.codex, .chrome] {
-            for boundary in ["failure", "other", "retarget", "exit", "otherMouse"] {
+    func testManualCloseCannotArmInAnotherAppThenCloseOnReturn() {
+        let coordinator = makeCoordinator()
+        coordinator.enterAppSelector(source: .corsair)
+        coordinator.handle(.init(action: .select, source: .corsair, physicalCell: AppSpecificTarget.codex.selectorCell!))
+        coordinator.onAppSpecificInput = { _, _, _, _, _ in XCTFail("Unexpected close"); return false }
+        coordinator.onReopenClosedTab = { _, _ in XCTFail("Unexpected reopen"); return false }
+        coordinator.resolveFrontmostApp = { .init(target: .chrome, displayName: "Chrome", bundleIdentifier: "com.google.Chrome") }
+        let cell = CodexModeAction.closeTab.cell
+        coordinator.handle(.init(action: .select, source: .corsair, physicalCell: cell))
+        coordinator.resolveFrontmostApp = { .init(target: .codex, displayName: "Codex", bundleIdentifier: CodexMode.bundleIdentifier) }
+        coordinator.handle(.init(action: .codexTabWheelClick, source: .corsair, physicalCell: cell))
+        coordinator.handle(.init(action: .select, source: .corsair, physicalCell: cell, phase: .release))
+    }
+
+    private func exerciseCodexClose(_ test: (
+        ModePickerCoordinator, MouseSource,
+        (ModePickerCommand.Action, ModePickerCommand.Phase, TimeInterval) -> Void,
+        () -> [String]
+    ) throws -> Void) throws {
+        for source in [MouseSource.corsair, .razer] {
+            for manual in [false, true] {
                 let coordinator = makeCoordinator()
-                var closes = 0
-                var reopens = 0
+                coordinator.resolveFrontmostApp = {
+                    .init(target: .codex, displayName: "Codex", bundleIdentifier: CodexMode.bundleIdentifier)
+                }
+                if manual {
+                    coordinator.enterAppSelector(source: source)
+                    coordinator.handle(.init(action: .select, source: source, physicalCell: AppSpecificTarget.codex.selectorCell!))
+                } else {
+                    coordinator.enterAppSpecific(source: source)
+                }
+                var events: [String] = []
+                let cell = CodexModeAction.closeTab.cell
+                coordinator.onAppSpecificInput = { device, target, pressed, phase, _ in
+                    guard target == .codex, pressed == cell else { return false }
+                    XCTAssertEqual(device, source)
+                    XCTAssertEqual(phase, .press)
+                    events.append("close")
+                    return true
+                }
+                coordinator.onReopenClosedTab = { device, target in
+                    XCTAssertEqual(device, source)
+                    XCTAssertEqual(target, .codex)
+                    events.append("reopen")
+                    return true
+                }
+                try test(coordinator, source, { action, phase, time in
+                    coordinator.handle(.init(action: action, source: source, physicalCell: cell, phase: phase), inputTime: time)
+                }, { events })
+            }
+        }
+    }
+
+    func testChromeDoubleCloseReopensWithoutDelayingOrClosingAnotherTab() {
+        let target = AppSpecificTarget.chrome
+        for source in [MouseSource.corsair, .razer] {
+            for manual in [false, true] {
+                let coordinator = makeCoordinator()
+                var commands: [String] = []
                 coordinator.resolveFrontmostApp = {
                     .init(target: target, displayName: target.displayName, bundleIdentifier: target.bundleIdentifier)
                 }
-                coordinator.onAppSpecificInput = { _, _, _, _, _ in closes += 1; return boundary != "failure" }
-                coordinator.onReopenClosedTab = { _, _ in reopens += 1; return true }
-                coordinator.enterAppSpecific(source: .corsair)
-                let cell = target == .codex ? CodexModeAction.closeTab.cell : ChromeModeAction.closeCurrentTab.cell
-                coordinator.handle(.init(action: .select, source: .corsair, physicalCell: cell, phase: .press), inputTime: 10)
-                coordinator.handle(.init(action: .select, source: .corsair, physicalCell: cell, phase: .release), inputTime: 10.05)
-                switch boundary {
-                case "other":
-                    let wheelCell = target == .codex ? CodexMode.responseSpeedWheelCell : ChromeModeAction.cycleTabsWithWheel.cell
-                    coordinator.handle(.init(action: .select, source: .corsair, physicalCell: wheelCell, phase: .press), inputTime: 10.1)
-                case "retarget":
-                    coordinator.updateFrontmostApp(.init(target: .vsCode, displayName: "VS Code", bundleIdentifier: AppSpecificTarget.vsCode.bundleIdentifier))
-                    coordinator.updateFrontmostApp(.init(target: target, displayName: target.displayName, bundleIdentifier: target.bundleIdentifier))
-                case "exit":
-                    coordinator.shutdown()
-                    coordinator.enterAppSpecific(source: .corsair)
-                default: break
+                coordinator.onAppSpecificInput = { _, _, _, _, _ in commands.append("close"); return true }
+                coordinator.onReopenClosedTab = { actualSource, actualTarget in
+                    XCTAssertEqual(actualSource, source)
+                    XCTAssertEqual(actualTarget, target)
+                    commands.append("reopen"); return true
                 }
-                coordinator.handle(.init(action: .select, source: boundary == "otherMouse" ? .razer : .corsair, physicalCell: cell, phase: .press), inputTime: 10.2)
-                XCTAssertEqual(reopens, 0, "\(target): \(boundary)")
-                XCTAssertEqual(closes, boundary == "otherMouse" ? 1 : 2, "\(target): \(boundary)")
+                if manual {
+                    coordinator.enterAppSelector(source: source)
+                    coordinator.handle(.init(action: .select, source: source, physicalCell: target.selectorCell!, phase: .press))
+                } else {
+                    coordinator.enterAppSpecific(source: source)
+                }
+                let cell = ChromeModeAction.closeCurrentTab.cell
+                func send(_ phase: ModePickerCommand.Phase, _ time: TimeInterval) {
+                    coordinator.handle(.init(action: .select, source: source, physicalCell: cell, phase: phase), inputTime: time)
+                }
+                send(.press, 10)
+                XCTAssertEqual(commands, ["close"], "First press must close immediately")
+                send(.press, 10.01) // A duplicate down is not a second click.
+                XCTAssertEqual(commands, ["close"])
+                send(.release, 10.05)
+                send(.press, 10.2)
+                send(.release, 10.25)
+                XCTAssertEqual(commands, ["close", "reopen"])
+                send(.press, 10.3) // A third click starts a fresh pair.
+                send(.release, 10.35)
+                send(.press, 11)
+                XCTAssertEqual(commands, ["close", "reopen", "close", "close"])
             }
+        }
+    }
+
+    func testChromeCloseUndoCancelsOnFailureOtherInputRetargetAndModeExit() {
+        let target = AppSpecificTarget.chrome
+        for boundary in ["failure", "other", "retarget", "exit", "otherMouse"] {
+            let coordinator = makeCoordinator()
+            var closes = 0
+            var reopens = 0
+            coordinator.resolveFrontmostApp = {
+                .init(target: target, displayName: target.displayName, bundleIdentifier: target.bundleIdentifier)
+            }
+            coordinator.onAppSpecificInput = { _, _, _, _, _ in closes += 1; return boundary != "failure" }
+            coordinator.onReopenClosedTab = { _, _ in reopens += 1; return true }
+            coordinator.enterAppSpecific(source: .corsair)
+            let cell = ChromeModeAction.closeCurrentTab.cell
+            coordinator.handle(.init(action: .select, source: .corsair, physicalCell: cell, phase: .press), inputTime: 10)
+            coordinator.handle(.init(action: .select, source: .corsair, physicalCell: cell, phase: .release), inputTime: 10.05)
+            switch boundary {
+            case "other":
+                let wheelCell = ChromeModeAction.cycleTabsWithWheel.cell
+                coordinator.handle(.init(action: .select, source: .corsair, physicalCell: wheelCell, phase: .press), inputTime: 10.1)
+            case "retarget":
+                coordinator.updateFrontmostApp(.init(target: .vsCode, displayName: "VS Code", bundleIdentifier: AppSpecificTarget.vsCode.bundleIdentifier))
+                coordinator.updateFrontmostApp(.init(target: target, displayName: target.displayName, bundleIdentifier: target.bundleIdentifier))
+            case "exit":
+                coordinator.shutdown()
+                coordinator.enterAppSpecific(source: .corsair)
+            default: break
+            }
+            coordinator.handle(.init(action: .select, source: boundary == "otherMouse" ? .razer : .corsair, physicalCell: cell, phase: .press), inputTime: 10.2)
+            XCTAssertEqual(reopens, 0, "\(target): \(boundary)")
+            XCTAssertEqual(closes, boundary == "otherMouse" ? 1 : 2, "\(target): \(boundary)")
         }
     }
 
@@ -323,6 +443,11 @@ final class ModePickerTests: XCTestCase {
             $0.cell == CodexModeAction.closeTab.cell
         }!
         XCTAssertEqual(closeTab.actionTitle, "⌘W Close tab")
+        for source in [MouseSource.corsair, .razer] {
+            XCTAssertEqual(closeTab.mouseHint?.lines, ["Hold + wheel click → Reopen tab"])
+            XCTAssertTrue(closeTab.accessibilityDescription(on: source).contains("click the wheel to reopen"))
+        }
+        XCTAssertEqual(closeTab.accessibilityDescription(on: .wand), "⌘W Close tab")
         XCTAssertEqual(closeTab.controlStatus, .normal)
         XCTAssertEqual(closeTab.printedControlLabel(on: .corsair), "Corsair 8")
         XCTAssertEqual(closeTab.printedControlLabel(on: .razer), "Razer 8")

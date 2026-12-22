@@ -8,6 +8,7 @@ public struct ModePickerCommand: Equatable, Codable, Sendable {
         case openKeys
         case select
         case selectNative
+        case codexTabWheelClick
         case close
     }
 

@@ -1257,6 +1257,44 @@ def build_mode_picker_rule(
         ]
         manipulators.append(manipulator)
 
+    def append_codex_close_tab(binding: dict[str, Any], source: str, cell: int) -> None:
+        # Ethan's “Close tab + wheel button” spans a keyboard and a pointing
+        # interface. Claim the click here, before the base Play/Pause rule.
+        wheel = next(b for b in bindings if b.get("rule") == binding["rule"]
+                     and b["action"] == "play-pause-current-media"
+                     and b["from"].get("pointing_button") == "button3")
+        pending = f"agentic_mouse_{source}_codex_close_tab_pending"
+        selected = app_selection_variables_by_source[source]
+        context = [
+            {"type": "expression_if", "expression": f"{page_variables_by_source[source]} == {MODE_PAGE_APP_SPECIFIC}"},
+            {"type": "expression_if", "expression": f"{selected} == {APP_SELECTION_AUTOMATIC} or {selected} == {APP_SELECTION_CODEX}"},
+            {"type": "frontmost_application_if", "bundle_identifiers": CODEX_BUNDLE_IDENTIFIERS},
+        ]
+        armed = {"type": "variable_if", "name": pending, "value": 1}
+        # Even if the app misses the click packet, a consumed press cannot
+        # close a tab on release. A key-up always retires the physical hold.
+        manipulators.append({
+            "type": "basic", "from": copy.deepcopy(binding["from"]),
+            "conditions": device_conditions(binding, source=source, active=True) + context,
+            "to": [{"set_variable": {"name": pending, "value": 1}},
+                   command_event("select", source, cell)],
+            "to_after_key_up": [
+                {**command_event("select", source, cell, "release"),
+                 "conditions": [armed, *context, {"type": "expression_if", "expression": _active_expression(variables_by_source[source])}]},
+                {"set_variable": {"name": pending, "value": 0}},
+            ],
+        })
+        manipulators.append({
+            "type": "basic", "from": copy.deepcopy(wheel["from"]),
+            "conditions": device_conditions(wheel, source=source, active=True) + context + [
+                {"type": "expression_if", "expression": f"{pending} != 0"},
+            ],
+            "to": [
+                {**command_event("codexTabWheelClick", source, cell), "conditions": [armed]},
+                {"set_variable": {"name": pending, "value": 2}},
+            ],
+        })
+
     manipulators: list[dict[str, Any]] = []
     for source in ("corsair", "razer"):
         variable = variables_by_source[source]
@@ -1386,6 +1424,7 @@ def build_mode_picker_rule(
             if physical_cell == 12:
                 append_navigation(MODE_PAGE_UTILITY, MODE_PAGE_EXTRA_UTILITIES)
             if physical_cell == 8:
+                append_codex_close_tab(binding, source, physical_cell)
                 append_navigation(MODE_PAGE_CHROME_WEBSITES, MODE_PAGE_APP_SPECIFIC)
                 append_navigation(MODE_PAGE_APP_SPECIFIC, MODE_PAGE_CHROME_WEBSITES, [
                     {"type": "expression_if", "expression": f"{app_selection_variable} == {APP_SELECTION_CHROME}"},

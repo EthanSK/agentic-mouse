@@ -23,6 +23,9 @@ test("the native HUD preserves each hand's physical order and printed repair mar
         assert.equal(card.title, control.title);
         if (mode === "default" && card.cell === 11) {
           assert.deepEqual(card.hint, ["Tap · Hold to choose", "11 + wheel click → next window"]);
+        } else if (mode === "codex" && card.cell === 8) {
+          assert.deepEqual(card.hint, ["Hold + wheel click → Reopen tab"]);
+          assert.equal(control.effect, "⌘W Close tab");
         } else {
           assert.equal(card.hint, undefined);
         }

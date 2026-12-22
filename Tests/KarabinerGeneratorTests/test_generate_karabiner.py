@@ -154,7 +154,7 @@ class KarabinerGeneratorTests(unittest.TestCase):
             item for item in generated["rules"]
             if item["description"] == "Agentic Mouse — Modes (expiring, exact-device)"
         )
-        self.assertEqual(len(rule["manipulators"]), 120)
+        self.assertEqual(len(rule["manipulators"]), 124)
         actions = []
         legend_toggles = []
         for manipulator in rule["manipulators"]:
@@ -165,7 +165,8 @@ class KarabinerGeneratorTests(unittest.TestCase):
                 "frontmost_application_if", "frontmost_application_unless"
             } & condition_types
             native_app_control = any(
-                e.get("send_user_command", {}).get("payload", {}).get("action") == "selectNative"
+                e.get("send_user_command", {}).get("payload", {}).get("action") in {"selectNative", "codexTabWheelClick"}
+                or e.get("set_variable", {}).get("name", "").endswith("_codex_close_tab_pending")
                 for e in manipulator.get("to", [])
             ) and any(
                 c.get("expression", "").endswith("_page == 4")
@@ -235,7 +236,8 @@ class KarabinerGeneratorTests(unittest.TestCase):
                     self.assertEqual(release["physical_cell"], payload["physical_cell"])
 
         self.assertEqual(actions[:2], ["close", "close"])
-        self.assertEqual(actions.count("select"), 64)
+        self.assertEqual(actions.count("select"), 66)
+        self.assertEqual(actions.count("codexTabWheelClick"), 2)
         self.assertEqual(actions.count("selectNative"), 48)
         self.assertEqual(actions[-2:], ["open", "open"])
         self.assertEqual(

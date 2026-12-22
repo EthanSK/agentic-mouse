@@ -117,12 +117,17 @@ public enum CodexMode {
                     ? item.withWandTitle("\(control.hudHoldTitle) \(control.wandHUDMotion.glyph)") : item
             }
             if let action = CodexModeAction.action(for: cell) {
-                return ModeHUDLegendItem(
+                let item = ModeHUDLegendItem(
                     cell: cell,
                     actionTitle: action.title,
                     accent: action.hudAccent,
                     controlStatus: action.hudControlStatus
                 )
+                guard action == .closeTab else { return item }
+                return item.withMouseHint(.init(
+                    lines: ["Hold + wheel click → Reopen tab"],
+                    spoken: "Release to close. Hold and click the wheel to reopen the last closed tab."
+                ))
             }
             return ModeHUDLegendItem(
                 cell: cell,
