@@ -71,8 +71,9 @@ class InstallProvenanceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source differs"):
             P.verify(self.candidate, self.installed)
 
-    def test_packaged_guide_and_localized_name_changes_invalidate_candidate(self):
-        for relative in ("docs/SETUP-GUIDE.md", "Resources/en.lproj/InfoPlist.strings"):
+    def test_packaged_resource_changes_invalidate_candidate(self):
+        for relative in ("docs/SETUP-GUIDE.md", "Resources/en.lproj/InfoPlist.strings",
+                         "docs/agentic-mouse-mark.svg", "Resources/AppIcon.icns", "Resources/StatusIconTemplate.png"):
             with self.subTest(relative=relative):
                 path = self.repo / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
