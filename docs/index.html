@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Agentic Mouse</title>
-    <meta name="description" content="Run Codex, VS Code, YouTube and the rest of your Mac from the thumb buttons on your mouse." />
+    <meta name="description" content="Agentic Mouse is a Mac app that puts speech to text and your shortcuts on a 12-button mouse." />
     __SHARE_TAGS__
     <meta name="mouse-map" content="./simulator-data.json?v=__SITE_VERSION__" />
     <meta name="theme-color" content="#e4e6e9" />
@@ -28,8 +28,8 @@
     <header class="am-nav">
       <a class="am-mark" href="#top"><img src="./agentic-mouse-mark.svg?v=__SITE_VERSION__" width="28" height="28" alt="" /><span>Agentic Mouse</span></a>
       <nav aria-label="Main">
-        <a href="#talk">What it does</a>
-        <a href="#hud">Every button</a>
+        <a href="#hud">How it works</a>
+        <a href="#examples">Examples</a>
         <a class="am-nav-setup" href="#setup">Set it up</a>
         <a href="https://ethansk.github.io/ethan-setup/">Ethan’s setup <span aria-hidden="true">↗</span></a>
       </nav>
@@ -49,35 +49,39 @@
         <div class="am-flood" data-flood aria-hidden="true"></div>
         <div class="am-wrap am-hero-head">
           <div class="am-hero-words" data-hero-words>
-            <h1 id="hero-title">Run your Mac from your thumb</h1>
+            <h1 id="hero-title">The setup for the <span>AGENTIC FUTURE.</span></h1>
             <p class="am-heard" data-heard aria-hidden="true"></p>
           </div>
-          <p class="am-lede">Talk to your agent with the top button. Use the 12 buttons under your thumb to switch chats, take screenshots and control your Mac.</p>
+          <div class="am-intro">
+            <p class="am-lede">Speech to text with <a href="https://ethansk.github.io/AgentFlow/">Agent Flow</a> and 12 thumb controls for custom superpowers.</p>
+            <p>Agentic Mouse is a Mac app that puts your shortcuts on a 12-button mouse. Try the right-handed Corsair or the left-handed Razer.</p>
+          </div>
         </div>
-        <p class="am-wrap am-noscript am-fallback">The interactive mouse needs JavaScript and the button map. <a href="./mouse-map.html">See every button on one page</a> or <a href="./setup.html">read the setup guide</a>.</p>
+        <p class="am-wrap am-noscript am-fallback">The interactive mouse couldn’t load. You can still <a href="./mouse-map.html">see every button on one page</a> or <a href="./setup.html">read the setup guide</a>.</p>
         <div class="am-wrap am-play" id="buttons">
           <figure class="am-stage" data-stage>
             <img class="am-stage-photo" data-photo src="./assets/corsair.webp?v=__SITE_VERSION__" width="1200" height="1200" alt="Corsair Scimitar with 12 numbered thumb buttons" />
-            <canvas class="am-stage-canvas" tabindex="-1" role="img" aria-label="3D mouse. Use the arrow keys to turn it. Its buttons are also in the legend beside it."></canvas>
+            <canvas class="am-stage-canvas" tabindex="-1" role="img" aria-label="3D mouse. Use the arrow keys to rotate it. The same buttons are in the legend."></canvas>
             <svg class="am-leader" aria-hidden="true"><path /><circle r="5" /></svg>
             <button type="button" class="am-callout" data-speech aria-pressed="false">Top button<span>Speech to text</span></button>
             <span class="am-tip" data-tip aria-hidden="true" hidden></span>
             <figcaption class="am-stage-foot">
               <span data-stage-name>Corsair Scimitar</span>
-              <button type="button" class="am-plain" data-reset-view hidden>Turn it back</button>
-              <span class="am-drag-hint" data-drag-hint>Drag to turn it</span>
+              <button type="button" class="am-plain" data-reset-view hidden>Reset view</button>
+              <span class="am-drag-hint" data-drag-hint>Drag to rotate</span>
             </figcaption>
           </figure>
           <div class="am-console">
             <div class="am-cue">
-              <button type="button" class="am-key am-key-big" data-cue-key aria-label="Press the suggested button"><span data-cue-number>2</span></button>
-              <p data-cue-text>Try the lit button</p>
+              <!-- An empty number shows the 12-button grid instead, so no one button is suggested before you press something. — Claude Opus 5.6 -->
+              <button type="button" class="am-key am-key-big" data-cue-key aria-label="Press a button"><span data-cue-number></span></button>
+              <p data-cue-text>Try any thumb button</p>
             </div>
             <div class="am-screen">
               <div data-native-hud id="mouse-hud"></div>
               <div class="native-hud-hidden" data-legend-hidden hidden>The Default legend is hidden<button type="button" data-show-legend>Show it</button></div>
               <div class="am-readout">
-                <p aria-live="polite"><strong data-readout>Try a button</strong><span data-readout-detail>The result appears here.</span></p>
+                <p aria-live="polite"><strong data-readout>Choose a shortcut</strong><span data-readout-detail>Click a number on the mouse or in the grid.</span></p>
                 <div class="am-wheel" role="group" aria-label="Mouse wheel">
                   <button type="button" data-main-roll="up" aria-label="Roll up">▲</button>
                   <button type="button" data-main-roll="down" aria-label="Roll down">▼</button>
@@ -85,43 +89,101 @@
               </div>
             </div>
             <div class="am-console-foot">
-              <button type="button" class="am-plain" data-number-row aria-pressed="true">Keyboard shortcuts on · 1–9, 0, – and =</button>
+              <button type="button" class="am-plain" data-number-row aria-pressed="true">Keyboard shortcuts on (1–9, 0, – and =)</button>
               <button type="button" class="am-plain" data-start-again>Start again</button>
             </div>
           </div>
         </div>
       </section>
 
-      <section class="am-band am-talk" id="talk" data-surface="talk" aria-labelledby="talk-title">
+      <!-- How the app works comes straight after the hero. The app count and the button numbers are filled in from the exported map. — Claude Opus 5.6 -->
+      <section class="am-explore am-lit" id="hud" data-lit data-surface="main" aria-labelledby="hud-title">
+        <div class="am-flood" data-flood aria-hidden="true"></div>
         <div class="am-wrap">
           <header class="am-head">
-            <h2 id="talk-title">Talk. Point. Send.</h2>
-            <p>Lean back and tell your agent what you want. The top button starts speech to text in <a href="https://ethansk.github.io/AgentFlow/">Agent Flow</a>. Highlight text or take a screenshot while you talk, and it lands in the sentence where you said it.</p>
+            <h2 id="hud-title">12 buttons that change with the app you’re in</h2>
+            <p>The legend on your screen shows what each button does. Press <b data-printed="10">10</b> to show or hide it.</p>
+          </header>
+          <ul class="am-basics">
+            <li><strong>Default</strong><p>Copy and paste, take screenshots, press Enter, go back and switch apps.</p></li>
+            <li><strong>App controls</strong><p>Press <b data-printed="2">2</b> for shortcuts made for the app in front. There are controls for <span data-app-count>these</span> apps.</p></li>
+            <li><strong>Hold and roll</strong><p>Hold a button and turn the wheel to switch chats, zoom, change the volume or copy and paste.</p></li>
+            <li><strong>More modes</strong><p>Press <b data-printed="12">12</b> for windows, Spaces and brightness. Press <b data-printed="9">9</b> for keyboard keys and a keypad you can type on.</p></li>
+          </ul>
+          <p class="am-dock-label">Choose an app to try its shortcuts.</p>
+          <div class="am-dock" data-dock role="group" aria-label="App in front"></div>
+          <div class="am-explorer">
+            <div class="am-modes" data-modes role="group" aria-label="Modes"></div>
+            <div class="am-screen am-screen-large">
+              <div data-native-hud id="explore-hud"></div>
+              <div class="native-hud-hidden" data-legend-hidden hidden>The Default legend is hidden<button type="button" data-show-legend>Show it</button></div>
+              <p class="am-typed" data-typed hidden></p>
+            </div>
+            <div class="am-explain">
+              <button type="button" class="am-key am-key-big" data-selected-key aria-label="Press the selected button"><span data-selected-number></span></button>
+              <div>
+                <p class="am-explain-title" data-explain-title>Default</p>
+                <p data-explain>Select a button to see what it does.</p>
+              </div>
+              <div class="am-explain-actions">
+                <button type="button" class="am-solid" data-act="up">Roll up</button>
+                <button type="button" class="am-solid" data-act="down">Roll down</button>
+                <button type="button" class="am-solid" data-act="long">Hold</button>
+                <button type="button" class="am-solid" data-act="double">Press twice</button>
+              </div>
+            </div>
+          </div>
+          <p class="am-small">The labels and colours come straight from the app. Nothing here controls your Mac. <a href="./mouse-map.html">See every button on one page</a></p>
+        </div>
+      </section>
+
+      <!-- Every example gets the same size button and stays closed until someone picks it. workflows.mjs opens one at a time and keeps the address in step. — Claude Opus 5.6 -->
+      <section class="am-examples am-lit" id="examples" aria-labelledby="examples-title">
+        <div class="am-flood" data-example-flood aria-hidden="true"></div>
+        <div class="am-wrap">
+          <header class="am-head">
+            <h2 id="examples-title">Try some examples</h2>
+            <p>Pick one and use the buttons like you would on the mouse.</p>
+          </header>
+          <div class="am-picker" role="group" aria-label="Examples">
+            <button type="button" data-example="talk" aria-expanded="false" aria-controls="talk">Talk to your agent</button>
+            <button type="button" data-example="chats" aria-expanded="false" aria-controls="chats">Switch chats</button>
+            <button type="button" data-example="windows" aria-expanded="false" aria-controls="windows">Arrange windows</button>
+            <button type="button" data-example="engineers" aria-expanded="false" aria-controls="engineers">Review code</button>
+            <button type="button" data-example="watch-and-talk" aria-expanded="false" aria-controls="watch-and-talk">Control YouTube</button>
+          </div>
+        </div>
+
+      <section class="am-example am-talk" id="talk" tabindex="-1" hidden aria-labelledby="talk-title">
+        <div class="am-wrap">
+          <header class="am-head">
+            <h3 id="talk-title">Talk to your agent and show it what you mean</h3>
+            <p>The top button starts speech to text in <a href="https://ethansk.github.io/AgentFlow/">Agent Flow</a>. While you talk, select text or paste a screenshot to include it in your prompt.</p>
           </header>
           <div class="am-talk-stage">
             <div class="am-page-wrap">
               <div class="am-page" data-page>
                 <p class="am-page-title" data-line tabindex="0" role="button">Voice notes</p>
-                <p data-line tabindex="0" role="button">Capture an idea while you work.</p>
+                <p data-line tabindex="0" role="button">No recordings yet</p>
                 <p class="am-page-order" data-line tabindex="0" role="button">Record</p>
               </div>
-              <p class="am-hint">Select text here while the message plays.</p>
+              <p class="am-hint">Click or select this text while the message plays.</p>
             </div>
             <div class="am-said-wrap">
-              <div class="am-said" data-said><span class="am-ghost">Press Top to try a sample message</span></div>
+              <div class="am-said" data-said><span class="am-ghost">Press the top button to play a sample message</span></div>
               <div class="am-wave" data-wave aria-hidden="true"></div>
             </div>
           </div>
           <ul class="am-moves">
-            <li class="am-move" data-move="top"><p><strong>Start or stop the sample</strong></p></li>
-            <li class="am-move" data-move="3"><p><strong>Tap for a screenshot. Hold and roll down to paste it.</strong></p></li>
-            <li class="am-move" data-move="7"><p><strong>Send it</strong></p></li>
+            <li class="am-move" data-move="top"><p><strong>Start or stop talking</strong></p></li>
+            <li class="am-move" data-move="3"><p><strong>Tap to take a screenshot. Hold and roll down to paste it.</strong></p></li>
+            <li class="am-move" data-move="7"><p><strong>Send the message</strong></p></li>
           </ul>
-          <p class="am-status" role="status" data-status>This is an example. Your microphone stays off.</p>
+          <p class="am-status" role="status" data-status>This plays a sample message. Your microphone stays off.</p>
         </div>
       </section>
 
-      <section class="am-band am-chats" id="chats" data-surface="chats" data-tint="codex" aria-labelledby="chats-title">
+      <section class="am-example am-chats" id="chats" tabindex="-1" hidden aria-labelledby="chats-title">
         <div class="am-wrap am-split">
           <div class="am-chat-view">
             <div class="am-drum" data-drum role="group" aria-label="Example chats"></div>
@@ -131,29 +193,71 @@
             </dl>
           </div>
           <div class="am-side">
-            <h2 id="chats-title">Your chats are on a wheel</h2>
-            <p>With Codex in front, press <b data-printed="2"></b> for its controls. Roll between chats, turn the reasoning up for a hard one, pin it, then talk.</p>
+            <h3 id="chats-title">Switch chats with the wheel</h3>
+            <p>With Codex in front, press <b data-printed="2"></b> for its controls. You can move between chats, change the reasoning effort and start voice mode without going back to the keyboard.</p>
             <ul class="am-moves">
-              <li class="am-move" data-move="9"><p><strong>Hold and roll to change chats</strong></p></li>
-              <li class="am-move" data-move="6"><p><strong>Hold and roll for more or less reasoning</strong></p></li>
-              <li class="am-move" data-move="1"><p><strong>Pin this chat</strong></p></li>
+              <li class="am-move" data-move="9"><p><strong>Hold and roll to switch chats</strong></p></li>
+              <li class="am-move" data-move="6"><p><strong>Hold and roll to change the reasoning effort</strong></p></li>
+              <li class="am-move" data-move="1"><p><strong>Pin or unpin the chat</strong></p></li>
               <li class="am-move" data-move="12"><p><strong>Start voice mode</strong></p></li>
             </ul>
-            <p class="am-status" role="status" data-status>Hold a button, then roll your wheel.</p>
+            <p class="am-status" role="status" data-status>Hold a button and roll your wheel, or use the arrows.</p>
           </div>
         </div>
       </section>
 
-      <section class="am-band am-watch" id="watch-and-talk" data-surface="watch" data-tint="youtube" aria-labelledby="watch-title">
+      <section class="am-example am-windows" id="windows" tabindex="-1" hidden aria-labelledby="windows-title">
         <div class="am-wrap">
           <header class="am-head">
-            <h2 id="watch-title">Keep the tutorial moving while you work</h2>
-            <p>One button runs the YouTube video in the background. You stay in the app you were using. Start dictating and the video pauses, then carries on when you finish.</p>
+            <h3 id="windows-title">Move windows and switch Spaces</h3>
+            <p>Press <b data-printed="12"></b> in any app for Utility modes. Then hold a button and roll to put two windows side by side, change Space or zoom in.</p>
+          </header>
+          <div class="am-desk" data-desk data-view="normal" role="img" aria-label="Example Mac desktop with three Spaces">
+            <div class="am-desk-thumbs" aria-hidden="true"><i>Desktop 1</i><i>Desktop 2</i><i>Desktop 3</i></div>
+            <div class="am-spaces" data-spaces></div>
+          </div>
+          <ul class="am-moves am-moves-four">
+            <li class="am-move" data-move="6"><p><strong>Snap a window left or right</strong></p></li>
+            <li class="am-move" data-move="3"><p><strong>Change Space</strong></p></li>
+            <li class="am-move" data-move="4"><p><strong>Show every window or the desktop</strong></p></li>
+            <li class="am-move" data-move="11"><p><strong>Zoom in or out</strong></p></li>
+          </ul>
+          <p class="am-status" role="status" data-status>Hold a button and roll your wheel, or use the arrows.</p>
+        </div>
+      </section>
+
+      <section class="am-example am-review" id="engineers" tabindex="-1" hidden aria-labelledby="review-title">
+        <div class="am-wrap am-split am-split-flip">
+          <div class="am-side">
+            <h3 id="review-title">Step through changes in VS Code</h3>
+            <p>Hold a button in VS Code to open a change, then roll the wheel to mark each file as you read it. Let go to stage the files you marked. If you don’t roll, nothing gets staged.</p>
+            <ul class="am-moves">
+              <li class="am-move" data-move="8"><p><strong>Next change</strong></p></li>
+              <li class="am-move" data-move="5"><p><strong>Previous change</strong></p></li>
+            </ul>
+            <p class="am-status" role="status" data-status>Hold a button and roll your wheel, or use the arrows.</p>
+            <p class="am-small">This uses <a href="https://github.com/EthanSK/better-git-vscode">Better Git</a>, a separate extension for VS Code. <button type="button" class="am-plain" data-again>Reset the files</button></p>
+          </div>
+          <div class="am-review-view">
+            <ol class="am-files" data-files aria-label="Changed files"></ol>
+            <div class="am-eyes" data-eyes data-open="false" aria-hidden="true">
+              <p class="am-eyes-name" data-eyes-name></p>
+              <pre data-eyes-diff></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="am-example am-watch" id="watch-and-talk" tabindex="-1" hidden aria-labelledby="watch-title">
+        <div class="am-wrap">
+          <header class="am-head">
+            <h3 id="watch-title">YouTube pauses when you start talking</h3>
+            <p>Start speech to text and the video pauses, then plays again when you finish. Another button rewinds, skips and speeds it up from any app you’re in.</p>
           </header>
         </div>
         <div class="am-video" data-video>
-          <!-- A drawing lesson stands in for the video, so every jump, scrub and speed change is visible in the line itself. — Claude Opus 5.6 -->
-          <svg class="am-sketch" viewBox="0 0 1220 500" role="img" aria-label="A drawing lesson. A mouse is being drawn with one line.">
+          <!-- A drawing stands in for the video, so every jump and speed change is visible in the line itself. — Claude Opus 5.6 -->
+          <svg class="am-sketch" viewBox="0 0 1220 500" role="img" aria-label="Sample video of a mouse being drawn with one line">
             <path data-from="0" data-to=".74" d="M60 300C110 210 190 210 220 290S330 400 400 340C420 322 430 300 440 280C480 170 620 110 760 150C800 162 830 180 850 196C820 110 930 70 960 140C975 180 930 215 890 205C960 215 1040 270 1090 330C1104 350 1086 368 1060 366C1010 372 970 386 930 392C900 398 880 404 860 412C866 440 880 446 910 446C860 462 820 450 806 424C740 436 640 436 580 424C570 452 600 452 640 452C560 472 470 462 452 410C430 370 430 320 440 280" />
             <path data-from=".74" data-to=".83" d="M524 420C478 340 560 268 646 312" />
             <path data-from=".83" data-to=".88" d="M984 288C972 274 996 260 1002 276C1006 290 992 296 984 288" />
@@ -170,94 +274,20 @@
         </div>
         <div class="am-wrap">
           <ul class="am-moves">
-            <li class="am-move" data-move="6"><p><strong>Tap to go back five seconds. Hold for double speed. Hold and roll to scrub.</strong></p></li>
-            <li class="am-move" data-move="top"><p><strong>Talk, and the video waits for you</strong></p></li>
+            <li class="am-move" data-move="6"><p><strong>Press to go back five seconds, hold for 2× speed, or hold and roll to skip</strong></p></li>
+            <li class="am-move" data-move="top"><p><strong>Start or stop talking</strong></p></li>
           </ul>
           <p class="am-status" role="status" data-status>While it’s playing at 2×, click the wheel to keep that speed.</p>
-          <p class="am-small">For YouTube in Chrome this uses a separate helper app and browser extension. <a href="https://github.com/EthanSK/agentic-mouse/blob/main/docs/YOUTUBE-BRIDGE.md">Set up the YouTube bridge</a></p>
+          <p class="am-small">This works with YouTube in Chrome and needs a separate helper app and browser extension. <a href="https://github.com/EthanSK/agentic-mouse/blob/main/docs/YOUTUBE-BRIDGE.md">Set up the YouTube bridge</a></p>
         </div>
       </section>
-
-      <section class="am-band am-windows" id="windows" data-surface="windows" data-tint="utility" aria-labelledby="windows-title">
-        <div class="am-wrap">
-          <header class="am-head">
-            <h2 id="windows-title">Throw your windows around</h2>
-            <p>Press <b data-printed="12"></b> for Utility modes in any app. Put two windows side by side, switch desktops or zoom in on what you’re reading.</p>
-          </header>
-          <div class="am-desk" data-desk data-view="normal" role="img" aria-label="Example Mac desktop with three Spaces">
-            <div class="am-desk-thumbs" aria-hidden="true"><i>Desktop 1</i><i>Desktop 2</i><i>Desktop 3</i></div>
-            <div class="am-spaces" data-spaces></div>
-          </div>
-          <ul class="am-moves am-moves-four">
-            <li class="am-move" data-move="6"><p><strong>Snap left or right</strong></p></li>
-            <li class="am-move" data-move="3"><p><strong>Change Space</strong></p></li>
-            <li class="am-move" data-move="4"><p><strong>See every window or none</strong></p></li>
-            <li class="am-move" data-move="11"><p><strong>Zoom</strong></p></li>
-          </ul>
-          <p class="am-status" role="status" data-status>Hold a button, then roll your wheel.</p>
-        </div>
-      </section>
-
-      <section class="am-band am-review" id="engineers" data-surface="review" data-tint="vsCode" aria-labelledby="review-title">
-        <div class="am-wrap am-split am-split-flip">
-          <div class="am-side">
-            <h2 id="review-title">Read the changes your agent made</h2>
-            <p>Hold a button in VS Code to preview a change. Roll the wheel to mark that file and move on. Let go to stage the marked files. Opening a preview on its own won’t stage anything.</p>
-            <ul class="am-moves">
-              <li class="am-move" data-move="8"><p><strong>Press to open a change. Roll to mark it.</strong></p></li>
-              <li class="am-move" data-move="5"><p><strong>Review in reverse</strong></p></li>
-            </ul>
-            <p class="am-status" role="status" data-status>Five files are waiting.</p>
-            <p class="am-small">This uses <a href="https://github.com/EthanSK/better-git-vscode">Better Git</a>, a separate extension for VS Code. <button type="button" class="am-plain" data-again>Put the files back</button></p>
-          </div>
-          <div class="am-review-view">
-            <ol class="am-files" data-files aria-label="Changed files"></ol>
-            <div class="am-eyes" data-eyes data-open="false" aria-hidden="true">
-              <p class="am-eyes-name" data-eyes-name></p>
-              <pre data-eyes-diff></pre>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="am-explore am-lit" id="hud" data-lit data-surface="main" aria-labelledby="hud-title">
-        <div class="am-flood" data-flood aria-hidden="true"></div>
-        <div class="am-wrap">
-          <header class="am-head">
-            <h2 id="hud-title">Same 12 buttons, every app</h2>
-            <p>Pick the app in front and press <b data-printed="2">2</b> for its own controls. The legend shows up on your Mac so you never have to remember them.</p>
-          </header>
-          <div class="am-dock" data-dock role="group" aria-label="App in front"></div>
-          <div class="am-explorer">
-            <div class="am-modes" data-modes role="group" aria-label="Modes"></div>
-            <div class="am-screen am-screen-large">
-              <div data-native-hud id="explore-hud"></div>
-              <div class="native-hud-hidden" data-legend-hidden hidden>The Default legend is hidden<button type="button" data-show-legend>Show it</button></div>
-              <p class="am-typed" data-typed hidden></p>
-            </div>
-            <div class="am-explain">
-              <button type="button" class="am-key am-key-big" data-selected-key aria-label="Press the selected button"><span data-selected-number>4</span></button>
-              <div>
-                <p class="am-explain-title" data-explain-title>Try a button</p>
-                <p data-explain>Press any card to use it.</p>
-              </div>
-              <div class="am-explain-actions">
-                <button type="button" class="am-solid" data-act="up">Roll up</button>
-                <button type="button" class="am-solid" data-act="down">Roll down</button>
-                <button type="button" class="am-solid" data-act="long">Hold</button>
-                <button type="button" class="am-solid" data-act="double">Press twice</button>
-              </div>
-            </div>
-          </div>
-          <p class="am-small">This is the button map from the app itself. The page only shows what each button would do and never controls your Mac. <a href="./mouse-map.html">See every button on one page</a></p>
-        </div>
-      </section>
+      </section><!-- #examples -->
 
       <section class="am-band am-setup" id="setup" aria-labelledby="setup-title">
         <div class="am-wrap">
           <header class="am-head">
-            <h2 id="setup-title">Put it on your mouse</h2>
-            <p>Agentic Mouse is Ethan’s own setup, made public so you can copy it and change it. Expect to spend some time setting it up by hand, or give the guide to your agent.</p>
+            <h2 id="setup-title">Set it up on your Mac</h2>
+            <p>This is Ethan’s own setup and the source is public, so you can change any button. Setting it up takes some manual work, or you can give the guide to your agent.</p>
           </header>
           <div class="am-setup-grid">
             <div class="am-mice">
@@ -266,19 +296,19 @@
             </div>
             <div class="am-steps-wrap">
               <ol class="am-steps">
-                <li><strong>Plug in one of these mice</strong><span>These are the two it was built with. Either one is enough.</span></li>
-                <li><strong>Install Karabiner-Elements</strong><span>It reads the thumb buttons. The files you need are in the guide.</span></li>
-                <li><strong>Open Agentic Mouse</strong><span>You need macOS 13 or later, and you will be asked to allow Accessibility.</span></li>
-                <li><strong>Make the buttons yours</strong><span>Point your agent at the source and tell it what you want each one to do.</span></li>
+                <li><strong>Get one of these mice</strong><span>You only need one. The Corsair is right handed and the Razer is left handed.</span></li>
+                <li><strong>Install Karabiner-Elements</strong><span>It passes the thumb buttons to Agentic Mouse. The Corsair also needs iCUE.</span></li>
+                <li><strong>Open Agentic Mouse</strong><span>It needs macOS 13 or later and Accessibility permission.</span></li>
+                <li><strong>Change the buttons</strong><span>Give your agent the source and tell it what you want each button to do.</span></li>
               </ol>
               <div class="am-actions">
                 <a class="am-solid am-solid-big" data-app-download hidden>Download for Mac</a>
                 <a class="am-solid am-solid-big" href="./setup.html">Read the setup guide</a>
                 __AGENT_SETUP_LINK__
-                <a class="text-link" href="https://github.com/EthanSK/agentic-mouse">Get the source <span aria-hidden="true">↗</span></a>
+                <a class="text-link" href="https://github.com/EthanSK/agentic-mouse">View the source <span aria-hidden="true">↗</span></a>
               </div>
-              <p class="release-status">You can build it from source today. A signed download will appear here once its release checks pass.</p>
-              <p class="am-small">Speech to text needs <a href="https://ethansk.github.io/AgentFlow/">Agent Flow</a>. Corsair lighting needs the iCUE SDK. Some controls still need testing on the real mice, so read the <a href="https://github.com/EthanSK/agentic-mouse/blob/main/docs/LIMITATIONS.md">limitations</a> and <a href="https://github.com/EthanSK/agentic-mouse/blob/main/docs/LIVE-PROOF.md">what has been tested</a> first.</p>
+              <p class="release-status">You can build it from source now. The signed download shows up here when it’s available.</p>
+              <p class="am-small">Speech to text needs <a href="https://ethansk.github.io/AgentFlow/">Agent Flow</a>, and Corsair lighting needs the iCUE SDK. Some controls haven’t been fully tested on the real mice yet, so check the <a href="https://github.com/EthanSK/agentic-mouse/blob/main/docs/LIMITATIONS.md">limitations</a> and <a href="https://github.com/EthanSK/agentic-mouse/blob/main/docs/LIVE-PROOF.md">what has been tested</a> before you copy it.</p>
             </div>
           </div>
         </div>
@@ -287,7 +317,7 @@
       <section class="am-desk-link" id="ethan" aria-label="Ethan’s setup">
         <a href="https://ethansk.github.io/ethan-setup/">
           <img src="./assets/ethan-setup-preview.jpg?v=__SITE_VERSION__" width="1586" height="992" alt="" loading="lazy" />
-          <span><strong>See the desk it was made for</strong>Ethan’s full setup, with the rest of the gear and software <span aria-hidden="true">↗</span></span>
+          <span><strong>Explore Ethan’s setup</strong>The full desk and the software he uses with it <span aria-hidden="true">↗</span></span>
         </a>
       </section>
     </main>
@@ -303,7 +333,7 @@
           <li><a href="./mouse-map.html">Every button</a></li>
         </ul>
         <p>Source available under the <a href="https://github.com/EthanSK/agentic-mouse/blob/main/LICENSE">Ethan Source-Available No-Sale Terms 1.1</a>. Earlier releases and third-party material keep their own licences. Mouse photos and names belong to Corsair and Razer. Not affiliated with Apple, Corsair, Razer, Google or OpenAI.</p>
-        <p>All wording on this site is AI generated. Sorry it's cringe.</p>
+        <p>Written with AI.</p>
       </div>
     </footer>
 

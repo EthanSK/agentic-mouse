@@ -87,6 +87,11 @@ test("the number row preserves editing, browser shortcuts and the disabled setti
   }
   assert.deepEqual(pressed, [2, 10, 11, 12]);
   assert.equal(events.length, 8);
+  send(surface, "keydown", { code: "Digit4" });
+  assert.equal(send(surface, "keydown", { key: "ArrowDown" }), true);
+  send(surface, "keyup", { code: "Digit4" });
+  assert.deepEqual(events.slice(-3), ["press", "down", "release"]);
+  assert.equal(send(surface, "keydown", { key: "ArrowUp" }), false);
 });
 
 test("a long press is cancelled by rolling, and a one-step arrow cannot swallow scroll", async () => {
@@ -123,4 +128,26 @@ test("only a physical hold can resume 2× after a seek or take a wheel click", a
   assert.equal(send(surface, "mousedown", { button: 1 }), false);
   await delay(15);
   assert.deepEqual(steps, ["seek", "seek", "resume", "lock", "release", "toggle", "release", "seek", "tap"]);
+});
+
+test("a stale slide or second touch cannot roll or release the next button", () => {
+  const first = key(), second = key();
+  send(first.button, "pointerdown", pointer);
+  send(second.button, "pointerdown", { ...pointer, isPrimary: false });
+  assert.equal(input.isHolding(first.button), true);
+  send(second.button, "pointerdown", { ...pointer, pointerId: 10 });
+  send(first.button, "pointermove", { ...pointer, clientY: 30 });
+  send(first.button, "pointerup", pointer);
+  assert.equal(input.isHolding(second.button), true);
+  send(second.button, "pointerup", { ...pointer, pointerId: 10 });
+  assert.deepEqual(first.events, ["press", "cancel"]);
+  assert.deepEqual(second.events, ["press", "release"]);
+});
+
+test("two assistive clicks work even right after a pointer click", () => {
+  const { button, events } = key();
+  send(button, "pointerdown", pointer);
+  send(button, "pointerup", pointer);
+  for (const detail of [1, 0, 0]) send(button, "click", { detail });
+  assert.deepEqual(events, ["press", "release", "press", "release", "press", "release"]);
 });

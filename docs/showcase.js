@@ -1,11 +1,11 @@
 /**
- * Homepage composition. One MouseSimulator holds the main mouse's state, and the 3D mouse, both legends, the suggested
+ * Homepage composition. One MouseSimulator holds the main mouse's state, and the 3D mouse, both legends, the selected
  * button, the number row and the page colour are all views of it. The workflow examples keep their own small state in
- * workflows.mjs, so playing with one never changes the mode you left open in the hero. — Claude Opus 5.6
+ * workflows.mjs, so playing with one never changes the mode you left open in the hero. — Claude Opus 5.6; GPT-6.3 Astra
  */
 import { MouseSimulator } from "./simulator.mjs?v=__SITE_VERSION__";
 import { createNativeHUD } from "./native-hud.mjs?v=__SITE_VERSION__";
-import { bindKey, chord, endHold, isHolding, listenToNumberRow } from "./thumb-input.mjs?v=__SITE_VERSION__";
+import { bindKey, chord, endHold, isHolding, rollHeld, listenToNumberRow } from "./thumb-input.mjs?v=__SITE_VERSION__";
 import { createWorkflows, inkFor } from "./workflows.mjs?v=__SITE_VERSION__";
 
 const one = (selector) => document.querySelector(selector);
@@ -31,16 +31,18 @@ if (map) initialise();
 
 function initialise() {
   const simulator = new MouseSimulator(map);
+  const initialApp = simulator.app;
   const MICE = {
     corsair: { name: "Corsair Scimitar", photo: "./assets/corsair.webp?v=__SITE_VERSION__" },
     razer: { name: "Razer Naga", photo: "./assets/razer.webp?v=__SITE_VERSION__" },
   };
-  const progress = { entered: false, rolled: false, copied: false };
-  let down = null; // The cell being pressed right now, for key travel. A latched button is simulator.state.held. — Claude Opus 5.6
+
+  let down = null;
   let lastCell = null;
+  let opened = null;
   let stage = null;
   let listening = false;
-  let cue = { cell: null, text: "" };
+
   let pendingTimer = 0;
   const feedbackTimers = new Map();
   const readout = { title: one("[data-readout]"), detail: one("[data-readout-detail]") };
@@ -55,26 +57,24 @@ function initialise() {
     readout.detail.textContent = detail;
   }
 
-  /** Explain a button from its exported definition, so changed mappings update this text as well. — Claude Opus 5.6 */
+  /** Show the same gesture labels as the app, including buttons that do something different on a tap. — GPT-6.3 Astra */
   function describe(control) {
-    const { state } = simulator;
-    if (control.next === "default") return "Takes you back to the Default buttons.";
-    if (control.next) return `Opens ${plain(map.sources[simulator.hand].modes[control.next].title)}. All 12 buttons change with it.`;
+    if (control.next === "default") return "Return to the default shortcuts.";
+    if (control.next) return `Open ${plain(map.sources[simulator.hand].modes[control.next].title)}.`;
     if (control.keypad) {
-      if (control.keypad.cycle.length) return `Tap for ${control.keypad.cycle.join(" ")}. Hold for ${control.keypad.digit}.`;
-      return control.keypad.hold ? "Tap for Backspace. Hold for Return." : "Tap to type it below.";
+      if (control.keypad.cycle.length) return `Tap to cycle through ${control.keypad.cycle.join(" ")}. Hold for ${control.keypad.digit}.`;
+      return control.keypad.hold ? "Tap for Backspace. Hold for Return." : "Tap to type a space.";
     }
     if (control.wheel) {
-      const { up, down: lower, oncePerHold } = control.wheel;
-      if (!up && !lower) return "This wheel action is unavailable in the demo.";
-      return [`Hold ${control.printed} and roll.`, up && `Up is ${plain(up)}.`, lower && `Down is ${plain(lower)}.`, oncePerHold && "It moves once each time you hold it."].filter(Boolean).join(" ");
+      const { up, down: lower, clickTitle } = control.wheel;
+      return [clickTitle && `Tap for ${clickTitle}.`, up && `↑ ${plain(up)}`, lower && `↓ ${plain(lower)}`].filter(Boolean).join("  ");
     }
-    if (control.effect === "toggleLegend") return "Shows or hides the Default legend. Each mouse remembers its own choice.";
-    if (control.title === "Spare") return "Nothing is on this button yet.";
-    if (control.unavailable) return "There is no working version of this one yet.";
-    if (state.mode === "websites") return `Opens ${plain(control.title)} in Chrome.`;
-    const app = appTitle(state.mode);
-    return [app ? `One press in ${app}.` : "One press.", control.doublePress && "Press twice for its second action.", control.reportedBroken && "This physical button is reported as broken."].filter(Boolean).join(" ");
+    if (control.effect === "toggleLegend") return "Show or hide this mouse’s shortcuts.";
+    if (control.title === "Spare") return "No shortcut assigned.";
+    if (control.unavailable) return "Unavailable in this mode.";
+    if (simulator.state.mode === "websites") return `Open ${plain(control.title)} in Chrome.`;
+    if (control.doublePress) return `Press twice to ${control.doublePress.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()}.`;
+    return appTitle(simulator.state.mode) ?? plain(simulator.mode.title);
   }
 
   /* The page colour ------------------------------------------------------------------------------------------------- */
@@ -125,57 +125,66 @@ function initialise() {
   /* The main mouse -------------------------------------------------------------------------------------------------- */
 
   const mainHandlers = new Map();
-  /** The same press for a 3D key, a legend card, the suggested button and the number row. — Claude Opus 5.6 */
+  /** Keep the keycap, 3D lighting and both legends on the button the visitor actually pressed.
+   * A mode change can immediately put a different action under that same number. The result
+   * names what just happened, while the button always describes its next press.
+   * Found by Ethan S-K. Fixed by GPT-6.3 Astra. */
+  function select(cell) {
+    if (listening) setListening(false);
+    lastCell = cell;
+    opened = null;
+    simulator.state.selected = cell;
+    const control = simulator.control(cell);
+    tell(plain(control.title), describe(control));
+    return control;
+  }
+
+  /** Share one press lifecycle across the model, both grids, keycaps and number row. — GPT-6.3 Astra */
   function main(cell) {
     if (mainHandlers.has(cell)) return mainHandlers.get(cell);
-    let latched = false, typed = false, result = null;
+    let result = null;
     const handlers = {
       down() {
-        root.classList.add("has-tried");
-        const control = simulator.control(cell);
-        latched = simulator.state.held === cell;
-        typed = false;
+        const control = select(cell);
         result = null;
         down = cell;
-        lastCell = cell;
-        simulator.state.selected = cell;
         if (control.wheel) {
-          if (!latched) simulator.hold(cell);
-          tell(`Holding ${control.printed}`, "Roll your wheel.");
+          simulator.hold(cell);
+          tell(`Holding ${control.printed}`, describe(control));
         }
         render();
       },
       long() {
         const key = simulator.control(cell).keypad;
         if (!key?.digit && !key?.hold) return false;
-        typed = true;
         simulator.hold(cell);
-        tell(simulator.state.output, "You held it down.");
+        tell(simulator.state.output, "Keypad");
         render();
         return true;
       },
       roll(direction) {
         const control = simulator.control(cell);
-        if (simulator.state.held !== cell) { tell(`Just press ${control.printed}`, "This one does not use the wheel."); return; }
+        if (simulator.state.held !== cell) {
+          tell(plain(control.title), "Use this button without the wheel.");
+          return;
+        }
         simulator.wheel(direction);
         result = simulator.state.output;
-        if (simulator.state.history.at(-1) === result) {
-          progress.rolled ||= simulator.state.mode !== "default";
-          progress.copied ||= control.wheel.id === "clipboard";
-        }
-        tell(result, `${control.printed} held, wheel ${direction}.`);
+        tell(result, `Button ${control.printed} · Wheel ${direction}`);
         render();
       },
-      up({ cancelled, rolled, duration }) {
+      up({ cancelled, rolled, long }) {
         down = null;
         const control = simulator.control(cell);
         if (simulator.state.held === cell) {
-          if (cancelled || rolled || latched || duration > 600) {
-            simulator.release();
-            if (result) simulator.state.feedback = result; // Keep showing what the roll did instead of replacing it with the release. — Claude Opus 5.6
-            else tell(`Let go of ${control.printed}`, describe(control));
-          } else tell(`${control.printed} is held for you`, "Use ▲ or ▼ here, or hold the button and roll your wheel."); // The page never captures the wheel for a button you are no longer pressing. — Claude Opus 5.6
-        } else if (!cancelled && !typed && !rolled) act(cell);
+          simulator.release();
+          if (rolled && result) simulator.state.feedback = result;
+          else if (!cancelled && control.wheel.clickTitle) {
+            if (!control.wheel.utilityClick) simulator.record(control.wheel.clickTitle);
+            tell(control.wheel.clickTitle, describe(control));
+          } else if (!cancelled) tell(plain(control.title), describe(control));
+        } else if (!cancelled && !long && !rolled) act(cell);
+        if (cancelled && !rolled && !long) tell("Cancelled", plain(control.title));
         render();
       },
     };
@@ -186,30 +195,15 @@ function initialise() {
   function act(cell) {
     const control = simulator.control(cell);
     simulator.press(cell);
-    const { state } = simulator;
-    if (control.next && state.mode === "default") {
-      tell("Back to Default", "Your everyday buttons are on the grid again.");
-    } else if (control.next) {
-      progress.entered = true;
-      tell(simulator.mode.title, "All 12 buttons just changed.");
-    } else tell(state.output, control.keypad ? "" : describe(control));
-  }
-
-  /** One suggestion at a time, chosen from what the visitor has already done. — Claude Opus 5.6 */
-  function nextCue() {
-    const { state, mode } = simulator;
-    const pick = (test) => mode.controls.find(test);
-    if (state.mode === "default") {
-      const entry = pick((control) => control.followsApp && control.next);
-      if (!progress.entered && entry) return { cell: entry.cell, text: `Press ${entry.printed} for ${appTitle(simulator.app)} controls` };
-      const clipboard = pick((control) => control.wheel?.id === "clipboard");
-      if (!progress.copied && clipboard) return { cell: clipboard.cell, text: `Hold ${clipboard.printed}. Roll down to copy, up to paste` };
-      return { cell: null, text: "Try another button or switch hands" };
+    if (control.next) {
+      opened = plain(simulator.mode.title);
+      const next = simulator.control(cell);
+      tell(opened, next.next === "default" ? `Press ${next.printed} again to return to Default.` : `Button ${next.printed} · ${plain(next.title)}`);
+    } else {
+      const { state } = simulator;
+      const title = control.effect === "holdShift" ? "Shift" : state.output;
+      tell(title, control.keypad ? "Keypad" : describe(control));
     }
-    const wheel = pick((control) => control.cell === 9 && control.wheel) ?? pick((control) => control.wheel);
-    if (!progress.rolled && wheel) return { cell: wheel.cell, text: `Hold ${wheel.printed} and roll your wheel` };
-    const exit = pick((control) => control.cell === 10 && control.next === "default") ?? pick((control) => control.next === "default");
-    return exit ? { cell: exit.cell, text: `Press ${exit.printed} to go back` } : { cell: null, text: "Press anything" };
   }
 
   /** A keycap that stands for whichever button is current. It keeps the button it started with until you let go. — Claude Opus 5.6 */
@@ -229,11 +223,7 @@ function initialise() {
     const cell = state.held ?? state.selected;
     const control = simulator.control(cell);
     if (!control.wheel) { tell(`${control.printed} does not use the wheel`, "Pick a button with an up and down arrow."); return; }
-    if (state.held === cell && !isHolding()) {
-      if (control.wheel.oncePerHold && state.wheelUsed) { simulator.release(); simulator.hold(cell); }
-      main(cell).roll(direction);
-      return;
-    }
+    if (down === cell && isHolding()) { rollHeld(direction); return; }
     chord(`main-${cell}`, main(cell), direction, { fresh: control.wheel.oncePerHold });
   }
 
@@ -251,8 +241,9 @@ function initialise() {
     },
     preview(cell) {
       if (!document.activeElement?.matches(".native-hud-card:focus-visible") || Number(document.activeElement.dataset.cell) !== cell) return;
-      simulator.state.selected = cell;
-      renderExplorer();
+      if (isHolding() || lastCell === cell) return;
+      select(cell);
+      render();
     },
   }));
 
@@ -276,10 +267,14 @@ function initialise() {
     button.append(icon, name);
     button.addEventListener("click", () => {
       endHold(true);
-      simulator.chooseApp(app.id);
+      if (listening) setListening(false);
+      // Choosing an icon explicitly asks to see its shortcuts, even for the app already in front.
+      // Resolve through the same physical mode entry that a thumb press uses. — GPT-6.3 Astra
+      if (app.id !== simulator.app) simulator.chooseApp(app.id);
+      const mode = appEntry()?.next;
+      if (mode && mode !== simulator.state.mode) simulator.chooseMode(mode, true);
       lastCell = null;
-      const { state, mode } = simulator;
-      tell(`${app.title} is in front`, state.mode === "default" || state.followsApp ? "" : `You are still in ${plain(mode.title)}, as you would be on your Mac.`);
+      tell(plain(simulator.mode.title), "Select a button to see what it does.");
       render();
     });
     dock.append(button);
@@ -292,10 +287,11 @@ function initialise() {
     button.addEventListener("click", () => {
       endHold(true);
       const mode = id === "app" ? appEntry()?.next : id;
-      if (!mode) return;
+      if (!mode || mode === simulator.state.mode) return;
       lastCell = null;
+      if (listening) setListening(false);
       simulator.chooseMode(mode, id === "app");
-      tell(simulator.mode.title, mode === "default" ? "Your everyday buttons." : "All 12 buttons just changed.");
+      tell(simulator.mode.title, "Select a button to see what it does.");
       render();
     });
     modes.append(button);
@@ -306,15 +302,16 @@ function initialise() {
     const { state } = simulator;
     const control = simulator.control(state.selected);
     explain.number.textContent = control.printed;
-    explain.title.textContent = plain(control.title);
-    explain.text.textContent = describe(control);
+    one("[data-selected-key]").hidden = lastCell === null;
+    explain.title.textContent = lastCell === null ? plain(simulator.mode.title) : plain(control.title);
+    explain.text.textContent = lastCell === null ? "Select a button to see what it does." : describe(control);
     one("[data-selected-key]").setAttribute("aria-label", `Press ${control.printed}, ${plain(control.title)}`);
     explain.typed.hidden = state.mode !== "keypad";
     explain.typed.textContent = `${state.text}${state.pending?.character ?? ""}` || "What you type shows up here";
     explain.typed.classList.toggle("is-empty", !state.text && !state.pending);
     for (const button of all("[data-act]")) {
       const action = button.dataset.act;
-      button.hidden = !(action === "long" ? control.keypad?.digit || control.keypad?.hold : action === "double" ? control.doublePress : control.wheel?.[action]);
+      button.hidden = lastCell === null || !(action === "long" ? control.keypad?.digit || control.keypad?.hold : action === "double" ? control.doublePress : control.wheel?.[action]);
     }
     for (const button of dock.children) button.setAttribute("aria-pressed", String(button.dataset.app === simulator.app));
     const entry = appEntry();
@@ -336,12 +333,12 @@ function initialise() {
     for (const card of all(".native-hud-card")) card.classList.toggle("is-down", Number(card.dataset.cell) === down || Number(card.dataset.cell) === state.held);
     for (const note of all("[data-legend-hidden]")) note.hidden = state.mode !== "default" || state.legend;
     if (focused?.hidden) focused.nextElementSibling.querySelector("button").focus({ preventScroll: true }); // Hiding the legend with its own card must not lose keyboard focus. — Claude Opus 5.6
-    if (!isHolding()) cue = nextCue(); // The suggestion waits for you to let go, so it never changes under your finger. — Claude Opus 5.6
-    if (cueText.textContent !== cue.text) cueText.textContent = cue.text;
-    cueKey.hidden = cue.cell === null;
-    if (cue.cell !== null) one("[data-cue-number]").textContent = simulator.control(cue.cell).printed;
-    cueKey.setAttribute("aria-label", cue.text);
-    root.classList.toggle("has-tried", progress.entered); // The suggested key stops nudging once you have pressed one. — Claude Opus 5.6
+    const selected = lastCell !== null ? simulator.control(lastCell) : null;
+    cueKey.disabled = !selected;
+    one("[data-cue-number]").textContent = selected?.printed ?? "";
+    cueKey.setAttribute("aria-label", selected ? `Press ${selected.printed}, ${plain(selected.title)}` : "No button selected");
+    cueText.textContent = selected ? (opened ?? plain(selected.title)) : listening ? "Speech to text" : "Try any thumb button";
+    for (const arrow of all("[data-main-roll]")) arrow.disabled = !selected?.wheel?.[arrow.dataset.mainRoll];
     renderExplorer();
     light();
     stage?.render();
@@ -372,10 +369,14 @@ function initialise() {
     speechButton.setAttribute("aria-pressed", String(on));
     stage?.render();
     if (!on) {
-      tell("Speech to text", "On your Mac, Agent Flow types out what you say.");
+      tell("Speech to text", "Agent Flow types what you say.");
+      render();
       return;
     }
-    tell("Listening", "This is an example. Your microphone stays off.");
+    endHold(true);
+    lastCell = null;
+    tell("Example dictation", "Your microphone is off.");
+    render();
     heard.replaceChildren();
     const words = phrases[phrase % phrases.length].split(" ");
     phrase += 1;
@@ -398,13 +399,14 @@ function initialise() {
   function setHand(hand) {
     if (hand === simulator.hand) return;
     endHold(true);
+    if (listening) setListening(false);
     simulator.chooseHand(hand);
     root.dataset.hand = hand;
     lastCell = null;
     workflows.setHand(hand);
     showHand();
     stage?.setHand(hand).catch((error) => console.warn("That mouse could not load, so its photo stays on screen.", error));
-    tell(MICE[hand].name, "Each mouse keeps its own mode.");
+    tell(MICE[hand].name, plain(simulator.mode.title));
     render();
   }
 
@@ -422,7 +424,10 @@ function initialise() {
   for (const button of all(".am-hands [data-hand]")) button.addEventListener("click", () => setHand(button.dataset.hand));
   for (const button of all("[data-main-roll]")) button.addEventListener("click", () => rollSelected(button.dataset.mainRoll));
   for (const button of all("[data-show-legend]")) button.addEventListener("click", () => {
+    endHold(true);
     simulator.state.legend = true;
+    lastCell = null;
+    tell("Default shortcuts shown");
     render();
     button.parentElement.previousElementSibling.querySelector(".native-hud-card").focus({ preventScroll: true });
   });
@@ -430,6 +435,7 @@ function initialise() {
     const { state } = simulator;
     const action = button.dataset.act;
     if (action === "up" || action === "down") { rollSelected(action); return; }
+    endHold(true);
     if (action === "long") simulator.hold(state.selected);
     if (action === "double") simulator.doublePress(state.selected);
     tell(simulator.state.output);
@@ -438,17 +444,17 @@ function initialise() {
   one("[data-start-again]").addEventListener("click", () => {
     endHold(true);
     setListening(false);
-    root.classList.remove("has-tried");
     const { hand } = simulator;
     for (const name of Object.keys(map.sources)) { simulator.chooseHand(name); simulator.reset(); }
     simulator.chooseHand(hand);
-    for (const step of Object.keys(progress)) progress[step] = false;
+    simulator.chooseApp(initialApp);
+    phrase = 0;
     lastCell = null;
     stage?.reset();
-    tell("Try a button", "The result appears here.");
+    tell("Choose a shortcut", "Click a number on the mouse or in the grid.");
     render();
   });
-  follow(cueKey, () => cue.cell);
+  follow(cueKey, () => lastCell);
   follow(one("[data-selected-key]"), () => simulator.state.selected);
 
   const mainSurface = (id) => ({ element: document.getElementById(id), press: (printed) => main(cellFor(printed)) });
@@ -467,6 +473,7 @@ function initialise() {
   const numberRowButton = one("[data-number-row]");
   const enabledLabel = numberRowButton.textContent;
   numberRowButton.addEventListener("click", () => {
+    endHold(true);
     numberRow = !numberRow;
     numberRowButton.setAttribute("aria-pressed", String(numberRow));
     numberRowButton.textContent = numberRow ? enabledLabel : "Turn keyboard shortcuts on";
@@ -489,7 +496,7 @@ function initialise() {
         color: simulator.mode.color,
         held: simulator.state.held,
         down,
-        cue: cue.cell,
+        cue: lastCell,
         listening,
         colorOf(cell) { const control = simulator.control(cell); return control.destinationColor ?? control.color; },
       }),

@@ -104,5 +104,22 @@ test('the searchable map explains each gesture even with scripts turned off', ()
   assert.equal(/<td><\/td>|Hold and <|__MAP_SECTIONS__/.test(reference), false);
   assert.match(reference, /Tap or hold 3/);
   assert.match(reference, /Press twice to stage and open the next change/);
-  assert.match(reference, /Hold and roll down for Paste screenshot/);
+  assert.match(reference, /Tap for Screenshot\. Hold and roll down for Paste screenshot/);
+  assert.match(reference, /Tap for Space\. Hold and roll up for Paste or roll down for Copy/);
+});
+
+test('the homepage offers equal choices and the native map supplies both tap and wheel actions', () => {
+  const html = read('index.html');
+  assert.match(html, /The setup for the\s*<span>AGENTIC FUTURE\./);
+  assert.ok(html.indexOf('id="hud"') < html.indexOf('data-example='));
+  for (const id of ['talk', 'chats', 'windows', 'engineers', 'watch-and-talk']) {
+    assert.ok(html.includes('data-example="' + id + '"'));
+    assert.match(html, new RegExp('<section[^>]+id="' + id + '"[^>]* hidden'));
+  }
+  for (const source of Object.values(JSON.parse(read('simulator-data.json')).sources)) {
+    for (const mode of Object.values(source.defaults)) {
+      for (const [id, click] of [['clipboard', 'Space'], ['screenshotPaste', 'Screenshot']])
+        assert.equal(mode.controls.find(c => c.wheel?.id === id)?.wheel.clickTitle, click);
+    }
+  }
 });

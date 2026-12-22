@@ -1,3 +1,19 @@
+## 2026-12-22 — The website and app now share the mouse outline
+
+The earlier grid-only app icon has been retired. Edit `docs/agentic-mouse-mark.svg`
+and run `Scripts/generate-app-icon.sh` to derive the native PNG and ICNS.
+The small menu bar template still uses the four-column physical grid.
+Check the installed ICNS separately from the running menu bar item.
+
+## 2026-12-22 — Test hand changes while the 3D animation is paused
+
+A switch during the dictation example could leave a Corsair under a Razer
+caption even though both meshes passed their individual button tests.
+Draw the new hand and update its picking matrices together before enabling
+clicks. Resizing the canvas also clears its pixels. Test a hand switch
+after a resize, a mode change and the speech button, then click the printed
+number on the model and compare it with the legend and the result.
+
 ## 2026-12-19 — Keep the menu bar name out of hover help
 
 The floating “Agentic Mouse” label was an AppKit `AXHelpTag` belonging
@@ -3829,7 +3845,7 @@ The separate showcase runner built its exporter but killed it on launch with SIG
 
 Run41952378620 passed tests, signing, notarisation and the packaged launch check, then GitHub rejected release creation with403 after a later workflow edit changed main. GitHub's job token cannot receive the workflow permission required for that older source. The signing Mac already has an authorised EthanSK GitHub CLI login with the required scopes in Keychain. Remove only the publish step's GH_TOKEN/GITHUB_TOKEN overrides, verify that account, and publish the verified source without exporting its credential or relabelling the artifact. Preserve the failed run as evidence; a successful newer release does not erase it. GitHub documents this boundary at https://docs.github.com/en/rest/releases/releases#create-a-release . (Codex task: 01a1a84a-762c-7442-9d11-f21c470f3175)
 
-## 2026-11-05 — Generate the native button-grid icon from its actual source
+## 2026-11-05 — Generate the native button-grid icon from its actual source (superseded 2026-12-22)
 
 Ethan asked to turn the app icon's grid 90 degrees so its four columns and three rows represent the physical mouse buttons. Resources/AppIcon.svg is now the editable native source; Scripts/generate-app-icon.sh derives its PNG and every ICNS size from that artwork. The older website mouse-outline mark cannot reproduce the installed grid icon and is a separate branding asset. Strip export metadata so regenerating unchanged artwork produces identical PNG and ICNS bytes. Check the installed icon and small sizes after changes, rather than trusting the generator's former input path.
 

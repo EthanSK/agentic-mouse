@@ -19,7 +19,9 @@ let active = null;
 let chordTimer = 0;
 let travel = 0, lastWheel = 0, lastNotch = 0, lastDirection = null;
 
-export const isHolding = () => Boolean(active);
+/** A stale release from the previous pointer must never finish its replacement.
+ * Found and fixed by GPT-6.3 Astra. */
+export const isHolding = (owner) => Boolean(active && (owner === undefined || active.owner === owner));
 
 /** Start one hold. Handlers are { down, long, roll, up }. `long` returns false when a slow press means nothing special. — Claude Opus 5.6 */
 export function beginHold(handlers, { owner = handlers, threshold = 350, takesWheel = true, chorded = false } = {}) {
@@ -112,13 +114,13 @@ export function bindKey(button, handlers) {
     if (active?.owner === button) endHold(cancelled);
   };
   button.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || event.isPrimary === false) return;
     try { button.setPointerCapture(event.pointerId); } catch { /* The press still works without capture. */ }
     slide = { id: event.pointerId, y: event.clientY, step: event.pointerType === "mouse" ? 44 : 26 };
     beginHold(handlers, { owner: button });
   });
   button.addEventListener("pointermove", (event) => {
-    if (slide?.id !== event.pointerId) return;
+    if (slide?.id !== event.pointerId || !isHolding(button)) return;
     const distance = event.clientY - slide.y;
     if (Math.abs(distance) < slide.step) return;
     slide.y += Math.sign(distance) * slide.step;
@@ -129,14 +131,14 @@ export function bindKey(button, handlers) {
     button.addEventListener(type, (event) => { if (slide?.id === event.pointerId) finish(true); });
   button.addEventListener("contextmenu", (event) => { if (slide) event.preventDefault(); }); // A long touch is a hold here. — Claude Opus 5.6
   button.addEventListener("keydown", (event) => {
-    if (keyDown && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+    if (keyDown && isHolding(button) && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
       event.preventDefault();
       rollHeld(event.key === "ArrowUp" ? "up" : "down");
       return;
     }
     if (event.key !== " " && event.key !== "Enter") return;
     event.preventDefault();
-    if (event.repeat || keyDown) return;
+    if (event.repeat || (keyDown && isHolding(button))) return;
     keyDown = event.key;
     beginHold(handlers, { owner: button });
   });
@@ -147,8 +149,8 @@ export function bindKey(button, handlers) {
     finish(false);
   });
   button.addEventListener("blur", () => { if (keyDown) { keyDown = null; finish(true); } });
-  button.addEventListener("click", () => {
-    if (performance.now() < quietUntil || active) return;
+  button.addEventListener("click", (event) => {
+    if ((event.detail !== 0 && performance.now() < quietUntil) || active) return;
     beginHold(handlers, { owner: button }); // Screen readers can send a click with no press before it. — Claude Opus 5.6
     endHold(false);
   });
@@ -178,6 +180,12 @@ export function listenToNumberRow(press, enabled) {
     down = event.code;
     beginHold(handlers, { owner: `row-${number}` });
   });
+  addEventListener("keydown", (event) => {
+    if (!down || !isHolding(`row-${printed[down]}`) || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    rollHeld(event.key === "ArrowUp" ? "up" : "down");
+  }, true);
   addEventListener("keyup", (event) => {
     if (event.code !== down) return;
     const owner = `row-${printed[down]}`;

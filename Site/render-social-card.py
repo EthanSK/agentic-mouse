@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
@@ -26,7 +27,11 @@ def render_social_card():
     label_font = font('Arial Bold.ttf', 25)
     tagline_font = font('Arial Bold.ttf', 35)
     d.text((600, 124), 'Agentic Mouse', font=title_font, fill='#f3efff', anchor='mm')
-    d.text((600, 205), 'Two mice. Twelve thumb buttons each.', font=tagline_font, fill='#d6c9f5', anchor='mm')
+    # Use the homepage's own slogan for the share card. — GPT-6.3 Astra
+    home = (ASSETS.parent / 'index.html').read_text()
+    heading = re.search(r'<h1 id="hero-title">(.+?)</h1>', home, re.S)[1]
+    tagline = ' '.join(re.sub(r'<[^>]+>', '', heading).split())
+    d.text((600, 205), tagline, font=tagline_font, fill='#d6c9f5', anchor='mm')
     d.rounded_rectangle((536,249,664,251), radius=1, fill='#b8a4ef')
     for x in range(97, 1110, 22):
         for y in range(281, 515, 22):

@@ -49,6 +49,8 @@ struct SiteHUDMetrics: Encodable {
 struct SiteWheel: Encodable {
     let id: String
     let utilityClick: String?
+    // The website needs the tap as well as both wheel directions. Use the exact label the app displays. — GPT-6.3 Astra
+    let clickTitle: String?
     let up: String?
     let down: String?
     let oncePerHold: Bool
@@ -286,7 +288,8 @@ func exportControl(_ item: ModeHUDLegendItem, source: MouseSource, modeAccent: R
 /// Direction labels come from the native wheel resolver, including its accepted per-family physical inversions.
 func exportWheel(_ control: WheelChordControl) -> SiteWheel {
     let physicalUp = control.physicalUpDirection // One shared table also drives the HUD's motion arrow.
-    return SiteWheel(id: control.rawValue, utilityClick: control.utilityClickAction?.actionTitle, up: control.feedbackActionTitle(for: physicalUp),
+    return SiteWheel(id: control.rawValue, utilityClick: control.utilityClickAction?.actionTitle, clickTitle: control.hudClickTitle,
+                     up: control.feedbackActionTitle(for: physicalUp),
                      down: control.feedbackActionTitle(for: physicalUp == .up ? .down : .up),
                      oncePerHold: control.dispatchPolicy == .oncePerHold)
 }

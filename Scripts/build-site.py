@@ -130,6 +130,8 @@ def full_map(data, version):
                 if wheel:
                     turns = [f"roll {direction} for {wheel[direction]}" for direction in ("up", "down") if wheel.get(direction)]
                     detail = "Hold and " + " or ".join(turns) if turns else "Wheel action unavailable in this demo"
+                    if wheel.get("clickTitle"):
+                        detail = f"Tap for {wheel['clickTitle']}. {detail}"
                     if wheel.get("oncePerHold"):
                         detail += ". Release before repeating."
                 # Keep gestures legible even when the compact native card has no secondary hint. — GPT-6.3 Astra

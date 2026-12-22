@@ -12,7 +12,9 @@ Build with `make test-site`, then serve `.build.noindex/site`. GitHub Actions ru
 
 The interactive mouse lives in `mouse-stage.mjs`. Its Three.js camera world matrix must be current **before** projecting the speech switch and button positions. Keep ordinary vertical scrolling available. The shared motion helper pauses off screen and yields to visitor input. The stage adapts pixel density to measured frame times and respects reduced motion. The two-mouse viewer on Ethan’s setup still uses `hero-mice.mjs`.
 
-Each example in `workflows.mjs` uses an independent simulator. The displayed numbers come from the hand’s exported crosswalk, including after a hand change. The scenes illustrate dictation, Codex, background playback, window control and Better Git with local examples. They neither request microphone access nor send input to other apps. `thumb-input.mjs` handles pointer, keyboard, cancellation and wheel gestures. Only an active hold takes the wheel. The number row works in the visible example and can be switched off.
+The homepage starts with no button selected. Pressing a key updates the number, the mode and the result together. `SiteWheel.clickTitle` comes from the native `hudClickTitle`, so a tap can show Space while holding the same button and turning the wheel shows Copy or Paste. A mode change keeps the key number and explains what pressing it again would do.
+
+The examples start closed and open individually from the chooser or their direct links. Each example in `workflows.mjs` uses an independent simulator. The displayed numbers come from the hand’s exported crosswalk, including after a hand change. The scenes illustrate dictation, Codex, background playback, window control and Better Git with local examples. They neither request microphone access nor send input to other apps. `thumb-input.mjs` handles pointer, keyboard, cancellation and wheel gestures. Only an active hold takes the wheel. The number row works in the visible example and can be switched off.
 
 `Scripts/build-site.py` derives the sitemap, page previews and web app metadata from the rendered pages. Edit the original page title or description, then rebuild. The complete map works without JavaScript. Its optional search filters the generated rows.
 
@@ -63,14 +65,14 @@ photography or separately licensed dependencies.
 
 The browser starts with the Corsair and loads the left-handed Razer GLB on request. The opening view faces the thumb buttons. Drag the shell or use the arrow keys to turn it. Home, a double click on the shell or the reset control restores that orientation. A hidden key cannot intercept a click through the shell. Keep product photos and the HTML legend usable if WebGL or a model is unavailable.
 
-To change the physical reconstruction, use Blender 5.2 and run:
+To change the physical reconstruction, use Blender 5.3.1 and run:
 
 ```sh
 blender --background --factory-startup -t 4 --python Scripts/build-mouse-models.py
 make test-site
 ```
 
-Optional comparison renders: append `-- --renders /absolute/output/directory`.
+Append `-- --renders /absolute/output/directory` for seven comparison views per mouse.
 The script fits separate shell profiles, panels, grip details, button assemblies,
 and markings, then exports Draco-compressed GLBs. Blender is needed only when
 editing the hardware meshes; normal site builds use the committed assets.

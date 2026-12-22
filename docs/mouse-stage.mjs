@@ -10,7 +10,7 @@ import * as THREE from "three";
 import { renderScale } from "./render-scale.mjs?v=__SITE_VERSION__";
 import { createMouseModel, lightStudio } from "./mouse-model.mjs?v=__SITE_VERSION__";
 import { createMouseMotion } from "./mouse-motion.mjs?v=__SITE_VERSION__";
-import { beginHold, endHold } from "./thumb-input.mjs?v=__SITE_VERSION__";
+import { beginHold, endHold, isHolding } from "./thumb-input.mjs?v=__SITE_VERSION__";
 
 const POSE = { x: .52, y: 1.12, z: -.16 }; // The thumb grid faces you while the wheel and top button stay in view. The left-handed mouse mirrors it. — Claude Opus 5.6
 const VISIBLE = 2 * Math.tan(THREE.MathUtils.degToRad(16)); // World height seen per unit of camera distance at a 32 degree view. — Claude Opus 5.6
@@ -84,7 +84,7 @@ export function createMouseStage(stage, { sources, view, press, speech, label })
   }
 
   function draw() {
-    if (!current || lost || !width) return;
+    if (!current || current.name !== wanted || lost || !width || !height) return;
     const now = performance.now();
     measureFrame(now);
     const step = Math.min(.05, last ? (now - last) / 1000 : .016);
@@ -177,7 +177,7 @@ export function createMouseStage(stage, { sources, view, press, speech, label })
   }
 
   function hitAt(event) {
-    if (!current) return null;
+    if (!current || current.name !== wanted || lost) return null;
     const box = canvas.getBoundingClientRect();
     raycaster.setFromCamera(pointer.set((event.clientX - box.left) / box.width * 2 - 1, -(event.clientY - box.top) / box.height * 2 + 1), camera);
     return raycaster.intersectObjects(current.pickables, false)[0]?.object.userData ?? null;
@@ -185,7 +185,7 @@ export function createMouseStage(stage, { sources, view, press, speech, label })
 
   let grab = null;
   canvas.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || !current || lost || current.name !== wanted || grab) return;
+    if (event.button !== 0 || event.isPrimary === false || !current || lost || current.name !== wanted || grab) return;
     // Give a visitor control immediately, even during the opening turn. — GPT-6.3 Astra
     waveAt = 0;
     tip.hidden = true;
@@ -211,7 +211,7 @@ export function createMouseStage(stage, { sources, view, press, speech, label })
     const { cell, moved, speech: onSpeech } = grab;
     grab = null;
     stage.classList.remove("is-turning");
-    if (cell !== null) endHold(event.type !== "pointerup");
+    if (cell !== null && isHolding(canvas)) endHold(event.type !== "pointerup");
     else if (onSpeech && !moved && event.type === "pointerup") speech();
   }
   canvas.addEventListener("pointerup", letGo);
@@ -221,7 +221,7 @@ export function createMouseStage(stage, { sources, view, press, speech, label })
   canvas.addEventListener("contextmenu", (event) => { if (grab) event.preventDefault(); });
 
   function hover(event) {
-    if (event.pointerType === "touch") return;
+    if (event.pointerType === "touch" || !current || current.name !== wanted || lost) return;
     const hit = hitAt(event);
     const text = hit?.cell ? label(hit.cell) : hit?.speech ? "Top button, speech to text" : "";
     canvas.classList.toggle("is-over-key", Boolean(text));
@@ -247,7 +247,7 @@ export function createMouseStage(stage, { sources, view, press, speech, label })
   canvas.addEventListener("keydown", (event) => {
     const turns = { ArrowLeft: [0, -.18], ArrowRight: [0, .18], ArrowUp: [-.14, 0], ArrowDown: [.14, 0] }[event.key];
     if (event.key === "Home") { event.preventDefault(); reset(); return; }
-    if (!turns) return;
+    if (!turns || event.defaultPrevented) return;
     event.preventDefault();
     turn.x = THREE.MathUtils.clamp(turn.x + turns[0], -1.3, .9);
     turn.y += turns[1];
@@ -264,15 +264,30 @@ export function createMouseStage(stage, { sources, view, press, speech, label })
     camera.aspect = width / height;
     camera.position.z = Math.max(5.7 * height / stageHeight, 7.5 * height / stageWidth) / VISIBLE; // The canvas is a little larger than its frame, so a turned mouse is not cut off. — Claude Opus 5.6
     camera.updateProjectionMatrix();
+    // Resizing a canvas clears its pixels. Commit the new pose and its picking matrices together, even in a
+    // side browser that has suspended idle animation. Found and fixed by GPT-6.3 Astra.
     renderer.setSize(width, height, false);
     leader.setAttribute("viewBox", `0 0 ${stageWidth} ${stageHeight}`);
+    draw();
     motion.render();
   }
   new ResizeObserver(fit).observe(stage);
 
+  /** Discard a grab when the original model goes away, even if its pointer comes back later.
+   * Found and fixed by GPT-6.3 Astra. */
+  function cancelGrab() {
+    grab = null;
+    tip.hidden = true;
+    canvas.classList.remove("is-over-key");
+    stage.classList.remove("is-turning");
+    if (isHolding(canvas)) endHold(true);
+  }
+  addEventListener("blur", cancelGrab);
+  addEventListener("keydown", (event) => { if (event.key === "Escape") cancelGrab(); });
   canvas.addEventListener("webglcontextlost", (event) => {
     event.preventDefault();
     lost = true;
+    cancelGrab();
     canvas.tabIndex = -1;
     stage.classList.remove("is-live"); // The product photo underneath takes over. — Claude Opus 5.6
   });
@@ -280,11 +295,12 @@ export function createMouseStage(stage, { sources, view, press, speech, label })
     lost = false;
     const visible = current?.name === wanted;
     canvas.tabIndex = visible ? 0 : -1;
+    if (visible) fit();
     stage.classList.toggle("is-live", visible);
-    motion.render();
   });
 
   async function setHand(name) {
+    cancelGrab();
     wanted = name;
     if (current) reset();
     if (!models.has(name)) {
@@ -296,24 +312,27 @@ export function createMouseStage(stage, { sources, view, press, speech, label })
     for (const other of models.values()) other.group.visible = other === model;
     const first = !current;
     current = model;
-    arrive = reducedMotion.matches ? 0 : first ? 1 : .8;
+    // Keep the opening turn. A deliberate hand switch should put all twelve new targets under the pointer immediately. — GPT-6.3 Astra
+    arrive = first && !reducedMotion.matches ? 1 : 0;
+    const state = view();
+    lit = state.lit ? 1 : 0;
+    modeColor.set(state.color);
     waveAt = reducedMotion.matches ? 0 : performance.now() + (first ? 700 : 500);
     last = 0;
     fit();
     canvas.tabIndex = lost ? -1 : 0;
     stage.classList.toggle("is-live", !lost);
-    motion.render();
   }
 
   /** Where a key is on screen, so a mode's colour can spread from the key that opened it. — Claude Opus 5.6 */
   function keyPoint(cell) {
     const key = current?.keys.get(cell);
-    if (!key || lost) return null;
+    if (!key || current.name !== wanted || lost) return null;
     point.set(current.side * .1, 0, 0).applyMatrix4(key.matrixWorld).project(camera);
     const box = canvas.getBoundingClientRect();
     return { x: box.left + (point.x * .5 + .5) * box.width, y: box.top + (-point.y * .5 + .5) * box.height };
   }
 
   // Each hand can load independently, even when the other model fails. — GPT-6.3 Astra
-  return { render: motion.render, setHand, keyPoint, reset };
+  return { render() { tip.hidden = true; motion.render(); }, setHand, keyPoint, reset };
 }

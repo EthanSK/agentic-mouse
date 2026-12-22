@@ -1,13 +1,17 @@
 /**
- * The five working examples below the hero. Each one shows what a real button changes on a Mac, using a small local
- * stand-in for the app. Nothing here opens a microphone, controls a browser or touches the visitor's computer.
+ * The five working examples in #examples and the buttons that choose between them. Each one shows what a real button
+ * changes on a Mac, using a small local stand-in for the app. Nothing here opens a microphone, controls a browser or
+ * touches the visitor's computer.
+ *
+ * All five start closed. An example is built the first time it opens, only one is open at a time, and closing it stops
+ * whatever it was playing. #talk, #chats, #windows, #engineers and #watch-and-talk open their example directly.
  *
  * Buttons are chosen by cell, the same physical position on both mice. Printed numbers, labels, wheel directions and
  * the one-move-per-hold rule all come from the exported button map through MouseSimulator. The stories and the drawings
  * are the only things written by hand here. — Claude Opus 5.6
  */
 import { MouseSimulator } from "./simulator.mjs?v=__SITE_VERSION__";
-import { bindKey, bindRoll } from "./thumb-input.mjs?v=__SITE_VERSION__";
+import { bindKey, bindRoll, endHold } from "./thumb-input.mjs?v=__SITE_VERSION__";
 
 /** Black or white, whichever reads better on a mode colour from the map. — Claude Opus 5.6 */
 export function inkFor(hex) {
@@ -30,14 +34,104 @@ function make(tag, className, text) {
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
 export function createWorkflows({ map, hand, reducedMotion }) {
-  const scenes = [talk(), chats(), watch(), windows(), review()];
+  const { modes } = map.sources.corsair;
+  const section = document.getElementById("examples"), layer = section.querySelector("[data-example-flood]");
+  const examples = new Map([
+    ["talk", { build: talk }], // Speech has no mode colour in the map, so this one uses the black from styles.css. — Claude Opus 5.6
+    ["chats", { build: chats, color: modes.codex.color }],
+    ["windows", { build: windows, color: modes.utility.color }],
+    ["engineers", { build: review, color: modes.vsCode.color }],
+    ["watch-and-talk", { build: watch, color: modes.default.controls.find((control) => control.wheel?.id === "youtubeScrub")?.color }],
+  ]);
+  let current = null;
+
+  for (const [id, example] of examples) {
+    example.element = document.getElementById(id);
+    example.button = section.querySelector(`[data-example="${id}"]`);
+    example.color ??= getComputedStyle(example.element).getPropertyValue("--band").trim();
+    example.button.style.setProperty("--mode", example.color);
+    example.button.addEventListener("click", () => {
+      const next = current === id ? null : id;
+      show(next, example.button);
+      history[next ? "pushState" : "replaceState"](null, "", `#${next ?? section.id}`);
+      if (next) {
+        example.element.scrollIntoView();
+        if (example.button.matches(":focus-visible")) example.element.focus({ preventScroll: true });
+      }
+    });
+  }
+  document.querySelector("[data-app-count]").textContent = map.apps.length;
+
+  followHash(); // Before showcase.js lines the page up with the address, so a linked example already has its height. — Claude Opus 5.6
+  addEventListener("hashchange", () => {
+    if (!followHash()) return;
+    const { element } = examples.get(current);
+    element.scrollIntoView(); // The browser looked for the example while it was still closed, so go to it again. — Claude Opus 5.6
+    element.focus({ preventScroll: true });
+  });
+
   return {
-    surfaces: scenes,
-    setHand(name) { for (const scene of scenes) scene.setHand(name); },
+    surfaces: [...examples.values()].map((example) => ({ element: example.element, press: (printed) => example.scene?.press(printed) })),
+    setHand(name) {
+      hand = name; // An example that has not opened yet picks this up when it is built. — Claude Opus 5.6
+      for (const { scene } of examples.values()) scene?.setHand(name);
+    },
   };
 
-  /** Shared keycaps, wheel arrows, captions and status line for one section. — Claude Opus 5.6 */
-  function createScene(id, { app = "codex", mode = "default", tint } = {}) {
+  /** Open one example, or close them all with null. — Claude Opus 5.6 */
+  function show(id, from) {
+    if (id === current) return;
+    endHold(true);
+    const before = examples.get(current), after = examples.get(id);
+    if (before) {
+      before.scene.stop?.();
+      before.scene.reset();
+      before.element.hidden = true;
+      before.button.setAttribute("aria-expanded", "false");
+    }
+    current = id;
+    if (after) {
+      after.element.hidden = false; // Shown before it is built, because the drawing measures its own lines. — Claude Opus 5.6
+      after.button.setAttribute("aria-expanded", "true");
+      after.scene ??= after.build();
+    }
+    spread(after?.color ?? getComputedStyle(section).getPropertyValue("--base").trim(), from);
+  }
+
+  /** Returns true when the address names an example. Links to other parts of the page leave the open example alone. — Claude Opus 5.6 */
+  function followHash() {
+    const id = location.hash.slice(1);
+    if (examples.has(id)) { show(id); return true; }
+    if (!id || id === section.id) show(null);
+    return false;
+  }
+
+  /** The same colour flood as the hero, starting at the button that opened the example. — Claude Opus 5.6 */
+  function spread(color, from) {
+    section.style.setProperty("--ink", inkFor(color));
+    if (!from || reducedMotion.matches || !layer.animate) {
+      layer.replaceChildren();
+      section.style.setProperty("--lit", color);
+      return;
+    }
+    const box = section.getBoundingClientRect(), start = from.getBoundingClientRect();
+    const x = start.left + start.width / 2 - box.left, y = start.top + start.height / 2 - box.top;
+    const reach = Math.hypot(Math.max(x, box.width - x), Math.max(y, box.height - y));
+    const wash = layer.appendChild(make("i"));
+    wash.style.background = color;
+    wash.animate(
+      [{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${Math.ceil(reach)}px at ${x}px ${y}px)` }],
+      { duration: 760, easing: "cubic-bezier(.32,0,.16,1)", fill: "forwards" },
+    ).onfinish = () => {
+      if (!wash.isConnected) return;
+      section.style.setProperty("--lit", color);
+      while (layer.firstChild !== wash) layer.firstChild.remove();
+      wash.remove();
+    };
+  }
+
+  /** Shared keycaps, wheel arrows, captions and status line for one example. — Claude Opus 5.6 */
+  function createScene(id, { app = "codex", mode = "default" } = {}) {
     const element = document.getElementById(id);
     const sim = new MouseSimulator(map);
     sim.chooseApp(app);
@@ -46,11 +140,7 @@ export function createWorkflows({ map, hand, reducedMotion }) {
       if (mode !== "default") sim.chooseMode(mode);
     }
     sim.chooseHand(hand);
-    if (tint) {
-      element.style.setProperty("--band", tint);
-      element.style.setProperty("--ink", inkFor(tint));
-    }
-    const status = element.querySelector("[data-status]");
+    const status = element.querySelector("[data-status]"), opening = status.textContent;
     const say = (text) => { status.textContent = text; };
     const keys = new Map(), handlers = new Map(), captions = new Map();
     const number = (cell) => cell === "top" ? "the top button" : sim.control(cell).printed;
@@ -69,11 +159,11 @@ export function createWorkflows({ map, hand, reducedMotion }) {
         roll(direction) {
           if (action.free) { action.roll(direction); return; } // VS Code review rolls inside the editor extension, so the mouse map has no wheel entry for it. — Claude Opus 5.6
           const wheel = wheelOf();
-          if (!wheel) { say(`You only need to press ${number(cell)}.`); return; }
+          if (!wheel) { say(`Just press ${number(cell)}. It doesn’t use the wheel.`); return; }
           const spent = wheel.oncePerHold && sim.state.wheelUsed;
           sim.wheel(direction);
-          if (spent) say(`One move per hold. Let go of ${number(cell)}, then press it again.`);
-          else if (!wheel[direction]) say(`Rolling ${direction} does nothing on ${number(cell)}. Roll the other way.`);
+          if (spent) say(`It moves once per hold. Let go of ${number(cell)}, then hold it again.`);
+          else if (!wheel[direction]) say(`Rolling ${direction} does nothing on ${number(cell)}. Roll ${direction === "up" ? "down" : "up"} instead.`);
           else action.roll?.(direction, wheel[direction]);
         },
         up(info) {
@@ -81,7 +171,7 @@ export function createWorkflows({ map, hand, reducedMotion }) {
           if (sim.state.held !== null) sim.release();
           if (!info.cancelled && !info.rolled && !info.long) {
             if (action.tap) action.tap();
-            else if (!action.free) say(`Keep ${number(cell)} pressed and roll your wheel.`);
+            else if (!action.free) say(`Hold ${number(cell)} and roll your wheel.`);
           }
           action.up?.(info);
         },
@@ -124,23 +214,27 @@ export function createWorkflows({ map, hand, reducedMotion }) {
         key.firstElementChild.textContent = control?.printed ?? "Top";
         key.setAttribute("aria-label", control ? `Button ${control.printed}, ${title}` : "Top button, speech to text");
         const wheel = control?.wheel;
-        captions.get(cell).textContent = wheel
-          ? [wheel.up && `Up: ${wheel.up}`, wheel.down && `Down: ${wheel.down}`].filter(Boolean).join(" · ")
-          : control ? title : "Agent Flow";
-        for (const button of key.parentElement.querySelectorAll("[data-roll]"))
-          button.setAttribute("aria-label", `Hold ${control.printed} and roll ${button.dataset.roll}`);
+        // The captions use the same arrows as the legend and the hero readout. — Claude Opus 5.6
+        const rolls = [["up", "↑"], ["down", "↓"]].filter(([direction]) => wheel?.[direction]).map(([direction, arrow]) => make("span", "am-roll", `${arrow} ${wheel[direction]}`));
+        captions.get(cell).replaceChildren(...(rolls.length ? rolls : [control ? title : "Agent Flow"]));
+        for (const button of key.parentElement.querySelectorAll("[data-roll]")) {
+          const action = wheel?.[button.dataset.roll];
+          button.disabled = Boolean(wheel && !action);
+          button.setAttribute("aria-label", [`Hold ${control.printed} and roll ${button.dataset.roll}`, action].filter(Boolean).join(", "));
+        }
       }
     }
 
     return {
       element, say, mount, number,
+      reset() { say(opening); },
       press(printed) {
         const cell = sim.mode.controls.find((control) => control.printed === printed)?.cell;
         if (handlers.has(cell)) return handlers.get(cell);
-        say(`${printed} is not part of this example.`);
+        say(`${printed} isn’t used in this example.`);
         return null;
       },
-      setHand(name) { sim.chooseHand(name); paint(); },
+      setHand(name) { sim.chooseHand(name); paint(); say(opening); },
     };
   }
 
@@ -150,11 +244,11 @@ export function createWorkflows({ map, hand, reducedMotion }) {
     const said = scene.element.querySelector("[data-said]");
     const page = scene.element.querySelector("[data-page]");
     const wave = scene.element.querySelector("[data-wave]");
-    const words = "Move the record button next to the title. Show me how it looks on a phone.".split(" ");
+    const words = "Move this button next to the title and show me how it looks on a phone.".split(" ");
     const idle = said.innerHTML;
     const bars = Array.from({ length: 64 }, () => wave.appendChild(make("i")));
     let next = 0, listening = false, wordTimer = 0, clearTimer = 0, energy = 0, frame = 0;
-    let captured = false, pointed = 0, pasted = 0;
+    let captured = null, pointed = 0, pasted = 0;
 
     function add(node) {
       said.querySelector(".am-ghost")?.remove();
@@ -167,14 +261,14 @@ export function createWorkflows({ map, hand, reducedMotion }) {
       said.innerHTML = idle;
       for (const line of page.children) line.classList.remove("is-marked");
       next = 0;
-      captured = false;
+      captured = null;
       pointed = 0;
       pasted = 0;
     }
     function speak() {
       if (!listening) return;
       if (next >= words.length) {
-        listen(false, `Press ${scene.number(7)} to send the sample or Top to start again.`);
+        listen(false, `Press ${scene.number(7)} to send it, or the top button to start again.`);
         return;
       }
       const word = words[next];
@@ -204,16 +298,21 @@ export function createWorkflows({ map, hand, reducedMotion }) {
     }
     function point(text, line) {
       if (!text) return;
-      if (!listening) { scene.say("Press the top button first, then point at text while you talk."); return; }
+      if (!listening) { scene.say("Press the top button first, then click the text while it’s talking."); return; }
       line?.classList.add("is-marked");
       add(make("mark", "am-chip", text.length > 60 ? `${text.slice(0, 60)}…` : text));
       pointed += 1;
-      scene.say("Added where you were in the sentence.");
+      scene.say("Added to the sentence.");
     }
+    scene.stop = () => {
+      listen(false);
+      clear();
+      page.classList.remove("is-flashing"); // Otherwise the shutter would flash again when the example reopens. — Claude Opus 5.6
+    };
 
     page.addEventListener("click", (event) => {
       const selection = getSelection();
-      const picked = selection && !selection.isCollapsed && page.contains(selection.anchorNode) ? selection.toString().replace(/\s+/g, " ").trim() : "";
+      const picked = selection && !selection.isCollapsed && page.contains(selection.anchorNode) && page.contains(selection.focusNode) ? selection.toString().replace(/\s+/g, " ").trim() : "";
       const line = event.target.closest("[data-line]");
       point(picked || line?.textContent.trim(), line);
     });
@@ -222,28 +321,30 @@ export function createWorkflows({ map, hand, reducedMotion }) {
       event.preventDefault();
       point(event.target.textContent.trim(), event.target);
     });
-    new IntersectionObserver(([entry]) => { if (!entry.isIntersecting && listening) listen(false, "Stopped when you scrolled away."); }).observe(scene.element);
+    new IntersectionObserver(([entry]) => { if (!entry.isIntersecting && listening) listen(false, "It stopped when you scrolled away."); }).observe(scene.element);
 
     scene.mount({
       top: {
         tap() {
           if (listening) listen(false, `Stopped. Press ${scene.number(7)} to send it.`);
-          else listen(true, "Select some text or take a screenshot. Your microphone stays off.");
+          else listen(true, "Now click some text or take a screenshot. Your microphone stays off.");
         },
       },
       3: {
         tap() {
-          captured = true;
+          // Keep the example screenshot as it was at capture, even if the selection changes.
+          // Found and fixed by GPT-6.3 Astra.
+          captured = page.cloneNode(true);
           page.classList.remove("is-flashing");
           void page.offsetWidth; // Restart the shutter flash when two screenshots are taken in a row. — Claude Opus 5.6
           page.classList.add("is-flashing");
           scene.say(`Screenshot taken. Hold ${scene.number(3)} and roll down to paste it.`);
         },
         roll() {
-          if (!captured) { scene.say(`Tap ${scene.number(3)} first to take the screenshot.`); return; }
+          if (!captured) { scene.say(`Press ${scene.number(3)} first to take a screenshot.`); return; }
+          const copy = captured.cloneNode(true);
           if (said.classList.contains("is-sent")) clear();
           const shot = make("span", "am-shot");
-          const copy = page.cloneNode(true);
           copy.removeAttribute("data-page");
           copy.classList.remove("is-flashing");
           copy.inert = true;
@@ -257,12 +358,18 @@ export function createWorkflows({ map, hand, reducedMotion }) {
       },
       7: {
         tap() {
-          if (said.querySelector(".am-ghost") || said.classList.contains("is-sent")) { scene.say("Nothing to send yet. Press the top button first."); return; }
+          if (said.querySelector(".am-ghost") || said.classList.contains("is-sent")) { scene.say("There’s nothing to send yet. Press the top button first."); return; }
           listen(false);
+          // A quick Send finishes the demo sentence instead of leaving a fragment in the preview.
+          // Found and fixed by GPT-6.3 Astra.
+          if (next > 0 && next < words.length) {
+            add(make("span", "am-word", words.slice(next).join(" ")));
+            next = words.length;
+          }
           said.classList.add("is-sent");
-          const parts = [next && "your words", pointed && "what you pointed at", pasted && "the screenshot"].filter(Boolean);
+          const parts = [next && "your words", pointed && "the text you picked", pasted && "the screenshot"].filter(Boolean);
           scene.say(`Sent. Your agent gets ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0]}.`);
-          clearTimer = setTimeout(clear, 3600);
+          clearTimer = setTimeout(() => { clear(); scene.reset(); }, 3600);
         },
       },
     });
@@ -271,13 +378,13 @@ export function createWorkflows({ map, hand, reducedMotion }) {
 
   /** Chat titles sit around a drum that turns one place for every notch. — Claude Opus 5.6 */
   function chats() {
-    const scene = createScene("chats", { mode: "codex", tint: map.sources.corsair.modes.codex.color });
+    const scene = createScene("chats", { mode: "codex" });
     const drum = scene.element.querySelector("[data-drum]");
     const effort = scene.element.querySelector("[data-effort]");
     const bars = [...scene.element.querySelectorAll("[data-effort-bars] i")];
     const voiceLabel = scene.element.querySelector("[data-voice]");
     const levels = ["Low", "Medium", "High", "Extra high"];
-    const chats = ["Test the new build", "Set up the mic", "Tune the wheel", "Fix voice input", "Compare layouts", "Review the diff", "Move a window", "Test on mobile", "Check the video", "Pin a chat"]
+    const chats = ["Test the new build", "Set up the mic", "Fix the scroll wheel", "Fix voice input", "Compare layouts", "Review the diff", "Snap the windows", "Test on mobile", "Check the video", "Update the README"]
       .map((name) => ({ name, effort: 1, pinned: false }));
     let at = 3, voice = false;
 
@@ -312,7 +419,7 @@ export function createWorkflows({ map, hand, reducedMotion }) {
           const stuck = target === at;
           at = target;
           show();
-          scene.say(stuck ? "That is the end of the list." : chats[at].name);
+          scene.say(stuck ? "That’s the end of the list." : chats[at].name);
         },
       },
       6: {
@@ -334,7 +441,7 @@ export function createWorkflows({ map, hand, reducedMotion }) {
         tap() {
           voice = !voice;
           show();
-          scene.say(voice ? `Talking in ${chats[at].name}. Your microphone stays off here.` : "Voice mode off.");
+          scene.say(voice ? `Voice mode is on in ${chats[at].name}. Your microphone stays off here.` : "Voice mode is off.");
         },
       },
     });
@@ -343,8 +450,7 @@ export function createWorkflows({ map, hand, reducedMotion }) {
 
   /** The drawing is the video. Its line grows, jumps and speeds up with the playback time. — Claude Opus 5.6 */
   function watch() {
-    const tint = map.sources.corsair.modes.default.controls.find((control) => control.wheel?.id === "youtubeScrub")?.color;
-    const scene = createScene("watch-and-talk", { tint });
+    const scene = createScene("watch-and-talk");
     const find = (name) => scene.element.querySelector(`[data-${name}]`);
     const time = find("time"), speed = find("speed"), note = find("video-note"), track = find("track"), pen = find("pen"), play = find("play");
     const length = 90; // Seconds. Short enough that a five second jump clearly moves the line. — Claude Opus 5.6
@@ -359,10 +465,18 @@ export function createWorkflows({ map, hand, reducedMotion }) {
     function boost() {
       if (inhibited) return;
       fast = true;
-      note.textContent = "Double speed";
+      note.textContent = "2× speed";
       refresh();
-      scene.say(locked ? "Let go to return to normal speed." : "Let go for normal speed, or click the wheel to keep 2×.");
+      scene.say(locked ? "Let go to go back to 1×." : "Let go to go back to 1×, or click the wheel to keep 2×.");
     }
+    scene.stop = () => {
+      cancelAnimationFrame(frame);
+      frame = last = 0;
+      talking = pausedByTalking = fast = locked = keepSpeed = inhibited = false;
+      playing = !reducedMotion.matches;
+      note.textContent = "";
+      scene.element.classList.remove("is-fast", "is-talking");
+    }; // The observer below starts it again when the example comes back on screen. — Claude Opus 5.6
 
     function draw() {
       const progress = shown / length;
@@ -418,14 +532,14 @@ export function createWorkflows({ map, hand, reducedMotion }) {
 
     scene.mount({
       6: {
-        tap() { jump(-5); scene.say("Back five seconds."); },
+        tap() { jump(-5); scene.say("It went back five seconds."); },
         down() { inhibited = keepSpeed = false; },
         long: boost,
         afterRoll: boost,
         middle(held) {
           if (fast && held) {
             keepSpeed = true;
-            scene.say("Speed locked. Hold the same button again and let go to unlock.");
+            scene.say("2× is locked. You can let go of the button.");
           } else {
             inhibited = true;
             locked = fast = false;
@@ -440,9 +554,9 @@ export function createWorkflows({ map, hand, reducedMotion }) {
         up({ cancelled, long, rolled }) {
           if (!fast || (!long && !rolled && !cancelled)) return;
           locked = fast = keepSpeed && !cancelled;
-          note.textContent = locked ? "Speed locked" : "";
+          note.textContent = locked ? "2× locked" : "";
           refresh();
-          scene.say(locked ? "Hold the same button again and let go to unlock." : "Back to normal speed.");
+          scene.say(locked ? "2× is locked. Hold the button again and let go to go back to 1×." : "It’s back to 1×.");
         },
       },
       top: {
@@ -451,12 +565,12 @@ export function createWorkflows({ map, hand, reducedMotion }) {
           if (talking) {
             pausedByTalking = playing;
             playing = false;
-            note.textContent = "Waiting while you talk";
-            scene.say(pausedByTalking ? "You are talking, so the video is paused. Press again when you finish." : "The video was already paused, so it will stay paused.");
+            note.textContent = "Paused while you talk";
+            scene.say(pausedByTalking ? "The video paused because you started talking. Press the top button again when you finish." : "The video was already paused, so it stays paused.");
           } else {
             if (pausedByTalking) playing = true;
             note.textContent = "";
-            scene.say(pausedByTalking ? "You finished, so the video carries on." : "You finished. The video stays paused, as you left it.");
+            scene.say(pausedByTalking ? "The video is playing again." : "The video stays paused because you had paused it.");
             pausedByTalking = false;
           }
           refresh();
@@ -468,7 +582,7 @@ export function createWorkflows({ map, hand, reducedMotion }) {
 
   /** Three small Spaces with two windows each. Positions are percentages of the example display. — Claude Opus 5.6 */
   function windows() {
-    const scene = createScene("windows", { mode: "utility", tint: map.sources.corsair.modes.utility.color });
+    const scene = createScene("windows", { mode: "utility" });
     const desk = scene.element.querySelector("[data-desk]"), strip = scene.element.querySelector("[data-spaces]");
     const thumbs = [...desk.querySelectorAll(".am-desk-thumbs i")];
     const places = {
@@ -526,7 +640,7 @@ export function createWorkflows({ map, hand, reducedMotion }) {
           at = target;
           view = "normal";
           show();
-          scene.say(stuck ? "There is no Space on that side. Roll the other way." : `Moved to Desktop ${at + 1}.`);
+          scene.say(stuck ? "There’s no Space on that side." : `Moved to Desktop ${at + 1}.`);
         },
       },
       4: {
@@ -534,7 +648,7 @@ export function createWorkflows({ map, hand, reducedMotion }) {
           const wanted = /mission/i.test(label) ? "mission" : "desktop";
           view = view === wanted ? "normal" : wanted;
           show();
-          scene.say(view === "normal" ? "Windows back where they were." : label);
+          scene.say(view === "normal" ? "Your windows are back." : label);
         },
       },
       11: {
@@ -542,7 +656,7 @@ export function createWorkflows({ map, hand, reducedMotion }) {
           view = "normal";
           zoom = clamp(zoom + (/in/i.test(label) ? .3 : -.3), 1, 2.8);
           show();
-          scene.say(zoom === 1 ? "Back to normal size." : label);
+          scene.say(zoom === 1 ? "It’s back to normal size." : label);
         },
       },
     });
@@ -551,7 +665,7 @@ export function createWorkflows({ map, hand, reducedMotion }) {
 
   /** Reading marks a file and letting go stages the marked files. A press with no roll only moves on. — Claude Opus 5.6 */
   function review() {
-    const scene = createScene("engineers", { app: "vsCode", tint: map.sources.corsair.modes.vsCode.color });
+    const scene = createScene("engineers", { app: "vsCode" });
     const list = scene.element.querySelector("[data-files]"), eyes = scene.element.querySelector("[data-eyes]");
     const eyesName = eyes.querySelector("[data-eyes-name]"), eyesDiff = eyes.querySelector("[data-eyes-diff]");
     const files = [
@@ -593,10 +707,10 @@ export function createWorkflows({ map, hand, reducedMotion }) {
         free: true,
         linger: 1300,
         down() {
-          if (files.every((file) => file.state === "staged")) { scene.say("Everything is staged. Put the files back to go again."); return; }
+          if (files.every((file) => file.state === "staged")) { scene.say("Everything is staged. Reset the files to try it again."); return; }
           open = true;
           show();
-          scene.say(`${files[at].name} is open. Keep holding and roll.`);
+          scene.say(`${files[at].name} is open. Keep holding and roll to mark it.`);
         },
         roll(direction) {
           if (!open) return;
@@ -605,7 +719,7 @@ export function createWorkflows({ map, hand, reducedMotion }) {
           if (next !== -1) at = next;
           show();
           const read = files.filter((file) => file.state === "read").length;
-          scene.say(next === -1 ? "Nothing further that way. Let go to stage the marked files." : `${read} marked. Let go to stage ${read === 1 ? "it" : "them"}.`);
+          scene.say(next === -1 ? "There are no more files that way. Let go to stage the ones you marked." : `${read} marked. Let go to stage ${read === 1 ? "it" : "them"}.`);
         },
         up({ cancelled, rolled }) {
           if (!open) return;
@@ -616,11 +730,11 @@ export function createWorkflows({ map, hand, reducedMotion }) {
             for (const file of read) file.state = "staged";
             const left = files.findIndex((file) => file.state !== "staged");
             if (left !== -1) at = left;
-            scene.say(left === -1 ? "All five files are staged." : `Staged ${read.length} ${read.length === 1 ? "file" : "files"}.`);
+            scene.say(left === -1 ? `All ${files.length} files are staged.` : `Staged ${read.length} ${read.length === 1 ? "file" : "files"}.`);
           } else {
             const next = nearest(step);
             if (next !== -1) at = next;
-            scene.say(next === -1 ? "Nothing further that way. Nothing was staged." : `On to ${files[at].name}. Nothing was staged.`);
+            scene.say(next === -1 ? "There are no more files that way. Nothing was staged." : `Moved to ${files[at].name}. Nothing was staged.`);
           }
           show();
         },
@@ -630,7 +744,7 @@ export function createWorkflows({ map, hand, reducedMotion }) {
       for (const file of files) file.state = "";
       at = 0;
       show();
-      scene.say("Five files are waiting.");
+      scene.reset();
     });
     show();
     scene.mount({ 8: moves(1), 5: moves(-1) });
