@@ -2,6 +2,8 @@
 
 Build with `make test-site`, then serve `.build.noindex/site`. GitHub Actions runs the same build and tests on every push to `main`, then publishes the artifact to GitHub Pages. Pull requests only build and test. The Pages publishing source must be **GitHub Actions**.
 
+The offline build links to GitHub Releases. Pages runs `node Site/publish-download.mjs` to check the signed app’s published `release.json`, source commit and ZIP digest. It publishes the result in `mac-release.json`. The site builds again after a successful app release, so the download works even when the first site build finishes before notarization.
+
 ## Source of truth
 
 `Sources/ShowcaseExporter` links `ScimitarKit` and exercises the real `ModePickerCoordinator` with inert leases, manual clocks, and recording HUDs. It exports the reachable mode graph, labels, colours, repair markers, physical crosswalk, wheel descriptions, app list, and keypad groups. No native configuration, installed app icons, hardware connection, or private preferences are read.

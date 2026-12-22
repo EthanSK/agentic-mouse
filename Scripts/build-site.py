@@ -58,6 +58,8 @@ def build(revision=None):
     for name, content in guides["pages"].items():
         (OUTPUT / name).write_text(content.replace("__SITE_VERSION__", version))
     publish_page_links(["index.html", "mouse-map.html", *guides["pages"]], version)
+    # The offline build links to Releases. Pages adds a checked copy of the published download metadata. — GPT-6.3 Astra
+    (OUTPUT / "mac-release.json").write_text("{}\n")
     setup_output = OUTPUT / "setup-files"
     setup_output.mkdir()
     manifest = {"revision": revision, "files": {}}

@@ -1,6 +1,7 @@
 // Leave source/setup links usable when GitHub is offline or rate-limited.
 export function releaseDownload(release, manifest) {
-  if (!release || release.draft || release.prerelease || !manifest ||
+  if (!release || release.draft !== false || release.prerelease !== false || !manifest ||
+      release.target_commitish !== manifest.commit ||
       manifest.notarized !== true || manifest.stapled !== true ||
       !/^[0-9a-f]{64}$/.test(manifest.sha256 || '') ||
       !/^[0-9a-f]{40}$/.test(manifest.commit || '') ||
@@ -10,29 +11,24 @@ export function releaseDownload(release, manifest) {
   const name = `AgenticMouse-${manifest.version}-build.${manifest.build}-universal.zip`;
   if (manifest.archive !== name) return null;
   const url = `https://github.com/EthanSK/agentic-mouse/releases/download/${release.tag_name}/${name}`;
-  return release.assets?.some(asset => asset.name === name && asset.browser_download_url === url) ? url : null;
+  return release.assets?.some(asset => asset.name === name && asset.browser_download_url === url &&
+    asset.state === 'uploaded' && asset.digest === 'sha256:' + manifest.sha256) ? url : null;
 }
 
-export async function updateReleaseDownload(fetcher = fetch) {
+// The Pages build reads the actual release.json asset. GitHub's generated release notes
+// contain no manifest and asset downloads can block browser fetches. Found and fixed by GPT-6.3 Astra.
+export async function updateReleaseDownload(fetcher = fetch, page = document) {
+  const button = page.querySelector('[data-app-download]');
+  if (!button) return;
   try {
-    const response = await fetcher('https://api.github.com/repos/EthanSK/agentic-mouse/releases/latest', { signal: AbortSignal.timeout(5000) });
+    const response = await fetcher('./mac-release.json', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
     if (!response.ok) return;
-    const release = await response.json();
-    const asset = release.assets?.find(item => item.name === 'release.json');
-    if (!asset || !/^v\d+\.\d+\.\d+-build\.\d+$/.test(release.tag_name)) return;
-    const url = `https://github.com/EthanSK/agentic-mouse/releases/download/${release.tag_name}/release.json`;
-    if (asset.browser_download_url !== url) return;
-    // GitHub release downloads do not promise browser CORS; the public release
-    // body carries the same manifest inside a bounded marker for this read.
-    const match = release.body?.match(/<!-- agentic-release (\{[^\n]+\}) -->/);
-    if (!match) return;
-    const download = releaseDownload(release, JSON.parse(match[1]));
+    const { release, manifest } = await response.json();
+    const download = releaseDownload(release, manifest);
     if (!download) return;
-    const button = document.querySelector('[data-app-download]');
-    if (!button) return;
     button.href = download;
     button.hidden = false;
-    document.querySelector('.release-status').textContent = `Version ${release.tag_name.slice(1)} is signed and notarized. Setup still needs Karabiner and Accessibility permission. Corsair lighting needs the separate iCUE SDK.`;
-  } catch { /* Keep the truthful pending state and working source links. */ }
+    page.querySelector('.release-status').textContent = `Version ${manifest.version} (build ${manifest.build}) is signed by Ethan S-K and notarized by Apple.`;
+  } catch { /* The GitHub releases and setup links work even without the download data. */ }
 }
 if (typeof document !== 'undefined') updateReleaseDownload();

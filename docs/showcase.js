@@ -405,7 +405,7 @@ function initialise() {
     lastCell = null;
     workflows.setHand(hand);
     showHand();
-    stage?.setHand(hand).catch((error) => console.warn("That mouse could not load, so its photo stays on screen.", error));
+    if (stage) showModel();
     tell(MICE[hand].name, plain(simulator.mode.title));
     render();
   }
@@ -485,7 +485,26 @@ function initialise() {
   root.classList.add("is-ready");
   if (location.hash.length > 1 && !userScrolled) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: "instant" }); // The examples above a linked section have just grown, so line the page up once before anyone has scrolled. — Claude Opus 5.6
 
-  import("./mouse-stage.mjs?v=__SITE_VERSION__").then(async ({ createMouseStage }) => {
+  // A slow connection may leave the visitor with a static photo. Keep the legend usable and
+  // retry the selected hand without resetting the app or shortcut. Found and fixed by GPT-6.3 Astra.
+  const retry = one("[data-retry-model]"), modelStatus = one("[data-model-status]");
+  let request = 0;
+  async function showModel() {
+    const ticket = ++request;
+    retry.hidden = true;
+    modelStatus.textContent = "Loading 3D…";
+    try {
+      await stage.setHand(simulator.hand);
+      if (ticket === request) modelStatus.textContent = "";
+    } catch (error) {
+      if (ticket !== request) return;
+      modelStatus.textContent = "Use the grid";
+      retry.hidden = false;
+      console.warn("3D mouse unavailable.", error);
+    }
+  }
+  retry.addEventListener("click", showModel);
+  import("./mouse-stage.mjs?v=__SITE_VERSION__").then(({ createMouseStage }) => {
     stage = createMouseStage(one("[data-stage]"), {
       sources: map.sources,
       press: main,
@@ -501,6 +520,9 @@ function initialise() {
         colorOf(cell) { const control = simulator.control(cell); return control.destinationColor ?? control.color; },
       }),
     });
-    await stage.setHand(simulator.hand);
-  }).catch((error) => console.warn("The 3D mouse is not available here. The photo and the legend buttons still work.", error));
+    return showModel();
+  }).catch((error) => {
+    modelStatus.textContent = "Use the button grid";
+    console.warn("3D mouse unavailable.", error);
+  });
 }
