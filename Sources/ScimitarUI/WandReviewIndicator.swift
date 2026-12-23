@@ -206,7 +206,10 @@ struct WandReviewIndicatorView:View {
             let rows = content.hintRows(compact: compact)
             let lines = 1 + rows.count
             let height = rows.isEmpty ? singleLineHeight : ceil(contentHeight(lines: lines) + 2 * verticalPadding)
-            let fullInset = contentInset(height: height, lines: lines)
+            let curveInset = contentInset(height: height, lines: lines)
+            // The single-line motifs have an illustration at each end. Keep
+            // the label between them when space allows.
+            let fullInset = rows.isEmpty ? height : curveInset
             func widestHint(_ scale: CGFloat) -> CGFloat {
                 rows.map { hintLineWidth($0, scale: scale) }.max() ?? 0
             }
@@ -215,9 +218,9 @@ struct WandReviewIndicatorView:View {
             let width = min(maximumWidth ?? natural, natural)
             // Spend optional side padding before reducing the font. Keep
             // clearance for the full capsule curve even in a 300 pt window.
-            let minimumInset = fullInset - sidePadding + 2
+            let minimumInset = curveInset - sidePadding + 2
             let availableInset = floor((width - textWidth) / 2)
-            let inset = rows.isEmpty ? fullInset : min(fullInset, max(minimumInset, availableInset))
+            let inset = min(fullInset, max(minimumInset, availableInset))
             let room = width - 2 * inset
             // Remeasure at the actual size: small type is relatively wider.
             func scale(_ measure: (CGFloat) -> CGFloat) -> CGFloat {
@@ -245,13 +248,25 @@ struct WandReviewIndicatorView:View {
     static func toggleDestination(for mode:String)->String {
         mode == "changes" ? "Stage files" : "Review changes"
     }
+    func titleLine(scale: CGFloat) -> some View {
+        HStack(spacing: Self.iconGap * scale) {
+            // Match titleLineWidth. A 20 pt symbol can otherwise be wider
+            // than its point size, clipping “Double-click to exit”.
+            Image(systemName: content.systemImage)
+                .resizable()
+                .scaledToFit()
+                .fontWeight(.semibold)
+                .frame(width: Self.iconSize * scale, height: Self.iconSize * scale)
+            Text(content.title)
+                .font(.system(size: Self.titleSize * scale, weight: .semibold, design: .rounded))
+        }
+        .lineLimit(1)
+    }
+
     var body:some View {
         let layout = Self.layout(for: content, maximumWidth: maximumWidth)
         VStack(spacing:Self.lineSpacing) {
-            HStack(spacing:Self.iconGap*layout.titleScale) {
-                Image(systemName:content.systemImage).font(.system(size:Self.iconSize*layout.titleScale,weight:.semibold))
-                Text(content.title).font(.system(size:Self.titleSize*layout.titleScale,weight:.semibold,design:.rounded))
-            }
+            titleLine(scale: layout.titleScale)
             ForEach(Array(layout.rows.enumerated()), id: \.offset) { _, row in
                 let s = layout.hintScale
                 HStack(alignment:.center,spacing:Self.dotGap*s) {
@@ -267,8 +282,7 @@ struct WandReviewIndicatorView:View {
         }
             .foregroundStyle(Color.black)
             .lineLimit(1)
-            // A wide SF Symbol such as the eye must not truncate the title.
-            .fixedSize(horizontal: !layout.rows.isEmpty, vertical: false)
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal,layout.inset)
             .frame(width:layout.size.width,height:layout.size.height)
             // Ethan: each notice gets "a cool core animations based background

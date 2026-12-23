@@ -141,9 +141,22 @@ final class WandCreatingChatIndicatorTests: XCTestCase {
         for status in [WandIndicatorContent.creatingChat, .repeatKeysHint] {
             let layout = V.layout(for: status)
             XCTAssertEqual(layout.size.height, V.singleLineHeight)
+            XCTAssertGreaterThanOrEqual(layout.inset, layout.size.height, "Leave the natural ends clear for the animated marks.")
             XCTAssertTrue(layout.rows.isEmpty)
         }
         XCTAssertGreaterThan(V.hintLineWidth(["A", "B"]), V.hintLineWidth(["A"]) + V.hintLineWidth(["B"]), "the dot and its gaps take room")
+    }
+
+    func testTheFullTitleAndActualSymbolFitInsideTheNotice() {
+        for content in [WandIndicatorContent.repeatKeysHint, .creatingChat, .review("changes"), .review("files")] {
+            for width: CGFloat in [1024, 300, 242] {
+                let layout = WandReviewIndicatorView.layout(for: content, maximumWidth: width)
+                let notice = WandReviewIndicatorView(content: content, maximumWidth: width)
+                let line = NSHostingView(rootView: notice.titleLine(scale: layout.titleScale).fixedSize())
+                XCTAssertLessThanOrEqual(line.fittingSize.width, layout.size.width - layout.inset * 2,
+                                         "The full title must fit with its real SF Symbol: \(content.title)")
+            }
+        }
     }
 
     func testSeparatorDotSitsOnTheSubtitleTextCentre() {
