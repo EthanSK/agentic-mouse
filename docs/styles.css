@@ -61,10 +61,10 @@ button:focus-visible, a:focus-visible, canvas:focus-visible, [tabindex]:focus-vi
   display: flex;
   align-items: center;
   gap: 1.75rem;
-  width: min(64rem, 100% - 24px);
+  width: min(51rem, 100% - 24px);
   height: 58px;
   margin-inline: auto;
-  padding: 0 7px 0 18px;
+  padding: 0 1.5rem 0 1rem;
   border-radius: 29px;
   background: var(--black);
   color: #fff;
@@ -75,9 +75,11 @@ button:focus-visible, a:focus-visible, canvas:focus-visible, [tabindex]:focus-vi
 .am-nav nav a { padding-block: .75rem; }
 .am-nav nav a:hover { text-decoration: underline; text-underline-offset: .35em; text-decoration-thickness: 2px; }
 .am-mark { display: flex; align-items: center; gap: .65rem; font-weight: 750; font-stretch: 108%; letter-spacing: -.02em; }
-.am-mark img { width: 28px; height: 28px; }
+.am-mark img { width: 34px; height: 34px; }
 .am-hands { display: flex; flex: none; padding: 3px; border-radius: 22px; background: #2a2c31; }
-.am-hands button { min-height: 38px; padding: 0 1rem; border: 0; border-radius: 19px; background: none; color: #fff; font-size: .9375rem; font-weight: 650; white-space: nowrap; }
+.am-hands button { min-height: 40px; padding: 0 .875rem; border: 0; border-radius: 19px; background: none; color: #fff; font-size: .9375rem; font-weight: 650; white-space: nowrap; }
+.am-hands button:focus-visible { outline-color: #fff; outline-offset: -3px; }
+.am-hands button[aria-pressed="true"]:focus-visible { outline-color: var(--black); }
 .am-hands [aria-pressed="true"] { background: #fff; color: var(--black); }
 
 /* The physical vocabulary. Moulded keycaps, a ribbed wheel and solid black buttons. */
@@ -178,12 +180,13 @@ h1 span { display: block; text-wrap: nowrap; }
 @keyframes am-word { from { opacity: 0; transform: translateY(.35em); } }
 .am-intro { font-size: 1rem; line-height: 1.45; }
 .am-lede { font-size: 1.375rem; font-weight: 650; letter-spacing: -.01em; line-height: 1.28; }
+.am-intro .am-lede { text-wrap: balance; }
 .am-lede + p { margin-top: .75rem; }
 
 .am-play { display: grid; grid-template-columns: minmax(0, 1fr) minmax(25rem, 32rem); gap: 3rem; align-items: center; margin-top: 1.5rem; }
 [data-hand="razer"] .am-play { grid-template-columns: minmax(25rem, 32rem) minmax(0, 1fr); }
 [data-hand="razer"] .am-stage { order: 2; }
-.am-stage { position: relative; height: clamp(27rem, 100svh - 24.5rem, 46rem); margin-top: 3.125rem; } /* The margin is room for the Agent Flow logo, which rises above the stage so it never covers the mouse. — Claude Opus 5.6 */
+.am-stage { position: relative; container-type: inline-size; height: clamp(27rem, 100svh - 24.5rem, 46rem); margin-top: 3.125rem; } /* The margin is room for the Agent Flow logo, which rises above the stage so it never covers the mouse. — Claude Opus 5.6 */
 .am-stage-photo { position: absolute; inset: 9% 4%; width: 92%; height: 82%; object-fit: contain; transition: opacity .18s; }
 .am-stage-canvas { position: absolute; top: -9%; left: -6%; width: 112%; height: 118%; opacity: 0; pointer-events: none; touch-action: pan-y; cursor: grab; transition: opacity .25s .12s; }
 .am-stage-canvas:focus-visible { outline: none; } /* The canvas is larger than its space, so the ring goes on the stage and never crosses the console. — Claude Opus 5.6 */
@@ -201,31 +204,86 @@ h1 span { display: block; text-wrap: nowrap; }
 .am-stage:not(.is-live) .am-leader { opacity: 0 !important; } /* The line needs the 3D switch to point at, so the photo goes without it. — Claude Opus 5.6 */
 .am-leader path { fill: none; stroke: var(--ink, var(--black)); stroke-width: 2; stroke-linejoin: round; }
 .am-leader circle { fill: #fff; stroke: var(--black); stroke-width: 2.5; }
-.am-callout {
+.am-stage-tools {
+  /* Keep the bottom of the speech tile above the mouse, even with a longer local font. — GPT-6.3 Astra */
   position: absolute;
-  bottom: calc(100% - 44px); /* The lower edge stays put and the label grows upwards, so the leader line always has the same drop to the button. — Claude Opus 5.6 */
-  left: 0;
-  right: 0; /* Centred with margins because the leader line reads this element's untransformed position. — Claude Opus 5.6 */
-  width: max-content;
-  margin-inline: auto;
+  inset: auto 0 calc(100% - 44px);
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: .1rem;
-  padding: .35rem 1.15rem .7rem;
-  border: 0;
+  justify-content: center;
+  gap: 1rem;
+  pointer-events: none;
+}
+.am-stage-tools > * { pointer-events: auto; }
+.am-callout {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding-top: .3rem;
   border-radius: 22px;
-  background: var(--black);
   color: #fff;
+  background: var(--black);
   font-size: .9375rem;
+}
+.am-callout button {
+  border: 0;
+  padding: .15rem 1.15rem .7rem;
   font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;
+  color: inherit;
+  background: none;
   cursor: pointer;
 }
-.am-callout img { width: 3.5rem; height: 3.5rem; pointer-events: none; } /* The file has its own clear border, so the logo looks about 45px wide. — Claude Opus 5.6 */
-.am-callout[aria-pressed="true"] { background: #fff; color: var(--black); }
-.am-callout[aria-pressed="true"]::before { content: ""; position: absolute; top: .75rem; right: .75rem; width: .7rem; height: .7rem; border-radius: 50%; background: #e5262b; animation: am-listen 1s ease-in-out infinite alternate; } /* A recording light in the corner, so the label keeps its size when pressed. — Claude Opus 5.6 */
+/* Keep the shoulders of the tile clickable for the demo. Only the icon opens a new tab. — GPT-6.3 Astra */
+.am-callout button::after { content: ""; position: absolute; inset: 0; border-radius: 22px; }
+.am-callout button:focus-visible { outline: none; }
+.am-callout button:focus-visible::after { outline: 3px solid currentColor; outline-offset: -4px; }
+.am-callout:has([aria-pressed="true"]) { background: #fff; color: var(--black); }
+.am-callout [aria-pressed="true"]::before { content: ""; position: absolute; top: .75rem; right: .75rem; width: .7rem; height: .7rem; border-radius: 50%; background: #e5262b; animation: am-listen 1s ease-in-out infinite alternate; }
+.am-flow-link { position: relative; z-index: 1; color: inherit; border-radius: 14px; }
+.am-flow-link img { display: block; width: 3.5rem; height: 3.5rem; }
+.am-flow-link:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.am-flow-link:hover img { filter: brightness(1.13); }
+.am-link-tip {
+  position: absolute;
+  bottom: calc(100% + .5rem);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 11rem;
+  background: #fff;
+  color: var(--black);
+  box-shadow: 0 4px 24px #0003;
+  border-radius: 10px;
+  padding: .5rem .75rem;
+  text-align: center;
+  text-wrap: balance;
+  font-size: .875rem;
+  line-height: 1.25;
+  font-weight: 650;
+  opacity: 0;
+  pointer-events: none;
+}
+.am-link-tip::after { content: ""; position: absolute; inset: 100% 0 -.5rem; }
+.am-link-tip span { display: block; }
+.am-flow-link[data-tip-below] .am-link-tip { bottom: auto; top: calc(100% + 2.5rem); }
+.am-flow-link[data-tip-below] .am-link-tip::after { inset: -.5rem 0 100%; }
+.am-flow-link:is(:hover, :focus-visible):not([data-dismissed]) .am-link-tip { opacity: 1; pointer-events: auto; }
+@container (min-width: 40rem) {
+  .am-hands { position: absolute; left: calc(50% + 7rem); }
+}
+@container (max-width: 27rem) {
+  .am-hands button span { display: none; }
+  .am-hands button { min-width: 44px; padding-inline: .75rem; }
+  .am-stage-tools { gap: .625rem; }
+}
+@container (max-width: 19rem) {
+  .am-callout button { padding-inline: .6rem; }
+  .am-hands button { padding-inline: .5rem; }
+  .am-stage-tools { gap: .4rem; }
+  .am-link-tip { max-width: 9rem; }
+}
 @keyframes am-listen { to { transform: scale(.55); } }
 .am-tip { position: absolute; z-index: 3; max-width: min(20rem, 80vw); padding: .5rem .8rem; border-radius: 10px; background: #fff; color: var(--black); box-shadow: 0 8px 22px #0000003d; font-size: .9375rem; font-weight: 700; line-height: 1.25; pointer-events: none; transform: translate(-50%, -100%); }
 .am-stage-foot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; align-items: center; gap: 1rem; min-height: 40px; font-size: .9375rem; pointer-events: none; }
@@ -470,7 +528,7 @@ main .am-desk-link a { display: grid; grid-template-columns: 1.35fr 1fr; align-i
 .am-foot p:first-child { font-size: 1.375rem; font-stretch: 110%; }
 .am-fallback { display: none; }
 .is-offline .am-fallback { display: block; }
-.is-offline .am-nav nav a:not(.am-nav-setup), .is-offline .am-console, .is-offline .am-hands, .is-offline .am-callout, .is-offline .am-explore, .is-offline .am-examples { display: none; }
+.is-offline .am-nav nav a:not(.am-nav-setup), .is-offline .am-console, .is-offline .am-stage-tools, .is-offline .am-explore, .is-offline .am-examples { display: none; }
 .is-offline .am-play { grid-template-columns: 1fr; }
 .is-offline .am-stage { margin-top: 0; }
 .am-noscript { padding: 1.5rem; background: var(--black); color: #fff; text-align: center; }
@@ -521,7 +579,6 @@ main .am-desk-link a { display: grid; grid-template-columns: 1.35fr 1fr; align-i
 @media (max-width: 960px) {
   .am-nav { gap: 1rem; }
   .am-nav nav { gap: 1rem; }
-  .am-hands button span { display: none; }
 }
 @media (max-width: 860px) {
   .am-nav { gap: .75rem; }
@@ -602,16 +659,10 @@ main .am-desk-link a { display: grid; grid-template-columns: 1.35fr 1fr; align-i
   .am-eyes[data-open="true"] { transform: none; }
 }
 @media (max-width: 430px) {
-  .am-nav { padding-left: 14px; }
-  .am-mark { font-size: .9rem; gap: .45rem; }
-  .am-mark img { width: 24px; height: 24px; }
-  .am-nav { gap: .4rem; padding-left: 10px; }
-  .am-nav nav { font-size: .83rem; }
-  .am-hands button { padding-inline: .65rem; }
-}
-@media (max-width: 369px) {
-  .am-mark span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .am-hands button { padding-inline: .85rem; }
+  .am-mark { font-size: .95rem; gap: .45rem; }
+  .am-mark img { width: 30px; height: 30px; }
+  .am-nav { gap: .5rem; padding-inline: .75rem 1.125rem; }
+  .am-nav nav { font-size: .875rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

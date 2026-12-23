@@ -33,10 +33,6 @@
         <a class="am-nav-setup" href="#setup">Set it up</a>
         <a href="https://ethansk.github.io/ethan-setup/">Ethan’s setup <span aria-hidden="true">↗</span></a>
       </nav>
-      <div class="am-hands" role="group" aria-label="Mouse hand">
-        <button type="button" data-hand="razer" aria-pressed="false">Left<span> hand</span></button>
-        <button type="button" data-hand="corsair" aria-pressed="true">Right<span> hand</span></button>
-      </div>
     </header>
 
     <script>
@@ -53,8 +49,8 @@
             <p class="am-heard" data-heard aria-hidden="true"></p>
           </div>
           <div class="am-intro">
-            <p class="am-lede">Speech to text with <a href="https://ethansk.github.io/AgentFlow/">Agent Flow</a> and 12 thumb controls for custom superpowers.</p>
-            <p>Agentic Mouse is a Mac app that puts your shortcuts on a 12-button mouse. Try the right-handed Corsair or the left-handed Razer.</p>
+            <p class="am-lede">Your Mac shortcuts on 12 thumb buttons.</p>
+            <p>Switch chats, take screenshots and move windows. Use the top button to dictate a prompt with <a href="https://ethansk.github.io/AgentFlow/">Agent Flow</a>.</p>
           </div>
         </div>
         <p class="am-wrap am-noscript am-fallback">The interactive mouse couldn’t load. You can still <a href="./mouse-map.html">see every button on one page</a> or <a href="./setup.html">read the setup guide</a>.</p>
@@ -63,8 +59,20 @@
             <img class="am-stage-photo" data-photo src="./assets/corsair.webp?v=__SITE_VERSION__" width="1200" height="1200" alt="Corsair Scimitar with 12 numbered thumb buttons" />
             <canvas class="am-stage-canvas" tabindex="-1" role="img" aria-label="3D mouse. Use the arrow keys to rotate it. The same buttons are in the legend."></canvas>
             <svg class="am-leader" aria-hidden="true"><path /><circle r="5" /></svg>
-            <!-- The logo comes straight from Agent Flow's own site. The model's hover label and the console read their words from this button. — Claude Opus 5.6 -->
-            <button type="button" class="am-callout" data-speech aria-pressed="false"><img src="https://ethansk.github.io/AgentFlow/assets/agentflow-icon.png" width="128" height="128" alt="" />Speak to Agent Flow</button>
+            <div class="am-stage-tools">
+              <!-- The logo opens Agent Flow. The caption and the switch on the 3D mouse play the same example. — GPT-6.3 Astra -->
+              <div class="am-callout">
+                <a class="am-flow-link" href="https://ethansk.github.io/AgentFlow/" target="_blank" rel="noopener">
+                  <img src="https://ethansk.github.io/AgentFlow/assets/agentflow-icon.png" width="128" height="128" alt="" />
+                  <span class="am-link-tip">Open Agent Flow <span>in a new tab</span></span>
+                </a>
+                <button type="button" data-speech aria-pressed="false">Speak to Agent Flow</button>
+              </div>
+              <div class="am-hands" role="group" aria-label="Mouse hand">
+                <button type="button" data-hand="razer" aria-pressed="false">Left<span> hand</span></button>
+                <button type="button" data-hand="corsair" aria-pressed="true">Right<span> hand</span></button>
+              </div>
+            </div>
             <span class="am-tip" data-tip aria-hidden="true" hidden></span>
             <figcaption class="am-stage-foot">
               <span data-stage-name>Corsair Scimitar</span>
@@ -104,16 +112,16 @@
         <div class="am-flood" data-flood aria-hidden="true"></div>
         <div class="am-wrap">
           <header class="am-head">
-            <h2 id="hud-title">12 buttons that change with the app you’re in</h2>
+            <h2 id="hud-title">Shortcuts for each app</h2>
             <p>The legend on your screen shows what each button does. Press <b data-printed="10">10</b> to show or hide it.</p>
           </header>
           <ul class="am-basics">
             <li><strong>Default</strong><p>Copy and paste, take screenshots, press Enter, go back and switch apps.</p></li>
-            <li><strong>App controls</strong><p>Press <b data-printed="2">2</b> for shortcuts made for the app in front. There are controls for <span data-app-count>these</span> apps.</p></li>
+            <li><strong>App controls</strong><p>Press <b data-printed="2">2</b> for shortcuts in the current app. Choose from <span data-app-count>these</span> apps.</p></li>
             <li><strong>Hold and roll</strong><p>Hold a button and turn the wheel to switch chats, zoom, change the volume or copy and paste.</p></li>
             <li><strong>More modes</strong><p>Press <b data-printed="12">12</b> for windows, Spaces and brightness. Press <b data-printed="9">9</b> for keyboard keys and a keypad you can type on.</p></li>
           </ul>
-          <p class="am-dock-label">Choose an app to try its shortcuts.</p>
+          <p class="am-dock-label">Try an app</p>
           <div class="am-dock" data-dock role="group" aria-label="App in front"></div>
           <div class="am-explorer">
             <div class="am-modes" data-modes role="group" aria-label="Modes"></div>
@@ -290,7 +298,7 @@
         <div class="am-wrap">
           <header class="am-head">
             <h2 id="setup-title">Set it up on your Mac</h2>
-            <p>This is Ethan’s own setup and the source is public, so you can change any button. Setting it up takes some manual work, or you can give the guide to your agent.</p>
+            <p>Follow the setup guide yourself or give it to your agent. You can change the shortcuts in the source code.</p>
           </header>
           <div class="am-setup-grid">
             <div class="am-mice">
@@ -299,10 +307,10 @@
             </div>
             <div class="am-steps-wrap">
               <ol class="am-steps">
-                <li><strong>Get one of these mice</strong><span>You only need one. The Corsair is right handed and the Razer is left handed.</span></li>
-                <li><strong>Install Karabiner-Elements</strong><span>It passes the thumb buttons to Agentic Mouse. The Corsair also needs iCUE.</span></li>
-                <li><strong>Open Agentic Mouse</strong><span>It needs macOS 13 or later and Accessibility permission.</span></li>
-                <li><strong>Change the buttons</strong><span>Give your agent the source and tell it what you want each button to do.</span></li>
+                <li><strong>Choose your mouse</strong><span>Use the Corsair with your right hand or the Razer with your left.</span></li>
+                <li><strong>Install Karabiner-Elements</strong><span>It passes button presses to Agentic Mouse. The Corsair also needs iCUE.</span></li>
+                <li><strong>Open Agentic Mouse</strong><span>You’ll need macOS 13 or later. Follow Setup to allow Accessibility access and add your mouse profile.</span></li>
+                <li><strong>Test a button</strong><span>Choose “Start button test” in Setup. Press the button it asks for and check that the shortcuts appear on screen.</span></li>
               </ol>
               <div class="am-actions">
                 <a class="am-solid am-solid-big" data-app-download hidden>Download for Mac</a>
@@ -335,8 +343,8 @@
           <li><a href="./setup.html">Setup guide</a></li>
           <li><a href="./mouse-map.html">Every button</a></li>
         </ul>
-        <p>Source available under the <a href="https://github.com/EthanSK/agentic-mouse/blob/main/LICENSE">Ethan Source-Available No-Sale Terms 1.1</a>. Earlier releases and third-party material keep their own licences. Mouse photos and names belong to Corsair and Razer. Not affiliated with Apple, Corsair, Razer, Google or OpenAI.</p>
-        <p>Written with AI.</p>
+        <p><a href="https://github.com/EthanSK/agentic-mouse/blob/main/LICENSE">Ethan Source-Available No-Sale Terms 1.1</a> · <a href="https://github.com/EthanSK/agentic-mouse/blob/main/LICENSING.md">What the licence covers</a></p>
+        <p>Mouse photos and product names belong to Corsair and Razer. Agentic Mouse is independent of Apple, Corsair, Razer, Google and OpenAI.</p>
       </div>
     </footer>
 
