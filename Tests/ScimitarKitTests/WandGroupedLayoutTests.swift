@@ -146,6 +146,11 @@ final class WandGroupedLayoutTests: XCTestCase {
 
     func testCodexKeepsModelSettingsAndChatsTogether() {
         let layout = coordinator(.codex, open: [2]).wandRadialLayout
+        let side = CodexModeAction.openSideChat.cell
+        XCTAssertEqual(layout.ring.filter { $0 == side }.count, 1)
+        if let index = layout.ringIndex(of: side) {
+            XCTAssertGreaterThan(layout.direction(at: index).x, 0.9, "The Codex side pane opens on the right")
+        }
         XCTAssertTrue(clockwiseNeighbours(layout, CodexMode.responseSpeedWheelCell, CodexMode.reasoningEffortWheelCell))
         XCTAssertTrue(clockwiseNeighbours(layout, PhysicalCell(rawValue: 11)!, PhysicalCell(rawValue: 12)!), "voice pair")
         XCTAssertEqual(layout.ring.count, 10)

@@ -314,15 +314,15 @@ public enum WandRingOrder {
         .keysModeSelector, .appSpecificModeSelector,
     ]
 
-    /// Codex: model settings together (Speed, Reasoning Effort), Pin and
-    /// Enter, the chat cards together, then the voice pair.
+    /// Open side chat sits on the right, where the new pane appears.
+    /// Only the Wand ring moves. Both physical mouse layouts stay put.
     // Keep the wand's established semantic order when Ethan rearranges mouse
     // buttons: fixed cell numbers would silently move different actions here.
     public static let codex: [PhysicalCell] = [
         CodexMode.responseSpeedWheelCell, CodexMode.reasoningEffortWheelCell,
-        CodexModeAction.togglePin.cell, CodexModeAction.pressEnter.cell,
+        CodexModeAction.openSideChat.cell, CodexModeAction.pressEnter.cell,
         CodexModeAction.newTask.cell, CodexMode.chatHistoryWheelCell,
-        CodexModeAction.openSideChat.cell, CodexModeAction.closeTab.cell,
+        CodexModeAction.togglePin.cell, CodexModeAction.closeTab.cell,
         CodexModeAction.pasteVoiceCommand.cell, CodexModeAction.toggleVoiceMode.cell,
     ]
 
