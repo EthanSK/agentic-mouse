@@ -1074,6 +1074,10 @@ public final class ModePickerCoordinator {
         return true
     }
 
+    /// Every page already records a card only once its action was accepted, and
+    /// opening the HUD clears it. Reuse that instead of a second result path.
+    public func wandAccepted(_ cell: PhysicalCell) -> Bool { lastSelection?.cell == cell }
+
     private func recordSelection(cell: PhysicalCell) {
         let item: ModeHUDLegendItem?
         switch page {

@@ -58,11 +58,14 @@ public struct WandPersistentCommand: Equatable {
 /// triggers), final 2026-10-29 rules:
 ///
 /// * Holding the HUD button shows the HUD and moves the outline; releasing uses the
-///   outlined card. A one-press card acts once on release (also after a hold
-///   from closed, steered to it) and the HUD stays open on it (2026-10-30;
-///   home Screenshot alone parks it for the crosshair). A card that opens a page
-///   (submenu, app page, Back) enters it once and stays open in wedge
-///   selection: unheld motion moves the outline and never operates a card.
+///   outlined card. How the HUD was opened decides what happens next
+///   (2026-12-23). Hold from closed, steer to a one-press card, release: it
+///   acts once and the HUD goes away. Hold from closed and release on the
+///   centre: the HUD stays open, and one-press cards then repeat until a
+///   double click. Both HUD keys (home and Current app) work this way. This
+///   replaces the 2026-10-30 rule only for that opening hold. A card that
+///   opens a page (submenu, app page, Back) enters it once and stays open in
+///   wedge selection: unheld motion moves the outline and never operates a card.
 /// * Adjustable cards (Zoom, Volume, Spaces, Mission Control, ...) are held
 ///   only. Ethan: "if it's something that requires like swipes of the wand,
 ///   then let's make it so it only is registering my action while I'm
@@ -93,6 +96,7 @@ public struct WandPersistentCommand: Equatable {
 ///
 /// | HUD state                 | HUD button up (unheld)     | HUD button held                      |
 /// |---------------------------|----------------------------|--------------------------------------|
+/// | opened by this hold       | (not open yet)             | aims; release acts once and closes   |
 /// | wedge selection, ordinary | moves the outline          | aims; release uses the card          |
 /// | wedge selection, wheel    | moves the outline          | adjusts it; release stops            |
 /// | dotted (selected) wheel   | nothing (reset the wand)   | adjusts it with a listening glow     |
@@ -185,6 +189,10 @@ public final class WandPersistentController {
     /// like that on home Switch App is the fast app switch, so it still
     /// hides the HUD it only flashed; nothing was chosen from an open HUD.
     private var gestureOpenedHUD=false
+    /// The opening hold still owes its release. Its first terminal takes this,
+    /// so a later release whose own press was lost can never close a HUD that
+    /// Ethan deliberately left open.
+    private var openingHoldUnfinished=false
     /// The opening press reopened a remembered submenu: its tap only showed
     /// it, so a double click from closed still dismisses without acting.
     private var tapOnlyReopened=false
@@ -238,7 +246,7 @@ public final class WandPersistentController {
     }
     private func clearGesture() {
         if hold?.overMomentaryCard == true {target.setWandHeldCard(nil,at:clock.now)}
-        releaseTarget=nil;hold=nil;armed=nil;pending=nil;consumeNextTerminal=false;openingPress=false;gestureOpenedHUD=false;tapOnlyReopened=false
+        releaseTarget=nil;hold=nil;armed=nil;pending=nil;consumeNextTerminal=false;openingPress=false;gestureOpenedHUD=false;openingHoldUnfinished=false;tapOnlyReopened=false
     }
     public func reset(reason:ModePickerExitReason = .shuttingDown) {
         pinnedReviewCell=nil;target.setWandReviewSelection(nil)
@@ -289,6 +297,9 @@ public final class WandPersistentController {
         if command.phase == .activate || command.phase == .choose {
             guard isOpen, command.id != lastFinished else {return}
             lastFinished=command.id
+            // Only a held release closes; a tap keeps its own existing rules.
+            let closesAfterUse=command.phase == .choose && openingHoldUnfinished
+            openingHoldUnfinished=false
             // A held gesture whose park datagram was lost ends here first.
             if let current=hold, current.held {hold=nil;endHold(current);guard isOpen else {return}}
             // Ethan: "tap hard ... pause, tap hard again" must quick-switch
@@ -335,7 +346,7 @@ public final class WandPersistentController {
                 tapOnlyReopened=false
                 if command.phase == .activate {return}
             }
-            use(cell, tap:command.phase == .activate)
+            use(cell, tap:command.phase == .activate, closesHUD:closesAfterUse)
             return
         }
         if command.phase == .appSpecific {
@@ -382,6 +393,7 @@ public final class WandPersistentController {
             releaseTarget=nil;pending=nil;consumeNextTerminal=false
             let opening=openingPress;openingPress=false
             gestureOpenedHUD=opening
+            openingHoldUnfinished=opening
             if !opening {tapOnlyReopened=false}
             // A physical hold supersedes an unheld stream without operating it.
             if hold?.passiveNavigation == true { hold=nil }
@@ -734,7 +746,10 @@ public final class WandPersistentController {
     // Ethan: a single-click card does the same thing on tap and on
     // hold → aim → release. Close is just such a card. Use the same pair
     // once, and never send its up into a newly opened page.
-    private func use(_ cell:PhysicalCell,tap:Bool) {
+    // `closesHUD` is only true for the release of the hold that opened the HUD.
+    // Everything that needs more input (the centre, dots, a new page) returns
+    // or stays open below, so this needs no second list of one-press cards.
+    private func use(_ cell:PhysicalCell,tap:Bool,closesHUD:Bool=false) {
         let generation=target.pageGeneration
         armed=nil;pending=nil
         onUse?(cell,tap)
@@ -759,7 +774,7 @@ public final class WandPersistentController {
         if target.pageGeneration == generation {
             target.handle(.init(action:.select,source:.wand,physicalCell:cell,phase:.release),inputTime:clock.now)
         }
-        finishAction(cell,generation:generation)
+        finishAction(cell,generation:generation,closesHUD:closesHUD)
     }
 
     /// Select an adjustable card: dots, nothing pressed, waiting for a hold.
@@ -770,12 +785,18 @@ public final class WandPersistentController {
 
     /// Ethan (2026-10-30): "Single clicking any HUD item, I don't want it to
     /// ever dismiss the HUD ... so then I can just select as many times as I
-    /// want." A completed action, whether a tap or a hold-steer-release,
-    /// keeps the HUD open on the same card; a page change stays open on its
-    /// new page. Only a double click (or Close, lock, teardown) closes it.
+    /// want." In a HUD that was already open, a completed action, whether a
+    /// tap or a hold-steer-release, keeps it open on the same card; a page
+    /// change stays open on its new page. Only a double click (or Close, lock,
+    /// teardown) closes it.
+    /// Ethan (2026-12-23), for the hold that opened it: "click and hold, move
+    /// it to the single click HUD item you want to press, and then let go on
+    /// it ... it should just dismiss the HUD afterwards instead of you having
+    /// to double click each time." To repeat Space or Enter, he first lets go
+    /// on the centre, which leaves the HUD open.
     /// A quick tap from closed on home Switch App stays the fast app switch
     /// and parks the HUD. Screenshots have a dedicated physical key.
-    private func finishAction(_ cell:PhysicalCell,generation:UInt64) {
+    private func finishAction(_ cell:PhysicalCell,generation:UInt64,closesHUD:Bool) {
         guard target.isActive else {return}
         if target.pageGeneration != generation {
             keepOutline(after:cell,generation:generation)
@@ -783,6 +804,16 @@ public final class WandPersistentController {
         }
         if target.isWandHome, cell == .switchApp, gestureOpenedHUD {
             conceal()
+            return
+        }
+        // Hide rather than exit at once: Codex and VS Code finish some actions
+        // just after the release. A refused action keeps the HUD open, because
+        // hiding it would also hide the reason. The 2× lock lives only as long
+        // as this mode, so closing here would switch it straight off again.
+        if closesHUD, cell != .wandSpeed, target.wandAccepted(cell) {
+            conceal()
+            // This closes like a double click, so the next open starts at home.
+            journeyBookmark=nil
             return
         }
         // Arrows, Space and Backspace repeat: the Keys exit hint shows; any

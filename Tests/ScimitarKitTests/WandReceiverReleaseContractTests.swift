@@ -10,8 +10,9 @@ final class WandReceiverReleaseContractTests: XCTestCase {
             let fixture = Fixture()
             fixture.select(cell)
             XCTAssertEqual(fixture.actions, [cell])
-            // Ethan (2026-10-30): an action never dismisses the HUD.
-            XCTAssertTrue(fixture.control.isOpen)
+            // Ethan (2026-12-23): the hold that opened the HUD acts, then closes it.
+            XCTAssertFalse(fixture.control.isOpen)
+            XCTAssertEqual(fixture.contexts.last, false, "the receiver ends its own HUD session from this")
             fixture.chooseAgain()
             XCTAssertEqual(fixture.actions, [cell], "a repeated terminal command never acts twice")
         }
@@ -46,6 +47,7 @@ final class WandReceiverReleaseContractTests: XCTestCase {
         let target: ModePickerCoordinator
         let control: WandPersistentController
         var actions: [PhysicalCell] = []
+        var contexts: [Bool] = []
         let chooseID = UUID().uuidString
 
         init() {
@@ -56,6 +58,7 @@ final class WandReceiverReleaseContractTests: XCTestCase {
             }
             control = WandPersistentController(target: target, scheduler: tick, clock: clock)
             target.onWandHomeInput = { [unowned self] in actions.append($0); return true }
+            control.onContext = { [unowned self] in contexts.append($0) }
         }
 
         func send(_ phase: String, id: String, sequence: Int, x: Double = 0, y: Double = 0) {

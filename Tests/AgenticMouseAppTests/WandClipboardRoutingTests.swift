@@ -167,7 +167,7 @@ final class WandClipboardRoutingTests: XCTestCase {
         persistent.handle(.init(.park,id:"outer-aim",sequence:sequence+1))
         persistent.handle(.init(.choose,id:"outer-use"))
         XCTAssertEqual(home,[.wandSpace])
-        XCTAssertTrue(persistent.isOpen,"an ordinary action keeps the HUD open for another click")
+        XCTAssertFalse(persistent.isOpen,"the hold that opened the HUD types one Space, then closes it")
     }
 
 }

@@ -101,7 +101,8 @@ final class WandHoldToShowTests: XCTestCase {
         aim(id, at: ChromeModeAction.newTab.cell)
         releaseHold(id)
         XCTAssertEqual(presses, [ChromeModeAction.newTab.cell])
-        XCTAssertTrue(control.isOpen)
+        XCTAssertFalse(control.isOpen, "the opening hold acts once, then closes")
+        XCTAssertFalse(hud.isVisible)
         frontmost = .codex
         let next = holdCurrentApp()
         let speed = PhysicalCell.all.first { WheelChordControl.appSpecificControl(for: .codex, cell: $0) == .codexResponseSpeed }!
@@ -266,9 +267,9 @@ final class WandHoldToShowTests: XCTestCase {
     func testSeekAndArrowsAndLevelsReuseMotionWithoutAnExtraClick() {
         var steps: [WandDirectionalStep] = []
         control.onDirectionalStep = { steps.append($0);return true }
-        let id = holdFromClosed()
-        aim(id, at: .youtubeScrubWheelControl)
-        releaseHold(id)
+        releaseHold(holdFromClosed())
+        hoverAim(at: .youtubeScrubWheelControl)
+        tap(hold())
         let seek = hold()
         control.handle(.init(.motion, id: seek, sequence: 1, x: -7))
         control.handle(.init(.motion, id: seek, sequence: 2, x: 0))
@@ -341,13 +342,110 @@ final class WandHoldToShowTests: XCTestCase {
         }
     }
 
-    /// Ethan (2026-10-30): "Single clicking any HUD item, I don't want it to
-    /// ever dismiss the HUD ... so then I can just select as many times as I
-    /// want." Hold-steer-release acts once and the HUD stays on the card.
-    func testHoldingAndReleasingOnAnActionUsesItOnceAndStaysOpen() {
+    /// Ethan (2026-12-23): "click and hold, move it to the single click HUD
+    /// item you want to press, and then let go on it ... it should just
+    /// dismiss the HUD afterwards instead of you having to double click."
+    func testTheOpeningHoldUsesAOneShotOnceThenCloses() {
+        for lostPark in [false, true] {
+            homeActions.removeAll()
+            let id = holdFromClosed()
+            aim(id, at: .wandSpace)
+            if !lostPark {
+                control.handle(.init(.park, id: id, sequence: 9))
+                hoverAim(at: .wandPlayPause) // the next free stream can overtake the release
+            }
+            let release = nextID("choose")
+            control.handle(.init(.choose, id: release))
+            control.handle(.init(.choose, id: release))
+            XCTAssertEqual(homeActions, [.wandSpace], "the released card acts once")
+            XCTAssertFalse(control.isOpen, "the receiver is told the HUD closed")
+            XCTAssertFalse(hud.isVisible)
+            XCTAssertTrue(control.isConcealed, "short follow-up work is not cut off")
+            lingerOut()
+            XCTAssertFalse(target.isActive)
+        }
+    }
+
+    /// Letting go on the centre first is how Ethan asks for repeats: "you can
+    /// keep clicking again and then double click to end".
+    func testANeutralOpeningReleaseKeepsOneShotsRepeatable() {
+        releaseHold(holdFromClosed())
+        XCTAssertTrue(control.isOpen)
+        hoverAim(at: .wandSpace)
+        tap(hold())
+        tap(hold())
+        releaseHold(hold())
+        XCTAssertEqual(homeActions, [.wandSpace, .wandSpace, .wandSpace])
+        XCTAssertTrue(control.isOpen)
+        // Even if a later press is lost, its release belongs to an open HUD.
+        control.handle(.init(.choose, id: nextID("choose")))
+        XCTAssertEqual(homeActions.count, 4)
+        XCTAssertTrue(control.isOpen)
+        control.handle(.init(.dismiss, id: nextID("dismiss")))
+        XCTAssertFalse(control.isOpen)
+    }
+
+    func testANeutralCurrentAppReleaseRepeatsAndADirectOneReopensAtHome() {
+        var presses: [PhysicalCell] = []
+        target.onAppSpecificInput = { _, _, cell, phase, _ in
+            if phase == .press { presses.append(cell) }
+            return true
+        }
+        let card = ChromeModeAction.newTab.cell
+        releaseHold(holdCurrentApp())
+        hoverAim(at: card)
+        tap(hold())
+        releaseHold(hold())
+        XCTAssertEqual(presses, [card, card])
+        XCTAssertTrue(control.isOpen)
+        control.handle(.init(.dismiss, id: nextID("dismiss")))
+
+        let id = holdCurrentApp()
+        aim(id, at: card)
+        releaseHold(id)
+        XCTAssertEqual(presses, [card, card, card])
+        XCTAssertFalse(control.isOpen)
+        // The other HUD key must still open home, never this finished page.
+        _ = holdFromClosed()
+        XCTAssertTrue(target.isWandHome)
+        XCTAssertEqual(control.focusedCell, .switchApp)
+    }
+
+    /// Hiding a refused action would hide its reason too.
+    func testARefusedOpeningActionStaysOpenWithItsProblem() {
+        target.onWandHomeInput = { _ in false }
         let id = holdFromClosed()
         aim(id, at: .wandPlayPause)
         releaseHold(id)
+        XCTAssertEqual(hud.problems.count, 1)
+        XCTAssertTrue(control.isOpen)
+        XCTAssertTrue(hud.isVisible)
+        control.handle(.init(.dismiss, id: nextID("dismiss")))
+        target.onAppSpecificInput = { _, _, _, _, _ in false }
+        let app = holdCurrentApp()
+        aim(app, at: ChromeModeAction.newTab.cell)
+        releaseHold(app)
+        XCTAssertTrue(control.isOpen)
+    }
+
+    /// Entering a page finishes the opening hold; its next action is a new press.
+    func testAPageEnteredByTheOpeningHoldStaysOpenForItsActions() {
+        openKeys()
+        let id = hold()
+        aim(id, at: KeysModeAction.insertSpace.cell)
+        releaseHold(id)
+        XCTAssertEqual(keysActions, [.insertSpace])
+        XCTAssertTrue(control.isOpen)
+        XCTAssertEqual(target.page, .keys)
+    }
+
+    /// Ethan (2026-10-30): "Single clicking any HUD item, I don't want it to
+    /// ever dismiss the HUD ... so then I can just select as many times as I
+    /// want." In a HUD left open, hold-steer-release acts once and stays.
+    func testHoldingAndReleasingOnAnActionUsesItOnceAndStaysOpen() {
+        releaseHold(holdFromClosed())
+        hoverAim(at: .wandPlayPause)
+        releaseHold(hold())
         XCTAssertEqual(homeActions, [.wandPlayPause])
         XCTAssertTrue(control.isOpen)
         XCTAssertTrue(hud.isVisible)
@@ -367,9 +465,9 @@ final class WandHoldToShowTests: XCTestCase {
     /// A single click reuses the five-second shortcut. Only a separate
     /// held scrub may send further seek steps.
     func testANonAdjustableWheelCardClicksOnceAndStaysOpen() {
-        let id = holdFromClosed()
-        aim(id, at: .youtubeScrubWheelControl)
-        releaseHold(id)
+        releaseHold(holdFromClosed())
+        hoverAim(at: .youtubeScrubWheelControl)
+        releaseHold(hold())
         XCTAssertEqual(homeActions, [.youtubeScrubWheelControl])
         XCTAssertTrue(wheelReleases.isEmpty)
         XCTAssertNil(control.armedCell)
@@ -1602,7 +1700,7 @@ final class WandHoldToShowTests: XCTestCase {
         XCTAssertEqual(control.focusedCell, .wandCodexNewChat)
         releaseHold(id, sequence: 11)
         XCTAssertEqual(homeActions, [.wandCodexNewChat], "one action on release")
-        XCTAssertTrue(control.isOpen, "creating a chat keeps the HUD open")
+        XCTAssertFalse(control.isOpen, "the opening hold creates one chat, then closes")
     }
 
     func testATapThatOnlyReopensARememberedSubmenuNeverActs() {
