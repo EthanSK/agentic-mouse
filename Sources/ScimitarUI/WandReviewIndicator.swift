@@ -99,7 +99,7 @@ public final class WandReviewIndicator {
         // Never wider than the visible screen, so placement can keep it on it.
         let maximumWidth=max(1,screen.visibleFrame.width-24)
         let frame=indicatorFrame(on:screen,size:WandReviewIndicatorView.size(for:content,maximumWidth:maximumWidth))
-        let rootView=WandReviewIndicatorView(content:content,maximumWidth:maximumWidth)
+        let rootView=WandReviewIndicatorView(content:content,maximumWidth:maximumWidth,live:true)
         if let panel {
             // Same panel and anchor: swapping content keeps the pill's
             // centre; only the review reminder needs extra height.
@@ -128,8 +128,13 @@ struct WandReviewIndicatorView:View {
     let content:WandIndicatorContent
     /// The visible screen's limit; nil measures the natural width.
     let maximumWidth:CGFloat?
-    init(mode:String) { content = .review(mode);maximumWidth=nil }
-    init(content:WandIndicatorContent,maximumWidth:CGFloat?=nil) { self.content=content;self.maximumWidth=maximumWidth }
+    /// The real panel animates its background. Anything drawn offscreen keeps
+    /// the finished picture, because ImageRenderer cannot draw AppKit layers.
+    let live:Bool
+    init(mode:String) { content = .review(mode);maximumWidth=nil;live=false }
+    init(content:WandIndicatorContent,maximumWidth:CGFloat?=nil,live:Bool=false) {
+        self.content=content;self.maximumWidth=maximumWidth;self.live=live
+    }
     var mode:String? {
         if case .review(let mode)=content { return mode }
         return nil
@@ -266,17 +271,28 @@ struct WandReviewIndicatorView:View {
             .fixedSize(horizontal: !layout.rows.isEmpty, vertical: false)
             .padding(.horizontal,layout.inset)
             .frame(width:layout.size.width,height:layout.size.height)
+            // Ethan: each notice gets "a cool core animations based background
+            // ... specific to its function". The colour still names the state
+            // at a glance; the motif over it says what the state does. White
+            // ink under black words can only raise their contrast.
+            .background(WandMotifBackdrop(content:.pill(.notice(for:content)),live:live))
             .background(fill,in:Capsule())
             .overlay(Capsule().strokeBorder(.white.opacity(0.28),lineWidth:1))
             .accessibilityElement(children:.combine)
     }
-    private var fill:Color {
+    /// Each state keeps its known colour and warms or cools toward one end.
+    /// Every stop is bright enough for black words.
+    private var fill:LinearGradient {
+        let colors:[Color]
         switch content {
-        case .review(let mode): return mode == "changes" ? Color.green : Color(red:0.78,green:0.6,blue:1)
+        case .review(let mode):
+            colors = mode == "changes" ? [.green,Color(red:0.62,green:0.95,blue:0.5)]
+                : [Color(red:0.78,green:0.6,blue:1),Color(red:1,green:0.68,blue:0.9)]
         // The HUD's existing legend-toggle cyan: calm, distinct, legible in black.
-        case .creatingChat: return Color(red:0,green:205.0/255,blue:1)
+        case .creatingChat: colors = [Color(red:0,green:205.0/255,blue:1),Color(red:0.6,green:0.8,blue:1)]
         // The arrow-key family's orange, matching the cards being repeated.
-        case .repeatKeysHint: return Color(red:1,green:170.0/255,blue:28.0/255)
+        case .repeatKeysHint: colors = [Color(red:1,green:170.0/255,blue:28.0/255),Color(red:1,green:0.84,blue:0.36)]
         }
+        return LinearGradient(colors:colors,startPoint:.leading,endPoint:.trailing)
     }
 }

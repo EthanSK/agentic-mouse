@@ -43,6 +43,7 @@ struct WandRadialWheel: View {
                 WandRadialCard(model: model, item: item,
                                shape: .disc(WandCenterDiscShape(radius: WandWheelMetrics.centerRadius)),
                                text: card.text, wheelCenter: geometry.center, artworkFrame: geometry.centerBounds,
+                               reduceMotion: reduceMotion, liveMotif: usesNativeGlass,
                                header: center == .switchApp ? Self.versionLabel(model.appVersion) : nil)
                     .wandCardLift(WandCardLift.pose(for: .center, lifted: lifted == .center, in: geometry),
                                   reduceMotion: reduceMotion)
@@ -53,7 +54,8 @@ struct WandRadialWheel: View {
                     WandRadialCard(model: model, item: item,
                                    shape: .wedge(WandWedgeShape(wedge: geometry.wedge(at: index))),
                                    text: plan.ring[index].text, wheelCenter: geometry.center,
-                                   artworkFrame: geometry.bounds(at: index))
+                                   artworkFrame: geometry.bounds(at: index),
+                                   reduceMotion: reduceMotion, liveMotif: usesNativeGlass)
                         .wandCardLift(WandCardLift.pose(for: .ring(index), lifted: lifted == .ring(index), in: geometry),
                                       reduceMotion: reduceMotion)
                         .zIndex(lifted == .ring(index) ? 1 : 0)
@@ -67,7 +69,8 @@ struct WandRadialWheel: View {
                                    shape: .wedge(WandWedgeShape(wedge: geometry.outerWedge(at: index))),
                                    text: index < plan.outer.count ? plan.outer[index].text : nil,
                                    wheelCenter: geometry.center,
-                                   artworkFrame: geometry.outerBounds(at: index))
+                                   artworkFrame: geometry.outerBounds(at: index),
+                                   reduceMotion: reduceMotion, liveMotif: usesNativeGlass)
                         .wandCardLift(WandCardLift.pose(for: .outer(index), lifted: lifted == .outer(index), in: geometry),
                                       reduceMotion: reduceMotion)
                         .zIndex(lifted == .outer(index) ? 1 : 0)
@@ -176,6 +179,9 @@ private struct WandRadialCard: View {
     let wheelCenter: CGPoint
     /// The card's own bounds, which its app artwork fills edge to edge.
     let artworkFrame: CGRect
+    let reduceMotion: Bool
+    /// Offscreen renders draw the motif's finished picture instead of layers.
+    let liveMotif: Bool
     var header: String? = nil
 
     var body: some View {
@@ -216,6 +222,7 @@ private struct WandRadialCard: View {
                 shape.fill(Color(wheel: item.accent).opacity(0.12))
                 shape.strokeBorder(Color(wheel: item.accent).opacity(0.7), lineWidth: 1.5)
             }
+            motif(ink: WandMotifInk(fill: reviewSelected || isReview ? item.accent : colors.fill, foregroundIsDark: foregroundIsDark))
             shape.strokeBorder(Color(wheel: colors.border).opacity(border.opacity), lineWidth: border.lineWidth)
             if reviewSelected {
                 shape.strokeBorder(Color(wheel: item.accent), lineWidth: 5)
@@ -224,6 +231,32 @@ private struct WandRadialCard: View {
             label(foreground: foreground, reviewSelected: reviewSelected, foregroundIsDark: foregroundIsDark)
         }
         .allowsHitTesting(false)
+    }
+
+    /// Ethan: "when we hover over an item, it does like a cool core animation
+    /// for its background that is like an abstract representation of its
+    /// function." Every page and both ways of opening the HUD draw this card,
+    /// so one place covers them all.
+    ///
+    /// The motif exists only while the wand outlines this card. Moving to
+    /// another card starts that card's motif; aiming within one card changes
+    /// nothing here, so it plays through instead of restarting. It sits above
+    /// the fill and app artwork and below the border, words and arrows, and it
+    /// rides inside the card's own lift.
+    private func motif(ink: WandMotifInk) -> some View {
+        let hovered = model.isActive && model.pointerFocus?.cell == item.cell
+        return ZStack {
+            if hovered {
+                WandMotifBackdrop(content: .card(.card(for: item), shape: shape, frame: artworkFrame, wheelCenter: wheelCenter,
+                                                 textRotation: CGFloat(text?.rotation ?? 0), ink: ink), live: liveMotif)
+                    .frame(width: artworkFrame.width, height: artworkFrame.height)
+                    .position(x: artworkFrame.midX, y: artworkFrame.midY)
+                    .transition(.opacity)
+            }
+        }
+        // Only the hand-over between cards fades. The motif's own motion is
+        // Core Animation's, and the lift keeps its existing spring.
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: hovered)
     }
 
     /// Each title line is drawn as planned: whole words, the authored

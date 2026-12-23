@@ -1,0 +1,226 @@
+import AppKit
+import ScimitarKit
+import SwiftUI
+@testable import ScimitarUI
+import XCTest
+
+/// The animated backgrounds behind the wand's notices and hovered HUD cards.
+/// Set WAND_MOTIF_OUTPUT to a directory to keep a contact sheet of every motif
+/// and real HUD pages with a hovered card, all as their finished pictures.
+@MainActor
+final class WandMotifBackdropTests: XCTestCase {
+    private let pill = CGSize(width: 320, height: 60)
+
+    /// Built and started without a window, so nothing appears on screen.
+    private func made(_ content: WandMotifContent, size: CGSize, animates: Bool = true) -> WandMotifView {
+        let view = WandMotifView(frame: NSRect(origin: .zero, size: size))
+        view.show(content, animates: animates)
+        view.refresh()
+        view.play()
+        return view
+    }
+
+    private func page(_ frontmost: AppSpecificTarget?, open: [Int] = [], focus: PhysicalCell? = nil) throws -> ModeHUDSnapshot {
+        let hud = RecordingModeHUDPresenter()
+        let coordinator = ModePickerCoordinator(lease: WandModeLease(), hud: hud, scheduler: ManualTickScheduler(),
+                                                log: Log(category: "test", sink: NullLogSink()))
+        coordinator.resolveFrontmostApp = {
+            FrontmostAppModeContext(target: frontmost, displayName: frontmost?.displayName ?? "Finder",
+                                    bundleIdentifier: frontmost?.bundleIdentifier)
+        }
+        coordinator.enterWandHome(source: .wand, pointerFocus: ModeHUDPointerFocus(cell: .switchApp))
+        for raw in open {
+            let cell = PhysicalCell(rawValue: raw)!
+            coordinator.handle(.init(action: .select, source: .wand, physicalCell: cell, phase: .press))
+            coordinator.handle(.init(action: .select, source: .wand, physicalCell: cell, phase: .release))
+        }
+        var snapshot = try XCTUnwrap(hud.snapshots.last)
+        if let focus { snapshot.pointerFocus = ModeHUDPointerFocus(cell: focus) }
+        return snapshot
+    }
+
+    func testEveryMotifDrawsVisibleMarksAtBothShapes() {
+        for motif in WandMotif.allCases {
+            for reach: CGFloat in [1, 3.5, 12] {
+                let marks = motif.marks(reach: reach)
+                XCTAssertFalse(marks.isEmpty, motif.rawValue)
+                XCTAssertLessThan(marks.count, 60, "\(motif) stays cheap to build")
+                for mark in marks {
+                    XCTAssertFalse(mark.path.boundingBoxOfPath.isNull, motif.rawValue)
+                    XCTAssertTrue((0.05...1).contains(mark.opacity), "\(motif): the finished picture is visible")
+                    XCTAssertGreaterThan(mark.beats, 0)
+                    XCTAssertEqual(mark.dash.count % 2, 0)
+                }
+            }
+        }
+    }
+
+    func testMotionIsFiniteAndEveryCycleReturnsToTheFinishedPicture() throws {
+        for motif in WandMotif.allCases {
+            let view = made(.pill(motif), size: pill)
+            XCTAssertEqual(view.plays, 1)
+            var moving = 0
+            for shape in view.shapes {
+                for key in shape.animationKeys() ?? [] {
+                    let motion = try XCTUnwrap(shape.animation(forKey: key) as? CAKeyframeAnimation)
+                    moving += 1
+                    XCTAssertTrue(motion.repeatCount.isFinite)
+                    XCTAssertLessThan(motion.duration * Double(motion.repeatCount), 30, "\(motif) \(key) comes to rest")
+                    let values = try XCTUnwrap(motion.values as? [CGFloat])
+                    if key == "life.opacity" {
+                        XCTAssertEqual(try XCTUnwrap(values.first), CGFloat(shape.opacity), accuracy: 0.001)
+                        XCTAssertEqual(try XCTUnwrap(values.last), CGFloat(shape.opacity), accuracy: 0.001)
+                    }
+                    if key.contains("scale") { XCTAssertEqual(try XCTUnwrap(values.last), 1, accuracy: 0.001) }
+                    if key.hasPrefix("enter.x") || key.hasPrefix("enter.y") { XCTAssertEqual(values.last, 0) }
+                }
+            }
+            XCTAssertGreaterThan(moving, 0, motif.rawValue)
+            view.stop()
+            XCTAssertTrue(view.shapes.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
+        }
+    }
+
+    func testTheSameContentNeverRebuildsOrRestarts() {
+        let view = made(.pill(.creatingChat), size: pill)
+        let first = view.shapes.first
+        for _ in 0..<20 {
+            view.show(.pill(.creatingChat), animates: true)
+            view.refresh()
+        }
+        XCTAssertEqual(view.builds, 1)
+        XCTAssertEqual(view.plays, 1)
+        XCTAssertTrue(view.shapes.first === first)
+        view.show(.pill(.reviewStatus), animates: true)
+        view.refresh()
+        XCTAssertEqual(view.builds, 2, "a different notice draws its own motif")
+    }
+
+    func testReduceMotionKeepsTheFinishedPictureStill() {
+        let view = made(.pill(.problem), size: pill, animates: false)
+        XCTAssertEqual(view.plays, 0)
+        XCTAssertFalse(view.shapes.isEmpty)
+        XCTAssertTrue(view.shapes.allSatisfy { ($0.animationKeys() ?? []).isEmpty && $0.opacity > 0 })
+        XCTAssertNil(view.stage.animationKeys())
+    }
+
+    func testBackdropIsClippedAndNeverTakesInput() throws {
+        let view = made(.pill(.stageStatus), size: pill)
+        let outline = try XCTUnwrap((view.stage.mask as? CAShapeLayer)?.path)
+        XCTAssertEqual(outline.boundingBoxOfPath.width, pill.width, accuracy: 0.01)
+        XCTAssertEqual(outline.boundingBoxOfPath.height, pill.height, accuracy: 0.01)
+        XCTAssertFalse(outline.contains(CGPoint(x: 1, y: 1)), "the capsule's corner stays clear")
+        XCTAssertNil(view.hitTest(NSPoint(x: 160, y: 30)))
+        XCTAssertFalse(view.isAccessibilityElement())
+    }
+
+    func testEveryNoticeHasItsOwnMotif() {
+        let contents: [WandIndicatorContent] = [.review("changes"), .review("files"), .creatingChat, .repeatKeysHint]
+        let tones: [ModeHUDFeedback.Tone] = [.confirmed, .informational, .notConfirmed]
+        let motifs = contents.map { WandMotif.notice(for: $0) } + tones.map { WandMotif.notice(for: $0) } + [.problem]
+        XCTAssertEqual(Set(motifs).count, 8)
+        XCTAssertTrue(motifs.allSatisfy(\.isNotice))
+    }
+
+    func testCardsResolveFromWhatTheyDoNotTheirNumber() throws {
+        func motif(_ cell: PhysicalCell, _ snapshot: ModeHUDSnapshot) throws -> WandMotif {
+            .card(for: try XCTUnwrap(snapshot.legend.first { $0.cell == cell }))
+        }
+        let home = try page(nil), utility = try page(nil, open: [12])
+        XCTAssertEqual(try motif(.switchApp, home), .orbit)
+        XCTAssertEqual(try motif(.zoomWheelControl, utility), .zoom, "the same cell 11 zooms in Utility")
+        XCTAssertEqual(try motif(.modePickerEntry, home), .dial)
+        XCTAssertEqual(try motif(.wandPlayPause, home), .equalizer)
+        XCTAssertEqual(try motif(.wandUndo, home), .undo)
+        XCTAssertEqual(try motif(.clipboardWheelControl, home), .clipboard)
+        XCTAssertEqual(try motif(.modeExit, home), .close)
+        XCTAssertEqual(try motif(.wandSelectAll, home), .marquee)
+        XCTAssertEqual(try motif(.youtubeScrubWheelControl, home), .rewind)
+        XCTAssertEqual(try motif(.keysModeEntry, home), .keys)
+        // Exercise the real legends. A cell can change purpose with the app.
+        let appPages = try AppSpecificTarget.allCases.map { try page($0, open: [2]) }
+        for snapshot in [home, utility, try page(nil, open: [9])] + appPages {
+            let layout = try XCTUnwrap(snapshot.wandRadialLayout)
+            for item in snapshot.legend where layout.contains(item.cell) {
+                XCTAssertNotEqual(WandMotif.card(for: item), .pulse, item.displayTitle(on: .wand))
+                XCTAssertFalse(WandMotif.card(for: item).isNotice)
+            }
+        }
+    }
+
+    func testCardContentFollowsTheCardShapeAndIgnoresAim() throws {
+        let layout = try XCTUnwrap(try page(nil).wandRadialLayout)
+        let geometry = WandWheelGeometry(layout: layout)
+        func ring() -> WandMotifContent {
+            .card(.zoom, shape: .wedge(WandWedgeShape(wedge: geometry.wedge(at: 2))), frame: geometry.bounds(at: 2),
+                  wheelCenter: geometry.center, textRotation: 0, ink: .white)
+        }
+        XCTAssertEqual(ring(), ring())
+        let size = geometry.bounds(at: 2).size
+        let clip = ring().clip.path(in: size)
+        XCTAssertTrue(CGRect(origin: .zero, size: size).insetBy(dx: -1.5, dy: -1.5).contains(clip.boundingBoxOfPath))
+        XCTAssertTrue(clip.contains(try XCTUnwrap(ring().place).centre), "the motif is centred inside its own card")
+        // A thin outer band puts the motif at both ends, clear of its words.
+        let undo = try XCTUnwrap(layout.outerIndex(of: .wandUndo))
+        let band = WandMotifContent.card(.undo, shape: .wedge(WandWedgeShape(wedge: geometry.outerWedge(at: undo))),
+                                         frame: geometry.outerBounds(at: undo), wheelCenter: geometry.center, textRotation: 0.3, ink: .white)
+        XCTAssertGreaterThan(try XCTUnwrap(band.place).reach, 1.6)
+        XCTAssertEqual(band.quiet, 1)
+    }
+
+    func testInkStaysOnTheReadableSideOfTheWords() {
+        let blue = WandMotifInk(fill: RGBColor(red: 0, green: 80, blue: 200), foregroundIsDark: false)
+        XCTAssertGreaterThan(blue.blue, blue.red, "keeps the card's own hue under white words")
+        XCTAssertEqual(WandMotifInk(fill: RGBColor(red: 250, green: 120, blue: 40), foregroundIsDark: true), .white)
+        let pale = WandMotifInk(fill: RGBColor(red: 250, green: 240, blue: 120), foregroundIsDark: true)
+        XCTAssertLessThan(pale.red, 0.6, "white would vanish on a pale card")
+    }
+
+    func testRenderMotifSheetForVisualInspection() throws {
+        guard let folder = ProcessInfo.processInfo.environment["WAND_MOTIF_OUTPUT"] else { throw XCTSkip("opt-in visual artifact") }
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        func save(_ content: some View, _ name: String) throws {
+            let renderer = ImageRenderer(content: content)
+            renderer.scale = 2
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(renderer.nsImage?.tiffRepresentation)))
+            try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                .write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".png"))
+        }
+        let cards = WandMotif.allCases.filter { !$0.isNotice }, notices = WandMotif.allCases.filter(\.isNotice)
+        try save(VStack(alignment: .leading, spacing: 14) {
+            ForEach(0..<(cards.count + 5) / 6, id: \.self) { row in
+                HStack(spacing: 14) {
+                    ForEach(cards[(row * 6)..<min(cards.count, row * 6 + 6)], id: \.self) { motif in
+                        VStack {
+                            WandMotifStill(content: WandMotifContent(motif: motif, ink: .init(red: 0.6, green: 0.88, blue: 1), clip: .rounded(16),
+                                                                     place: WandMotifContent.Place(centre: CGPoint(x: 75, y: 75), unit: 66),
+                                                                     quiet: 1, beats: 6))
+                                .frame(width: 150, height: 150)
+                                .background(Color(red: 0.05, green: 0.2, blue: 0.4), in: RoundedRectangle(cornerRadius: 16))
+                            Text(motif.rawValue).foregroundStyle(.white)
+                        }
+                    }
+                }
+            }
+        }.padding(24).background(Color(white: 0.12)), "motifs-cards")
+        try save(VStack(spacing: 14) {
+            ForEach(notices, id: \.self) { motif in
+                WandMotifStill(content: .pill(motif)).frame(width: 360, height: 60)
+                    .background(Color(red: 0.1, green: 0.4, blue: 0.6), in: Capsule())
+                    .overlay(Text(motif.rawValue).foregroundStyle(.white))
+            }
+        }.padding(24).background(Color(white: 0.12)), "motifs-notices")
+        for (name, open) in [("home", [Int]()), ("keys", [9]), ("utility", [12]), ("app", [2])] {
+            let layout = try XCTUnwrap(try page(.chrome, open: open).wandRadialLayout)
+            for (index, cell) in layout.cells.enumerated() {
+                let model = ModeHUDViewModel(source: .wand)
+                model.apply(try page(.chrome, open: open, focus: cell))
+                // One of each footer and the failure banner, across the first pages.
+                if index < 3 { model.feedback = ModeHUDFeedback(message: "Copied", tone: [.confirmed, .informational, .notConfirmed][index]) }
+                if index == 3 { model.problem = "Couldn’t send this step" }
+                try save(ModeHUDView(model: model, usesNativeGlass: false).environment(\.colorScheme, .dark).background(Color(white: 0.11)),
+                         "\(name)-\(index)")
+            }
+        }
+    }
+}

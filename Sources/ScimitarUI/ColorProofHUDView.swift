@@ -631,15 +631,14 @@ struct ModeHUDView: View {
         let type = ModeHUDFooterType(source: model.source)
         return HStack(spacing: 9) {
             if let feedback = model.feedback {
-                Circle()
-                    .fill(feedbackColor(feedback.tone))
-                    .frame(width: type.dot, height: type.dot)
-                Text(feedback.message.uppercased())
-                    .font(.system(size: type.feedback, weight: .bold, design: .rounded))
-                    .foregroundStyle(feedbackColor(feedback.tone))
-                    .lineLimit(1)
-                    .minimumScaleFactor(type.feedbackMinimumScale)
-                    .modifier(ModeHUDFooterLegibility(isOn: type.floatsOverDesktop))
+                if type.floatsOverDesktop {
+                    HStack(spacing: 9) { feedbackLine(feedback, type) }
+                        .background { wandNotice(.notice(for: feedback.tone), ink: feedbackInk(feedback.tone), clip: .capsule, beats: 2)
+                            // Drawn past the words, so the footer keeps its layout.
+                            .padding(.horizontal, -13).padding(.vertical, -7) }
+                } else {
+                    feedbackLine(feedback, type)
+                }
             } else {
                 Text(model.modeTitle.uppercased())
                     .font(.system(size: type.title, weight: .bold, design: .rounded))
@@ -666,6 +665,37 @@ struct ModeHUDView: View {
         }
     }
 
+    @ViewBuilder
+    private func feedbackLine(_ feedback: ModeHUDFeedback, _ type: ModeHUDFooterType) -> some View {
+        Circle()
+            .fill(feedbackColor(feedback.tone))
+            .frame(width: type.dot, height: type.dot)
+        Text(feedback.message.uppercased())
+            .font(.system(size: type.feedback, weight: .bold, design: .rounded))
+            .foregroundStyle(feedbackColor(feedback.tone))
+            .lineLimit(1)
+            .minimumScaleFactor(type.feedbackMinimumScale)
+            .modifier(ModeHUDFooterLegibility(isOn: type.floatsOverDesktop))
+    }
+
+    /// The background of a message on the wand's HUD. Sent, confirmed, not
+    /// confirmed and failed each have their own motif as well as their own
+    /// colour. A dark plate keeps the coloured words readable on any desktop.
+    /// The motif depends on the kind of message only, so a level that reports
+    /// every step keeps one motion instead of restarting it. The mice never
+    /// use this. — Claude Opus 5.6
+    private func wandNotice(_ motif: WandMotif, ink: WandMotifInk, clip: WandMotifContent.Clip, beats: Int) -> some View {
+        let radius: CGFloat
+        if case .rounded(let value) = clip { radius = value } else { radius = 100 }
+        let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
+        return ZStack {
+            shape.fill(Color(red: 0.045, green: 0.06, blue: 0.09).opacity(0.86))
+            shape.fill(ink.color.opacity(0.14))
+            WandMotifBackdrop(content: .pill(motif, ink: ink, clip: clip, quiet: 0.4, beats: beats), live: usesNativeGlass)
+            shape.strokeBorder(ink.color.opacity(0.5), lineWidth: 1)
+        }
+    }
+
     /// The mice's footer sits on their panel and keeps the system secondary
     /// colour. The wand's floats straight over the desktop with no panel
     /// behind it, where `.secondary` follows the system appearance and can
@@ -675,13 +705,18 @@ struct ModeHUDView: View {
     }
 
     private func feedbackColor(_ tone: ModeHUDFeedback.Tone) -> Color {
+        let ink = feedbackInk(tone)
+        return Color(red: ink.red, green: ink.green, blue: ink.blue)
+    }
+
+    private func feedbackInk(_ tone: ModeHUDFeedback.Tone) -> WandMotifInk {
         switch tone {
         case .confirmed:
-            return Color(red: 0.25, green: 0.95, blue: 0.55)
+            return WandMotifInk(red: 0.25, green: 0.95, blue: 0.55)
         case .informational:
-            return Color(red: 0.36, green: 0.78, blue: 1.0)
+            return WandMotifInk(red: 0.36, green: 0.78, blue: 1.0)
         case .notConfirmed:
-            return Color(red: 1.0, green: 0.68, blue: 0.22)
+            return WandMotifInk(red: 1.0, green: 0.68, blue: 0.22)
         }
     }
 
@@ -790,10 +825,14 @@ struct ModeHUDView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 15)
             .padding(.vertical, 10.5)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color.orange.opacity(0.12))
-            )
+            .background {
+                if model.source == .wand {
+                    wandNotice(.problem, ink: WandMotifInk(red: 1, green: 0.58, blue: 0.16), clip: .rounded(12), beats: 2)
+                } else {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.orange.opacity(0.12))
+                }
+            }
     }
 }
 
