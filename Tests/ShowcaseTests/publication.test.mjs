@@ -53,6 +53,20 @@ test('published routes and local assets resolve beneath the Pages project path',
   }
 });
 
+test('the top button names Agent Flow once and uses its own site’s logo', () => {
+  const page = read('index.html');
+  const buttons = [...page.matchAll(/<button\b[^>]*\bdata-speech\b[^>]*>([\s\S]*?)<\/button>/g)];
+  assert.equal(buttons.length, 1);
+  const [button, content] = buttons[0];
+  assert.match(button, /aria-pressed="false"/);
+  assert.doesNotMatch(button, /aria-label(?:ledby)?=/);
+  const logo = content.match(/^\s*(<img\b[^>]*>)/);
+  assert.ok(logo);
+  assert.match(logo[1], /alt=""/);
+  assert.match(logo[1], /src="https:\/\/ethansk\.github\.io\/AgentFlow\/assets\/agentflow-icon\.png"/);
+  assert.equal(content.slice(logo[0].length).trim(), 'Speak to Agent Flow');
+});
+
 test('each example still teaches the action assigned to that button on both mice', () => {
   // If Swift moves a control, update the story and its gesture together before publishing. — GPT-6.3 Astra
   const { sources } = JSON.parse(read('simulator-data.json'));

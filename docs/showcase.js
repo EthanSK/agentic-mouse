@@ -337,7 +337,7 @@ function initialise() {
     cueKey.disabled = !selected;
     one("[data-cue-number]").textContent = selected?.printed ?? "";
     cueKey.setAttribute("aria-label", selected ? `Press ${selected.printed}, ${plain(selected.title)}` : "No button selected");
-    cueText.textContent = selected ? (opened ?? plain(selected.title)) : listening ? "Speech to text" : "Try any thumb button";
+    cueText.textContent = selected ? (opened ?? plain(selected.title)) : listening ? speechLabel : "Try any thumb button";
     for (const arrow of all("[data-main-roll]")) arrow.disabled = !selected?.wheel?.[arrow.dataset.mainRoll];
     renderExplorer();
     light();
@@ -358,6 +358,7 @@ function initialise() {
   /* Speech example --------------------------------------------------------------------------------------------------- */
 
   const heroWords = one("[data-hero-words]"), heard = one("[data-heard]"), speechButton = one("[data-speech]");
+  const speechLabel = speechButton.textContent.trim();
   const phrases = ["Make the button bigger, then run the tests.", "Find this morning’s bug and fix it.", "Show me the changes side by side."];
   let phrase = 0, speechTimer = 0;
 
@@ -369,7 +370,7 @@ function initialise() {
     speechButton.setAttribute("aria-pressed", String(on));
     stage?.render();
     if (!on) {
-      tell("Speech to text", "Agent Flow types what you say.");
+      tell(speechLabel, "Agent Flow types what you say.");
       render();
       return;
     }

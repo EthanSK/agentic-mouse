@@ -223,7 +223,7 @@ export function createMouseStage(stage, { sources, view, press, speech, label })
   function hover(event) {
     if (event.pointerType === "touch" || !current || current.name !== wanted || lost) return;
     const hit = hitAt(event);
-    const text = hit?.cell ? label(hit.cell) : hit?.speech ? "Top button, speech to text" : "";
+    const text = hit?.cell ? label(hit.cell) : hit?.speech ? callout.textContent.trim() : "";
     canvas.classList.toggle("is-over-key", Boolean(text));
     tip.hidden = !text;
     if (!text) return;
