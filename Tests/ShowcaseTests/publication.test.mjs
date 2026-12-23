@@ -53,18 +53,29 @@ test('published routes and local assets resolve beneath the Pages project path',
   }
 });
 
-test('the top button names Agent Flow once and uses its own site’s logo', () => {
+test('the mouse has one hand selector, a speech demo and a separate Agent Flow link', () => {
   const page = read('index.html');
-  const buttons = [...page.matchAll(/<button\b[^>]*\bdata-speech\b[^>]*>([\s\S]*?)<\/button>/g)];
-  assert.equal(buttons.length, 1);
-  const [button, content] = buttons[0];
-  assert.match(button, /aria-pressed="false"/);
-  assert.doesNotMatch(button, /aria-label(?:ledby)?=/);
-  const logo = content.match(/^\s*(<img\b[^>]*>)/);
-  assert.ok(logo);
-  assert.match(logo[1], /alt=""/);
-  assert.match(logo[1], /src="https:\/\/ethansk\.github\.io\/AgentFlow\/assets\/agentflow-icon\.png"/);
-  assert.equal(content.slice(logo[0].length).trim(), 'Speak to Agent Flow');
+  const stage = page.match(/<figure\b[^>]*data-stage[^>]*>([\s\S]+?)<\/figure>/)[1];
+  assert.equal(page.match(/class="am-hands"/g).length, 1);
+  assert.match(stage, /class="am-hands"[^>]*aria-label="Mouse hand"/);
+  assert.deepEqual([...stage.matchAll(/<button\b[^>]*data-hand="(\w+)"/g)].map(m => m[1]), ['razer', 'corsair']);
+  assert.equal(page.match(/\bdata-speech\b/g).length, 1);
+  assert.match(stage, /<button\b[^>]*data-speech aria-pressed="false">Speak to Agent Flow<\/button>/);
+  const link = stage.match(/<a class="am-flow-link"([^>]*)>([\s\S]*?)<\/a>/);
+  assert.ok(link);
+  assert.match(link[1], /href="https:\/\/ethansk\.github\.io\/AgentFlow\/"/);
+  assert.match(link[1], /target="_blank" rel="noopener"/);
+  assert.match(link[2], /<img src="https:\/\/ethansk\.github\.io\/AgentFlow\/assets\/agentflow-icon\.png"[^>]*alt=""/);
+  assert.equal(link[2].replace(/<[^>]*>/g, '').trim(), 'Open Agent Flow in a new tab');
+  assert.doesNotMatch(link[2], /<button/);
+});
+
+test('the footer links to both the terms and their scope', () => {
+  const footer = read('index.html').split('<footer')[1].split('</footer>')[0];
+  for (const file of ['LICENSE', 'LICENSING.md']) {
+    assert.ok(footer.includes('href="https://github.com/EthanSK/agentic-mouse/blob/main/' + file + '"'));
+  }
+  for (const path of pages) assert.doesNotMatch(read(path), /written with AI\b/i);
 });
 
 test('each example still teaches the action assigned to that button on both mice', () => {

@@ -21,7 +21,9 @@ const VISIBLE = 2 * Math.tan(THREE.MathUtils.degToRad(16)); // World height seen
  */
 export function createMouseStage(stage, { sources, view, press, speech, label }) {
   const canvas = stage.querySelector("canvas");
-  const callout = stage.querySelector("[data-speech]");
+  const toolbar = stage.querySelector(".am-stage-tools");
+  const callout = toolbar.querySelector(".am-callout");
+  const speechButton = callout.querySelector("[data-speech]");
   const leader = stage.querySelector(".am-leader");
   const line = leader.querySelector("path"), dot = leader.querySelector("circle");
   const tip = stage.querySelector("[data-tip]");
@@ -168,7 +170,8 @@ export function createMouseStage(stage, { sources, view, press, speech, label })
     raycaster.setFromCamera(pointer.set(point.x, point.y), camera);
     const seen = Boolean(raycaster.intersectObjects(current.pickables, false)[0]?.object.userData.speech);
     const end = toStage(point);
-    const startX = callout.offsetLeft + callout.offsetWidth / 2, startY = callout.offsetTop + callout.offsetHeight;
+    const startX = toolbar.offsetLeft + callout.offsetLeft + callout.offsetWidth / 2;
+    const startY = toolbar.offsetTop + callout.offsetTop + callout.offsetHeight;
     const elbow = startY + Math.max(12, (end.y - startY) * .35);
     line.setAttribute("d", `M${startX} ${startY}V${elbow}L${end.x} ${end.y}`);
     dot.setAttribute("cx", end.x);
@@ -223,7 +226,7 @@ export function createMouseStage(stage, { sources, view, press, speech, label })
   function hover(event) {
     if (event.pointerType === "touch" || !current || current.name !== wanted || lost) return;
     const hit = hitAt(event);
-    const text = hit?.cell ? label(hit.cell) : hit?.speech ? callout.textContent.trim() : "";
+    const text = hit?.cell ? label(hit.cell) : hit?.speech ? speechButton.textContent.trim() : "";
     canvas.classList.toggle("is-over-key", Boolean(text));
     tip.hidden = !text;
     if (!text) return;

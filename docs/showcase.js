@@ -359,6 +359,18 @@ function initialise() {
 
   const heroWords = one("[data-hero-words]"), heard = one("[data-heard]"), speechButton = one("[data-speech]");
   const speechLabel = speechButton.textContent.trim();
+  const flowLink = one(".am-flow-link");
+  // A link to #buttons can put the tooltip behind the fixed navigation. — GPT-6.3 Astra
+  function showFlowTip() {
+    flowLink.removeAttribute("data-dismissed");
+    const space = flowLink.getBoundingClientRect().top - one(".am-nav").getBoundingClientRect().bottom;
+    flowLink.toggleAttribute("data-tip-below", space < flowLink.querySelector(".am-link-tip").offsetHeight + 12);
+  }
+  flowLink.addEventListener("pointerenter", showFlowTip);
+  flowLink.addEventListener("focus", showFlowTip);
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && flowLink.matches(":hover, :focus-visible")) flowLink.setAttribute("data-dismissed", "");
+  });
   const phrases = ["Make the button bigger, then run the tests.", "Find this morning’s bug and fix it.", "Show me the changes side by side."];
   let phrase = 0, speechTimer = 0;
 
