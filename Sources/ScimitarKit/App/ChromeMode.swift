@@ -38,7 +38,7 @@ public enum ChromeModeAction: String, CaseIterable, Equatable, Sendable {
         case .newTab: return "New tab"
         case .openWebsites: return "Open website"
         case .focusAddress: return "Address / Search"
-        case .reopenClosedTab: return "Reopen tab"
+        case .reopenClosedTab: return "Reopen last tab"
         case .findPage: return "Find page"
         }
     }

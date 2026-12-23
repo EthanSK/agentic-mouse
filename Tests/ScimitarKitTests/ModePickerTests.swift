@@ -1501,6 +1501,8 @@ final class ModePickerTests: XCTestCase {
     func testChromeModeKeepsHistoryInDefaultAndUsesCellEightForWebsites() {
         XCTAssertEqual(ChromeModeAction.closeCurrentTab.cell.rawValue, 3)
         XCTAssertEqual(ChromeMode.definition.legend[2].actionTitle, "Close current tab")
+        XCTAssertEqual(ChromeModeAction.reopenClosedTab.cell.rawValue, 11)
+        XCTAssertEqual(ChromeMode.definition.legend[10].actionTitle, "Reopen last tab")
         XCTAssertEqual(ChromeModeAction.action(for: PhysicalCell(rawValue: 8)!), .openWebsites)
         XCTAssertEqual(ChromeMode.definition.legend[7].actionTitle, "Open website")
         XCTAssertEqual(
@@ -2513,7 +2515,7 @@ final class ModePickerTests: XCTestCase {
             7: "Next tab",
             8: "New tab",
             9: "Forward",
-            11: "Reopen tab",
+            11: "Reopen last tab",
             12: "Find page",
         ]
 
@@ -2538,7 +2540,7 @@ final class ModePickerTests: XCTestCase {
                 "7|Next tab|48|8",
                 "8|New tab|17|1",
                 "9|Forward|30|1",
-                "11|Reopen tab|17|3",
+                "11|Reopen last tab|17|3",
                 "12|Find page|3|1",
             ]
         )
@@ -2561,7 +2563,7 @@ final class ModePickerTests: XCTestCase {
         XCTAssertEqual(AppSpecificTarget.safari.definition.legend[4].actionTitle, "New tab")
         XCTAssertEqual(AppSpecificTarget.safari.definition.legend[5].actionTitle, "Open DevTools")
         XCTAssertEqual(AppSpecificTarget.safari.definition.legend[7].actionTitle, "New tab")
-        XCTAssertEqual(AppSpecificTarget.safari.definition.legend[10].actionTitle, "Reopen tab")
+        XCTAssertEqual(AppSpecificTarget.safari.definition.legend[10].actionTitle, "Reopen last tab")
         XCTAssertEqual(AppSpecificTarget.safari.definition.legend[11].actionTitle, "Find page")
 
         let devTools = StandardAppMode.action(
