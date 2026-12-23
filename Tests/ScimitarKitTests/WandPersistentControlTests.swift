@@ -36,6 +36,19 @@ final class WandPersistentControlTests:XCTestCase {
         control.handle(.init(.park,id:id,sequence:3))
     }
     func operate(){control.handle(.init(.press,id:UUID().uuidString))}
+    func testParkedHandwritingHandsOffOnceOnlyOnSuccess() {
+        select(.wandHandwriting, unheld:true)
+        XCTAssertTrue(clicks.isEmpty)
+        target.onWandHomeInput = { _ in false }
+        control.handle(.init(.activate,id:"ink-denied"))
+        XCTAssertTrue(control.isOpen)
+        target.onWandHomeInput = { [unowned self] in clicks.append($0); return true }
+        control.handle(.init(.activate,id:"ink-enter"))
+        control.handle(.init(.activate,id:"ink-enter"))
+        XCTAssertEqual(clicks,[.wandHandwriting])
+        XCTAssertFalse(control.isOpen)
+        XCTAssertTrue(presses.isEmpty)
+    }
     func testReleaseParksWithoutClickAndStaysOpen(){
         select(.frontmostAppModeSelector)
         XCTAssertTrue(control.isOpen);XCTAssertEqual(control.focusedCell,.frontmostAppModeSelector)
@@ -292,7 +305,7 @@ final class WandPersistentControlTests:XCTestCase {
         XCTAssertEqual(control.focusedCell?.rawValue,5,"the outline never jumps to whatever now sits there")
         XCTAssertEqual(target.wandRadialLayout.ring.count,12)
         XCTAssertEqual(Set(target.wandRadialLayout.outer.map(\.cell)),
-                       [.wandReviewChanges, .wandReviewFiles, .wandUndo, .wandNextTrack, .wandSpeed, .wandZoom])
+                       [.wandReviewChanges, .wandReviewFiles, .wandHandwriting, .wandUndo, .wandNextTrack, .wandSpeed, .wandZoom])
         control.handle(.init(.park,id:id,sequence:3))
         XCTAssertTrue(clicks.isEmpty,"hover alone never acts")
     }

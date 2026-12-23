@@ -2190,6 +2190,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func performWandHomeInput(_ cell: PhysicalCell) -> Bool {
         guard mouseCommandsAllowed, AXIsProcessTrusted() else { return false }
+        if cell == .wandHandwriting {
+            guard !selectedAreaScreenshotController.isCapturing else { return false }
+            return WandContextSender.send(active:false, beginHandwriting:true)
+        }
         if cell == .wandPlayPause {
             if case .success = keysModeActionExecutor.performPlayPause() { return true }
             return false

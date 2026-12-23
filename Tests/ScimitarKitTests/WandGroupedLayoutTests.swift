@@ -47,6 +47,9 @@ final class WandGroupedLayoutTests: XCTestCase {
     func testOuterCardsFollowTheirSemanticParents() {
         let layout = coordinator(.vsCode).wandRadialLayout
         let parent = { (cell: PhysicalCell) in layout.outer.first { $0.cell == cell }?.parent }
+        XCTAssertEqual(parent(.wandHandwriting), .modeExit)
+        XCTAssertEqual(layout.ringIndex(of: .modeExit), 9)
+        XCTAssertNil(PhysicalCell(rawValue: PhysicalCell.wandHandwriting.rawValue))
         XCTAssertEqual(parent(.wandUndo), .keysModeEntry)
         XCTAssertNil(parent(.wandSpace))
         XCTAssertEqual(parent(.wandSpeed), .youtubeScrubWheelControl)

@@ -92,6 +92,7 @@ public struct PhysicalCell: RawRepresentable, Hashable, Codable, Sendable, Compa
     public static let wandNextTrack = PhysicalCell(wandSlot: 24)
     public static let wandSpeed = PhysicalCell(wandSlot: 25)
     public static let wandArrows = PhysicalCell(wandSlot: 26)
+    public static let wandHandwriting = PhysicalCell(wandSlot: 27)
     /// Wand-only presentation slots that are not physical cells.
     public var isWandOnlySlot: Bool { rawValue > 12 }
     public var wandReviewMode: String? {

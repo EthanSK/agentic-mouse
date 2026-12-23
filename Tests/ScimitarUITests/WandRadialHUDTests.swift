@@ -103,10 +103,10 @@ final class WandRadialHUDTests: XCTestCase {
         XCTAssertEqual(layout.ring.last, .frontmostAppModeSelector, "the app card at 12 o'clock")
         XCTAssertEqual(layout.ring.firstIndex(of: .wandPlayPause), layout.ring.firstIndex(of: .modePickerEntry).map { $0 + 1 },
                        "Play/Pause stays immediately after Utility, clockwise")
-        XCTAssertEqual(layout.outer.map(\.cell), [.wandZoom, .wandSpeed, .wandNextTrack, .wandUndo].sorted {
+        XCTAssertEqual(layout.outer.map(\.cell), [.wandZoom, .wandSpeed, .wandNextTrack, .wandHandwriting, .wandUndo].sorted {
             layout.outerIndex(of: $0)! < layout.outerIndex(of: $1)!
         }, "outer cards follow their parents clockwise")
-        XCTAssertEqual(Set(layout.outer.map(\.cell)), [.wandSpeed, .wandNextTrack, .wandUndo, .wandZoom])
+        XCTAssertEqual(Set(layout.outer.map(\.cell)), [.wandSpeed, .wandNextTrack, .wandHandwriting, .wandUndo, .wandZoom])
         XCTAssertEqual(layout.ringIndex(of: .wandCodexNewChat), 8, "New Codex chat in Screenshot's old ring slot")
 
         // Ethan: "you don't want to break your muscle memory of like where
@@ -116,7 +116,7 @@ final class WandRadialHUDTests: XCTestCase {
         for index in layout.ring.indices {
             XCTAssertEqual(vsCode.angle(at: index), layout.angle(at: index), accuracy: 1e-12)
         }
-        XCTAssertEqual(Set(vsCode.outer.map(\.cell)), [.wandReviewChanges, .wandReviewFiles, .wandSpeed, .wandNextTrack, .wandUndo, .wandZoom])
+        XCTAssertEqual(Set(vsCode.outer.map(\.cell)), [.wandReviewChanges, .wandReviewFiles, .wandSpeed, .wandNextTrack, .wandHandwriting, .wandUndo, .wandZoom])
         let app = try XCTUnwrap(vsCode.ringIndex(of: .frontmostAppModeSelector))
         let review = try XCTUnwrap(vsCode.outerIndex(of: .wandReviewChanges))
         let stage = try XCTUnwrap(vsCode.outerIndex(of: .wandReviewFiles))
@@ -138,6 +138,7 @@ final class WandRadialHUDTests: XCTestCase {
         XCTAssertNil(clip.gesture?.click, "Space is its own ring card on the wand")
         XCTAssertFalse(clip.actionTitle.contains("Space"))
         XCTAssertEqual(home.legend.first { $0.cell == .wandSpace }?.actionTitle, "Space")
+        XCTAssertEqual(home.legend.first { $0.cell == .wandHandwriting }?.actionTitle, "Draw to Text")
         XCTAssertEqual(home.legend.first { $0.cell == .wandUndo }?.actionTitle, "Undo")
         // The 5 + 6 volume chord is physical only.
         XCTAssertEqual(home.legend.first { $0.cell == YouTubeVolumeModifierCommand.triggerCell }?.actionTitle, ModeUtilityAction.selectAll.actionTitle)

@@ -109,6 +109,7 @@ enum WandMotif: String, CaseIterable {
         case .wandSpeed: return .speed
         case .wandLevels: return .levels
         case .wandBrightness: return .brightness
+        case .wandHandwriting: return .create
         case .wandUndo: return .undo
         case .wandSpace: return .space
         case .wandCodexNewChat: return .create

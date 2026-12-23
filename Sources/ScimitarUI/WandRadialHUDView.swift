@@ -104,6 +104,7 @@ struct WandRadialWheel: View {
         if layout.outerIndex(of: item.cell) != nil {
             switch item.cell {
             case .wandNextTrack: title = "⏭︎ Next"
+            case .wandHandwriting: label = "pencil.tip"; style = .symbol
             case .wandUndo: title = "↶ Undo"
             case .wandCopy: title = "⌘C Copy"
             default: break

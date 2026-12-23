@@ -810,7 +810,9 @@ public final class WandPersistentController {
         // just after the release. A refused action keeps the HUD open, because
         // hiding it would also hide the reason. The 2× lock lives only as long
         // as this mode, so closing here would switch it straight off again.
-        if closesHUD, cell != .wandSpeed, target.wandAccepted(cell) {
+        // Draw to Text hands the pointer to the writing pad even on a
+        // parked HUD. Never leave both surfaces listening for the next press.
+        if closesHUD || cell == .wandHandwriting, cell != .wandSpeed, target.wandAccepted(cell) {
             conceal()
             // This closes like a double click, so the next open starts at home.
             journeyBookmark=nil

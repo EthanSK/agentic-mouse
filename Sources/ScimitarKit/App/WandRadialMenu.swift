@@ -174,6 +174,9 @@ public struct WandOuterCard: Equatable, Sendable {
 /// The physical mice have no outer layer.
 public enum WandOuterLayer {
     public static let home: [WandOuterCard] = [
+        // Ethan’s “draw to text” widget sits at ten o’clock beside Undo.
+        // Keep it outside Close so all twelve familiar directions stay put.
+        WandOuterCard(cell: .wandHandwriting, parent: .modeExit, height: .large),
         // Ethan: "a very thin thing just outside of keys mode always".
         WandOuterCard(cell: .wandUndo, parent: .keysModeEntry, height: .thin),
         // Ethan wants a second reach for the related media action, not a
