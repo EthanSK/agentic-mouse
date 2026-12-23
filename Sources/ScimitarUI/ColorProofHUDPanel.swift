@@ -92,6 +92,13 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
 
     public var isVisible: Bool { panels.values.contains { $0.panel.isVisible } }
 
+    /// Recolours an open wand HUD in place. It never opens, moves or resizes
+    /// one, and the mouse HUDs ignore it.
+    public func setWandUsesNewColors(_ isOn: Bool) {
+        guard source == .wand, model.wandUsesNewColors != isOn else { return }
+        model.wandUsesNewColors = isOn
+    }
+
     public func show(_ snapshot: ModeHUDSnapshot) {
         guard snapshot.source == source else { return }
         model.apply(snapshot)

@@ -355,6 +355,22 @@ final class YouTubeClickControllerTests: XCTestCase {
         }
     }
 
+    // Ethan (2026-12-23): "I just want to be able to pause and play the video."
+    func testTheWandCardPlaysAndPausesOnceWithoutAPressOrARewind() {
+        var allowed = true
+        var actions: [YouTubeClickController.Action] = []
+        let c = YouTubeClickController(inputAllowed: { $0 == .wand && allowed }) { actions.append($0); return true }
+        XCTAssertTrue(c.togglePlayback(source: .wand))
+        XCTAssertEqual(actions, [.togglePlayback], "one request, never a rewind")
+        c.release(source: .wand, time: 2, isShortClick: true, didObserveWheelInput: false)
+        XCTAssertEqual(actions, [.togglePlayback], "it leaves no press behind")
+        allowed = false
+        XCTAssertFalse(c.togglePlayback(source: .wand))
+        XCTAssertEqual(actions.count, 1, "nothing is sent while commands are blocked")
+        let refused = YouTubeClickController { _ in false }
+        XCTAssertFalse(refused.togglePlayback(source: .wand), "a refused request is reported, so the HUD can say so")
+    }
+
     func testOtherMouseMalformedAndRejectedOutputHaveNoFallback() {
         var attempts: [YouTubeClickController.Action] = []
         let c = YouTubeClickController { attempts.append($0); return false }

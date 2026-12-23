@@ -1,0 +1,225 @@
+import XCTest
+@testable import ScimitarKit
+
+/// Ethan (2026-12-23): "we should have a fourth layer, the outer layer for the
+/// YouTube wedge for pause and play." Centre, YouTube, 2×, then Play/Pause.
+/// — Claude Opus 5.6
+final class WandYouTubePlayPauseTests: XCTestCase {
+    private let speed = ChromeModeAction.holdYouTubeDoubleSpeed.cell
+
+    private func coordinator(_ app: AppSpecificTarget = .chrome, open: [Int] = []) -> ModePickerCoordinator {
+        let coordinator = ModePickerCoordinator(lease: WandModeLease(), hud: RecordingModeHUDPresenter(),
+                                                scheduler: ManualTickScheduler(), log: Log(category: "test", sink: NullLogSink()))
+        coordinator.resolveFrontmostApp = {
+            FrontmostAppModeContext(target: app, displayName: app.displayName, bundleIdentifier: app.bundleIdentifier)
+        }
+        coordinator.enterWandHome(source: .wand, pointerFocus: ModeHUDPointerFocus(cell: .switchApp))
+        for raw in open {
+            for phase in [ModePickerCommand.Phase.press, .release] {
+                coordinator.handle(.init(action: .select, source: .wand, physicalCell: PhysicalCell(rawValue: raw)!, phase: phase))
+            }
+        }
+        return coordinator
+    }
+
+    // MARK: Where it is
+
+    func testHomeAddsItBeyondTwoTimesAndMovesNothingElse() throws {
+        for app in [AppSpecificTarget.chrome, .vsCode, .codex] {
+            let layout = coordinator(app).wandRadialLayout
+            XCTAssertEqual(layout.ring, WandRingOrder.home, "every ring card keeps its place")
+            let youtube = try XCTUnwrap(layout.ringIndex(of: .youtubeScrubWheelControl))
+            let twoTimes = try XCTUnwrap(layout.outerIndex(of: .wandSpeed))
+            let play = try XCTUnwrap(layout.outerIndex(of: .wandYouTubePlayPause))
+            XCTAssertEqual(layout.outer[twoTimes].layer, 1)
+            XCTAssertEqual(layout.outer[play].layer, 2, "the fourth level, counting the centre")
+            XCTAssertEqual(layout.outer[play].parent, .youtubeScrubWheelControl)
+            for index in [twoTimes, play] {
+                XCTAssertEqual(layout.outerAngle(at: index), layout.angle(at: youtube), accuracy: 1e-12, "straight out")
+                XCTAssertEqual(layout.outerHalfWidth(at: index) * 2, layout.sectorWidth, accuracy: 1e-12)
+            }
+        }
+    }
+
+    func testOnlyASidewaysParentGetsTheWholeSectorOnTheThirdBand() throws {
+        let utility = coordinator(open: [12]).wandRadialLayout
+        let copy = try XCTUnwrap(utility.outerIndex(of: .wandCopy))
+        XCTAssertEqual(utility.outerHalfWidth(at: copy) * 2, utility.sectorWidth * WandRadialLayout.thirdLayerSpan, accuracy: 1e-12,
+                       "Utility's Copy keeps its place and width")
+        let home = coordinator().wandRadialLayout
+        let sideways = home.ring.indices.filter { home.facesSideways(ring: $0) }.map { home.ring[$0] }
+        XCTAssertEqual(sideways, [.youtubeScrubWheelControl, .wandCodexNewChat], "3 and 9 o'clock")
+    }
+
+    func testChromePutsItDirectlyBeyondItsOwnTwoTimes() throws {
+        let layout = coordinator(open: [2]).wandRadialLayout
+        XCTAssertEqual(layout.outer, [WandOuterCard(cell: .wandYouTubePlayPause, parent: speed, height: .thin, layer: 1)],
+                       "no empty level in between")
+        XCTAssertTrue(layout.ring.contains(speed))
+        XCTAssertFalse(layout.ring.contains(.wandYouTubePlayPause))
+    }
+
+    func testOtherPagesAndTheMiceNeverHaveIt() {
+        for app in [AppSpecificTarget.codex, .vsCode] {
+            XCTAssertFalse(coordinator(app, open: [2]).wandRadialLayout.contains(.wandYouTubePlayPause), "\(app)")
+        }
+        for page in [9, 12] {
+            XCTAssertFalse(coordinator(open: [page]).wandRadialLayout.contains(.wandYouTubePlayPause))
+        }
+        XCTAssertTrue(WandOuterLayer.cards(page: .chromeWebsites, isHome: false, appTarget: .chrome).isEmpty)
+        for source in MouseSource.allCases where source != .wand {
+            let hud = RecordingModeHUDPresenter()
+            let mouse = ModePickerCoordinator(lease: WandModeLease(), hud: hud, scheduler: ManualTickScheduler(),
+                                              log: Log(category: "test", sink: NullLogSink()))
+            mouse.resolveFrontmostApp = coordinator().resolveFrontmostApp
+            mouse.enterAppSpecific(source: source)
+            XCTAssertEqual(hud.snapshots.last?.legend, AppSpecificTarget.chrome.definition.legend, "\(source) keeps its own Chrome page")
+        }
+    }
+
+    // MARK: Reaching it
+
+    func testReachingOutPassesYouTubeThenTwoTimesThenPlayPauseAndBack() {
+        let layout = coordinator().wandRadialLayout
+        let theta = layout.angle(at: layout.ringIndex(of: .youtubeScrubWheelControl)!)
+        var navigator = WandRadialNavigator(layout: layout, start: .switchApp)!
+        func travel(_ degrees: Double) -> [PhysicalCell] {
+            var visited = [navigator.focusedCell]
+            for _ in 0..<Int(abs(degrees) / 0.1) {
+                let step = degrees < 0 ? -0.1 : 0.1
+                navigator.apply(deltaX: sin(theta) * step, deltaY: -cos(theta) * step)
+                if visited.last != navigator.focusedCell { visited.append(navigator.focusedCell) }
+            }
+            return visited
+        }
+        let out: [PhysicalCell] = [.switchApp, .youtubeScrubWheelControl, .wandSpeed, .wandYouTubePlayPause]
+        XCTAssertEqual(travel(30), out, "one level at a time")
+        XCTAssertEqual(travel(-20), Array(out.reversed()), "a long sweep never winds up, and the way back is the same")
+    }
+
+    // MARK: Using it
+
+    func testItActsOnceOnReleaseAndNeverTouchesTheMusicButton() {
+        for open in [[], [2]] {
+            let target = coordinator(open: open)
+            var actions: [PhysicalCell] = []
+            target.onWandHomeInput = { actions.append($0); return true }
+            target.onAppSpecificInput = { _, _, _, _, _ in XCTFail("not a Chrome mouse action"); return false }
+            target.handle(.init(action: .select, source: .wand, physicalCell: .wandYouTubePlayPause, phase: .press))
+            XCTAssertTrue(actions.isEmpty)
+            XCTAssertFalse(target.wandAccepted(.wandYouTubePlayPause))
+            target.handle(.init(action: .select, source: .wand, physicalCell: .wandYouTubePlayPause, phase: .release))
+            XCTAssertEqual(actions, [.wandYouTubePlayPause])
+            XCTAssertTrue(target.wandAccepted(.wandYouTubePlayPause), "so the hold that opened the HUD can close it")
+        }
+    }
+
+    func testARefusedOrStalePressDoesNothing() {
+        let refused = coordinator(open: [2])
+        refused.onWandHomeInput = { _ in false }
+        refused.handle(.init(action: .select, source: .wand, physicalCell: .wandYouTubePlayPause, phase: .release))
+        XCTAssertFalse(refused.wandAccepted(.wandYouTubePlayPause), "the HUD stays open and says so")
+        for (app, page) in [(AppSpecificTarget.codex, 2), (.chrome, 9), (.chrome, 12)] {
+            let stale = coordinator(app, open: [page])
+            stale.onWandHomeInput = { _ in XCTFail("this page has no such card"); return true }
+            stale.handle(.init(action: .select, source: .wand, physicalCell: .wandYouTubePlayPause, phase: .release))
+        }
+    }
+
+    /// Reaching Play/Pause passes 2×, which starts on touch by design. It must
+    /// always be let go before Play/Pause acts.
+    func testTwoTimesIsLetGoBeforePlayPauseActs() {
+        let target = coordinator()
+        target.exit(reason: .userRequested)
+        var events: [String] = []
+        target.onAppSpecificInput = { _, _, _, phase, _ in events.append("2× \(phase)"); return true }
+        target.onWandHomeInput = { cell in events.append(cell == .wandYouTubePlayPause ? "play/pause" : "other"); return true }
+        let control = WandPersistentController(target: target, scheduler: ManualTickScheduler(), clock: ManualClock(now: 100))
+        control.handle(.init(.open, id: "open-1-wand"))
+        control.handle(.init(.navigate, id: "hold-1-wand"))
+        control.handle(.init(.qualify, id: "hold-1-wand", sequence: 1))
+        for (sequence, cell) in [PhysicalCell.youtubeScrubWheelControl, .wandSpeed, .wandYouTubePlayPause].enumerated() {
+            let goal = WandRadialNavigator.restingPosition(of: cell, in: target.wandRadialLayout)
+            control.handle(.init(.motion, id: "hold-1-wand", sequence: sequence + 2, x: goal.x, y: goal.y))
+            XCTAssertEqual(control.focusedCell, cell)
+        }
+        control.handle(.init(.park, id: "hold-1-wand", sequence: 9))
+        control.handle(.init(.choose, id: "choose-1-wand"))
+        control.handle(.init(.choose, id: "choose-1-wand"))
+        XCTAssertEqual(events, ["2× press", "2× release", "play/pause"])
+        XCTAssertFalse(control.isOpen, "the hold that opened the HUD acts once, then closes it")
+    }
+}
+
+/// The Wand Receiver's Debug switch for the colours, on the existing channel.
+final class WandHUDAppearanceTests: XCTestCase {
+    private func decode(_ json: String) throws -> WandHUDAppearanceCommand? {
+        try WandHUDAppearanceCommand.decodeIfPresent(Data(json.utf8))
+    }
+
+    func testTheReceiverPacketTurnsTheNewColoursOnAndOff() throws {
+        for value in [true, false] {
+            let packet = #"{"command":"agentic_mouse_wand_control","version":1,"phase":"appearance","newColors":\#(value)}"#
+            XCTAssertEqual(try decode(packet), WandHUDAppearanceCommand(newColors: value))
+            XCTAssertThrowsError(try WandPersistentCommand.decodeIfPresent(Data(packet.utf8)), "it is never a gesture")
+        }
+    }
+
+    func testAMalformedPacketIsRefusedNotGuessed() {
+        let start = #"{"command":"agentic_mouse_wand_control","phase":"appearance","#
+        for rest in [#""version":1}"#, #""version":1,"newColors":1}"#, #""version":1,"newColors":0}"#,
+                     #""version":1,"newColors":"true"}"#, #""version":1,"newColors":null}"#,
+                     #""version":2,"newColors":true}"#, #""version":true,"newColors":true}"#, #""newColors":true}"#,
+                     #""version":1,"newColors":true,"id":"abc-1-wand"}"#, #""version":1,"newColors":true,"seq":1}"#] {
+            XCTAssertThrowsError(try decode(start + rest), rest)
+        }
+    }
+
+    func testEveryOtherPacketIsLeftForItsOwnDecoder() throws {
+        for packet in [#"{"command":"agentic_mouse_wand_control","version":1,"phase":"open","id":"open-0001-wand"}"#,
+                       #"{"command":"something_else","version":1,"phase":"appearance","newColors":true}"#, "[]", "not json"] {
+            XCTAssertNil(try decode(packet), packet)
+        }
+    }
+
+    // MARK: The colours
+
+    private var accents: [ScimitarKit.RGBColor] {
+        var cards = ModePickerCoordinator.keysLegend(for: .wand)
+        cards += ModePickerCoordinator.modesLegend(for: .wand)
+        cards += ModePickerCoordinator.extraUtilitiesLegend(for: .wand)
+        cards += DefaultMapLegend.snapshot(source: .wand).legend
+        for target in AppSpecificTarget.allCases { cards += target.definition.legend }
+        return Array(Set(cards.map(\.accent)).union(cards.compactMap(\.destinationModeAccent)))
+    }
+
+    func testWordsReadOnEveryCard() {
+        for accent in accents {
+            let action = ModeHUDCardColors.wand(actionAccent: accent)
+            XCTAssertFalse(action.usesStrongDestinationFill)
+            XCTAssertGreaterThanOrEqual(action.fill.contrast(with: action.foreground), 4.5, "\(accent)")
+            let door = ModeHUDCardColors.wand(actionAccent: .white, destinationModeAccent: accent)
+            XCTAssertTrue(door.usesStrongDestinationFill)
+            XCTAssertGreaterThanOrEqual(door.fill.contrast(with: door.foreground), 4.5, "\(accent)")
+            XCTAssertGreaterThan(door.border.contrast(with: door.fill), 1.5, "its edge shows")
+            XCTAssertGreaterThan(action.border.contrast(with: action.fill), 1.5, "its edge shows")
+        }
+    }
+
+    /// The point of the new scheme: no card glares or sinks beside another,
+    /// and each keeps its own hue.
+    func testActionsShareOneDepthAndKeepTheirHue() {
+        for accent in accents {
+            let before = ScimitarKit.RGBColor.Perceptual(accent)
+            let after = ScimitarKit.RGBColor.Perceptual(ModeHUDCardColors.wand(actionAccent: accent).fill)
+            XCTAssertEqual(after.lightness, 0.43, accuracy: 0.015, "\(accent)")
+            guard before.chroma > 0.05, after.chroma > 0.05 else { continue }
+            XCTAssertEqual(cos(after.hue - before.hue), 1, accuracy: 0.01, "\(accent) keeps its hue")
+        }
+    }
+
+    func testContrastMatchesTheKnownEnds() {
+        XCTAssertEqual(ScimitarKit.RGBColor.white.contrast(with: .black), 21, accuracy: 0.01)
+        XCTAssertEqual(ScimitarKit.RGBColor.white.contrast(with: .white), 1, accuracy: 1e-9)
+    }
+}

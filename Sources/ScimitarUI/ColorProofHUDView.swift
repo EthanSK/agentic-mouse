@@ -23,6 +23,9 @@ final class ModeHUDViewModel: ObservableObject {
     @Published var presentationStyle: ModeHUDPresentationStyle = .neutral
     @Published var appIcons: [PhysicalCell: NSImage] = [:]
     @Published var wandRadialLayout: WandRadialLayout?
+    /// Set by the presenter from the Wand Receiver's switch, not by a snapshot,
+    /// so changing page or closing the HUD never resets it.
+    @Published var wandUsesNewColors = true
     /// Continuous centre angle of the outlined ring card. It is unwrapped
     /// against the previous one so a move between the last and first card
     /// slides the short way round instead of unwinding the whole wheel. It is
@@ -494,7 +497,8 @@ struct ModeHUDView: View {
             WandRadialWheel(model: model, reduceMotion: reduceMotion, usesNativeGlass: usesNativeGlass)
             footer
         }
-        .padding(WandWheelMetrics.panelPadding)
+        .padding(.vertical, WandWheelMetrics.panelPadding)
+        .padding(.horizontal, WandWheelMetrics.panelPadding + WandWheelMetrics.sideRoom)
         .frame(width: WandWheelMetrics.panelWidth)
     }
 

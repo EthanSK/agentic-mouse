@@ -453,7 +453,11 @@ final class WandSelectionControllerTests: XCTestCase {
         )
         mouse.resolveFrontmostApp = coordinator.resolveFrontmostApp
         mouse.enterAppSpecific(source: .corsair)
-        XCTAssertEqual(hud.snapshots.last?.legend, mouseHUD.snapshots.last?.legend)
+        // Chrome's YouTube Play/Pause is the wand's one extra card here. The
+        // mice already play and pause with the wheel click.
+        let wandLegend = hud.snapshots.last?.legend
+        XCTAssertEqual(wandLegend?.filter { !$0.cell.isWandOnlySlot }, mouseHUD.snapshots.last?.legend)
+        XCTAssertEqual(wandLegend?.map(\.cell).filter(\.isWandOnlySlot), [.wandYouTubePlayPause])
         XCTAssertEqual(hud.snapshots.last?.modeTitle, mouseHUD.snapshots.last?.modeTitle)
         XCTAssertNil(mouseHUD.snapshots.last?.pointerFocus, "mice never draw the wand outline")
     }

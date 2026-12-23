@@ -54,6 +54,8 @@ struct WandWheelSilhouette: Shape {
     /// the returning card and the newly selected card during a quick reversal.
     var lifted: WandWheelGeometry.Slot? = nil
     var liftValues: [Double]? = nil
+    /// How far each outer card is fanned out; nil draws them all open.
+    var openness: [Double]? = nil
 
     var targetLiftValues: [Double] {
         var values = [Double](repeating: 0, count: 1 + geometry.layout.ring.count + geometry.layout.outer.count)
@@ -88,7 +90,9 @@ struct WandWheelSilhouette: Shape {
             add(WandWedgeShape(wedge: geometry.wedge(at: index)).path(in: rect), slot: .ring(index))
         }
         for index in outerIndices {
-            add(WandWedgeShape(wedge: geometry.outerWedge(at: index)).path(in: rect), slot: .outer(index))
+            let open = openness.flatMap { index < $0.count ? $0[index] : nil } ?? 1
+            let wedge = open == 1 ? geometry.outerWedge(at: index) : geometry.fanOut(at: index).wedge(at: open)
+            add(WandWedgeShape(wedge: wedge).path(in: rect), slot: .outer(index))
         }
         return path
     }
@@ -195,6 +199,10 @@ struct WandGlassCard: Identifiable, Equatable {
     /// The card's own bounds in the wheel frame.
     let frame: CGRect
     let pose: WandCardLift.Pose
+    /// Only an outer action, which spends most of its time as a piece of its
+    /// parent's slim strip.
+    var fan: WandFanOut? = nil
+    var isOpen = true
 }
 
 /// A card's outline moved into its own small frame, so each piece of glass
@@ -233,24 +241,50 @@ struct WandLiquidGlassCards: View, Equatable {
         GlassEffectContainer(spacing: 0) {
             ZStack {
                 ForEach(cards) { card in
-                    // Regular, like the Dock: its frosting keeps words readable
-                    // over a busy page, and its edge still bends what's behind.
-                    Color.clear
-                        .frame(width: card.frame.width, height: card.frame.height)
-                        .glassEffect(.regular, in: WandGlassCardShape(wedge: card.wedge, frame: card.frame, wheelSize: size))
-                        // A new page's glass appears with its card, never after it.
-                        .glassEffectTransition(.identity)
-                        .position(x: card.frame.midX, y: card.frame.midY)
+                    WandGlassPiece(card: card, wheelSize: size)
+                        .animation(WandFanOut.animation(reduceMotion: reduceMotion), value: card.isOpen)
                         .wandCardLift(card.pose, reduceMotion: reduceMotion)
                 }
             }
             .frame(width: size, height: size)
+            // A third band at 3 o'clock reaches past the square wheel. Give
+            // the glass that room without moving the wheel.
+            .padding(.horizontal, WandWheelMetrics.sideRoom)
         }
+        .padding(.horizontal, -WandWheelMetrics.sideRoom)
         // Most words are white, so keep the glass dark over a white page too.
         .environment(\.colorScheme, .dark)
         .frame(width: size, height: size)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// One card's glass. A fanning action changes its real outline every frame, so
+/// the glass edge travels with the card instead of being cut out behind it. Its
+/// frame already covers the whole journey and never changes size.
+@available(macOS 26.0, *)
+private struct WandGlassPiece: View, Animatable {
+    let card: WandGlassCard
+    let wheelSize: CGFloat
+    var animatableData: Double
+
+    init(card: WandGlassCard, wheelSize: CGFloat) {
+        self.card = card
+        self.wheelSize = wheelSize
+        animatableData = card.isOpen ? 1 : 0
+    }
+
+    var body: some View {
+        let wedge = card.fan.map { $0.wedge(at: animatableData) } ?? card.wedge
+        // Regular, like the Dock: its frosting keeps words readable over a
+        // busy page, and its edge still bends what's behind.
+        Color.clear
+            .frame(width: card.frame.width, height: card.frame.height)
+            .glassEffect(.regular, in: WandGlassCardShape(wedge: wedge, frame: card.frame, wheelSize: wheelSize))
+            // A new page's glass appears with its card, never after it.
+            .glassEffectTransition(.identity)
+            .position(x: card.frame.midX, y: card.frame.midY)
     }
 }
 
@@ -303,16 +337,54 @@ struct WandWheelBacking: View, Animatable {
     var body: some View {
         Group {
             if usesNativeGlass {
+                // AppKit cuts this view at its frame, so it also covers the
+                // side room a third band at 3 o'clock reaches into.
+                let room = WandWheelMetrics.sideRoom
+                let canvas = CGSize(width: size + room * 2, height: size)
                 WandWheelGlassBacking(
-                    silhouette: animatedSilhouette.path(in: CGRect(x: 0, y: 0, width: size, height: size)).cgPath,
-                    canvas: CGSize(width: size, height: size)
+                    silhouette: animatedSilhouette.path(in: CGRect(x: 0, y: 0, width: size, height: size))
+                        .applying(CGAffineTransform(translationX: room, y: 0)).cgPath,
+                    canvas: canvas
                 )
+                .frame(width: canvas.width, height: canvas.height)
+                .padding(.horizontal, -room)
             } else {
                 animatedSilhouette.fill(ModeHUDNativeGlass.offscreenStandIn)
             }
         }
         .frame(width: size, height: size)
         .allowsHitTesting(false)
+    }
+}
+
+/// The backing for older macOS, Increase Contrast and still renders, with its
+/// outer cards fanning. Opening and lifting are two springs with two lengths,
+/// so each animates in its own layer of view and neither restarts the other.
+struct WandFanBacking: View, Animatable {
+    let silhouette: WandWheelSilhouette
+    let size: CGFloat
+    let usesNativeGlass: Bool
+    let reduceMotion: Bool
+    var animatableData: WandGlassLiftValues
+
+    /// `openness` has one value per outer card.
+    init(silhouette: WandWheelSilhouette, openness: [Double], size: CGFloat, usesNativeGlass: Bool, reduceMotion: Bool) {
+        self.silhouette = silhouette
+        self.size = size
+        self.usesNativeGlass = usesNativeGlass
+        self.reduceMotion = reduceMotion
+        animatableData = WandGlassLiftValues(values: openness)
+    }
+
+    var body: some View {
+        WandWheelBacking(silhouette: fanned, size: size, usesNativeGlass: usesNativeGlass)
+            .animation(WandCardLift.animation(reduceMotion: reduceMotion), value: silhouette.lifted)
+    }
+
+    private var fanned: WandWheelSilhouette {
+        var result = silhouette
+        result.openness = animatableData.values
+        return result
     }
 }
 

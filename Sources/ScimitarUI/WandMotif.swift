@@ -104,7 +104,7 @@ enum WandMotif: String, CaseIterable {
         switch item.cell {
         case .wandReviewChanges: return .review
         case .wandReviewFiles: return .stage
-        case .wandPlayPause: return .equalizer
+        case .wandPlayPause, .wandYouTubePlayPause: return .equalizer
         case .wandNextTrack: return .advance
         case .wandSpeed: return .speed
         case .wandLevels: return .levels

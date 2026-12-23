@@ -305,7 +305,7 @@ final class WandPersistentControlTests:XCTestCase {
         XCTAssertEqual(control.focusedCell,.wandHandwriting,"the outline never jumps to whatever now sits there")
         XCTAssertEqual(target.wandRadialLayout.ring.count,12)
         XCTAssertEqual(Set(target.wandRadialLayout.outer.map(\.cell)),
-                       [.wandReviewChanges, .wandReviewFiles, .wandUndo, .wandNextTrack, .wandSpeed, .wandZoom])
+                       [.wandReviewChanges, .wandReviewFiles, .wandUndo, .wandNextTrack, .wandSpeed, .wandYouTubePlayPause, .wandZoom])
         control.handle(.init(.park,id:id,sequence:3))
         XCTAssertTrue(clicks.isEmpty,"hover alone never acts")
     }

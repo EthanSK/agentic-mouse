@@ -43,7 +43,7 @@ final class WandBusyBackdropTests: XCTestCase {
             let wedge=geometry.wedge(at:index)
             let direction=WandWedge.radial(wedge.centerAngle)
             let radius=wedge.inner+10
-            let x=Int(WandWheelMetrics.panelPadding+geometry.center.x+direction.x*radius)
+            let x=Int(WandWheelMetrics.panelPadding+WandWheelMetrics.sideRoom+geometry.center.x+direction.x*radius)
             let y=Int(WandWheelMetrics.panelPadding+geometry.center.y+direction.y*radius)
             let sample=try XCTUnwrap(bare.colorAt(x:x,y:y))
             XCTAssertGreaterThan(sample.alphaComponent,0.99,"wedge backing is opaque in renderer")

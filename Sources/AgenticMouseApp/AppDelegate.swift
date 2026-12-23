@@ -102,6 +102,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let wandHeldKeys = WandHeldKeys()
     private let wandVirtualWheel = WandVirtualWheel()
     private var wandRejectedPayloadCount = 0
+    /// Outlives a configuration reload, which rebuilds the HUDs. Never saved here.
+    private var wandUsesNewColors = true
     private var vsCodeModeGestureClassifiers: [MouseSource: VSCodeModeGestureClassifier] = [:]
     private let vsCodeNavigationPreferences = VSCodeNavigationPreferences()
     private var stageWheelInFlight: [MouseSource: UUID] = [:]
@@ -284,7 +286,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var youtubeClickController: YouTubeClickController = {
         let controller = YouTubeClickController(
             inputAllowed: { [weak self] source in
-                self?.mouseCommandsAllowed == true && self?.isDefaultWheelContext(source) == true
+                // A mouse may only do this outside a mode, where its wheel
+                // button means YouTube. The wand asks through its own card,
+                // which Chrome's page has too.
+                self?.mouseCommandsAllowed == true && (source == .wand || self?.isDefaultWheelContext(source) == true)
             })
         controller.onAction = { [weak self] source, action, sent in
             self?.log.info("YouTube gesture \(sent ? "requested" : "rejected"): \(action.rawValue) from \(source.displayName)")
@@ -1041,6 +1046,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for (source,presenter) in keypadHUDPresenters {
             presenter.onCloseRequested = { [weak self] in self?.dismissHUD(source:source) }
         }
+        modeHUDPresenters[.wand]?.setWandUsesNewColors(wandUsesNewColors)
+    }
+
+    /// The Wand Receiver's Debug switch is the one saved setting. It tells this
+    /// app when the switch changes and before the HUD opens. — Claude Opus 5.6
+    private func setWandUsesNewColors(_ isOn: Bool) {
+        guard isOn != wandUsesNewColors else { return }
+        wandUsesNewColors = isOn
+        modeHUDPresenters[.wand]?.setWandUsesNewColors(isOn)
+        log.info("Wand HUD colours: \(isOn ? "new" : "previous")")
     }
 
     private func dismissHUD(source:MouseSource) {
@@ -2224,6 +2239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return false
         }
         if cell == .wandSpeed { return chromeYouTubeSpeedHoldController.toggleLock(source: .wand) }
+        if cell == .wandYouTubePlayPause { return youtubeClickController.togglePlayback(source: .wand) }
         switch cell.rawValue {
         case 3:
             let result = selectedAreaScreenshotController.handlePress(from: .wand)
@@ -3622,6 +3638,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     return
                 }
                 do {
+                    // Before the gesture packets: they share one name, and
+                    // this one is a setting that must not renew a held button.
+                    if let command = try WandHUDAppearanceCommand.decodeIfPresent(data) {
+                        self.setWandUsesNewColors(command.newColors)
+                        return
+                    }
                     if let command = try WandPersistentCommand.decodeIfPresent(data) {
                         self.wandPersistentController?.handle(command)
                         return

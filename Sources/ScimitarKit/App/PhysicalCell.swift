@@ -93,6 +93,10 @@ public struct PhysicalCell: RawRepresentable, Hashable, Codable, Sendable, Compa
     public static let wandSpeed = PhysicalCell(wandSlot: 25)
     public static let wandArrows = PhysicalCell(wandSlot: 26)
     public static let wandHandwriting = PhysicalCell(wandSlot: 27)
+    /// Ethan (2026-12-23): "I just want to be able to pause and play the
+    /// video." Its own card, because `wandPlayPause` plays music and may not
+    /// reach the YouTube tab.
+    public static let wandYouTubePlayPause = PhysicalCell(wandSlot: 28)
     /// Wand-only presentation slots that are not physical cells.
     public var isWandOnlySlot: Bool { rawValue > 12 }
     public var wandReviewMode: String? {

@@ -91,6 +91,12 @@ final class YouTubeClickController {
 
     func cancelAll() { presses.removeAll(); longReleases.removeAll() }
 
+    /// The wand has a card for this, so it needs no held button. It sends the
+    /// same request to the same YouTube tab as the mouse wheel click, and never
+    /// touches the 2× hold. — Claude Opus 5.6
+    @discardableResult
+    func togglePlayback(source: MouseSource) -> Bool { emit(.togglePlayback, source: source) }
+
     private func emit(_ action: Action, source: MouseSource) -> Bool {
         guard inputAllowed(source) else { return false }
         let sent = notify(action)

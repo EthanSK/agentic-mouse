@@ -1091,6 +1091,7 @@ public final class ModePickerCoordinator {
             item = appSpecificDefinition?.legend.first { $0.cell == cell }
         case .appSpecific:
             item = appSpecificDefinition?.legend.first { $0.cell == cell }
+                ?? (cell.isWandOnlySlot ? pageSnapshot().legend.first { $0.cell == cell } : nil)
         case .chromeWebsites:
             item = appSpecificDefinition?.legend.first { $0.cell == cell }
         case .keys:
@@ -1230,6 +1231,7 @@ public final class ModePickerCoordinator {
             ModeHUDLegendItem(cell: .wandNextTrack, actionTitle: "Next track", accent: ModeHUDActionFamilyPalette.media),
             ModeHUDLegendItem(cell: .youtubeScrubWheelControl, actionTitle: "YouTube −5s ↔", accent: ModeHUDActionFamilyPalette.media),
             ModeHUDLegendItem(cell: .wandSpeed, actionTitle: "2×", accent: ModeHUDActionFamilyPalette.media),
+            Self.wandYouTubePlayPauseItem,
             ModeHUDLegendItem(cell: .wandLevels, actionTitle: "Volume ↕ Brightness ↔", accent: WheelChordControl.brightness.hudAccent),
             ModeHUDLegendItem(cell: .wandHandwriting, actionTitle: "Draw to Text", accent: ModeHUDActionFamilyPalette.clipboard),
             ModeHUDLegendItem(cell: .wandUndo, actionTitle: "Undo", accent: KeysModeAction.undo.hudAccent),
@@ -1258,14 +1260,20 @@ public final class ModePickerCoordinator {
         if isWandHome { return wandHomeSnapshot() }
         if (page == .appSelector || page == .appSpecific || page == .chromeWebsites),
            let definition = appSpecificDefinition {
+            var legend = appSpecificTarget == .codex
+                ? CodexMode.legend(for: source ?? .corsair, from: definition.legend)
+                : definition.legend
+            // The mice share Chrome's page and already play and pause with the
+            // wheel click, so only the wand gets this extra card.
+            if source == .wand, page == .appSpecific, appSpecificTarget == .chrome {
+                legend.append(Self.wandYouTubePlayPauseItem)
+            }
             return ModeHUDSnapshot(
                 isActive: true,
                 modeTitle: definition.title,
                 source: source ?? .corsair,
                 selection: lastSelection,
-                legend: appSpecificTarget == .codex
-                    ? CodexMode.legend(for: source ?? .corsair, from: definition.legend)
-                    : definition.legend,
+                legend: legend,
                 accent: definition.accent,
                 outlineWidth: definition.outlineWidth,
                 lightingTargets: lightingTargets,
@@ -1453,6 +1461,11 @@ public final class ModePickerCoordinator {
         }
         } + (source == .wand ? wandUtilityOuterLegend : [])
     }
+
+    /// Says YouTube in full, so a failed press names the right player. The
+    /// card itself draws only "Play/Pause", beyond a wedge that says YouTube.
+    static let wandYouTubePlayPauseItem = ModeHUDLegendItem(
+        cell: .wandYouTubePlayPause, actionTitle: "YouTube Play/Pause", accent: ModeHUDActionFamilyPalette.media)
 
     /// Keep the existing action names and palette on Utility's outer bands.
     static let wandUtilityOuterLegend: [ModeHUDLegendItem] = [

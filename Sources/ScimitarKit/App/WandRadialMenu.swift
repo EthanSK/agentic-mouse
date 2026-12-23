@@ -62,10 +62,17 @@ public struct WandRadialLayout: Equatable, Sendable {
     /// diagonal, where the fixed square wheel frame has room for it.
     public static let thirdLayerSpan = 2.0 / 3.0
 
+    /// Whether 3 or 9 o'clock runs through this ring card. The HUD keeps extra
+    /// room at its two sides only, so a card there can use its whole sector on
+    /// the third layer too, straight out from its parent.
+    public func facesSideways(ring index: Int) -> Bool {
+        abs(sin(angle(at: index))) >= cos(sectorWidth / 2) - 1e-9
+    }
+
     /// The angular range outer cards of `layer` share beyond ring card `parent`.
     private func band(ofRing parent: Int, layer: Int) -> (start: Double, width: Double) {
         let start = angle(at: parent) - sectorWidth / 2
-        guard layer > 1 else { return (start, sectorWidth) }
+        guard layer > 1, !facesSideways(ring: parent) else { return (start, sectorWidth) }
         let width = sectorWidth * Self.thirdLayerSpan
         // Distance of each sector edge from its nearest diagonal (45° + k·90°).
         func offDiagonal(_ edge: Double) -> Double {
@@ -180,6 +187,10 @@ public enum WandOuterLayer {
         // second button. Space now has the former Back slot in the ring.
         WandOuterCard(cell: .wandNextTrack, parent: .wandPlayPause, height: .thin),
         WandOuterCard(cell: .wandSpeed, parent: .youtubeScrubWheelControl, height: .thin),
+        // Ethan (2026-12-23): "we should have a fourth layer, the outer layer
+        // for the YouTube wedge for pause and play." Centre, YouTube, 2×, then
+        // this. The three nearer levels keep their places and their reach.
+        WandOuterCard(cell: .wandYouTubePlayPause, parent: .youtubeScrubWheelControl, height: .thin, layer: 2),
         // Ethan (2026-10-31): "Just move zoom to the second layer. We don't
         // need brightness." Only home's outer Utility branch changes;
         // Brightness remains available inside the Utility submenu.
@@ -197,14 +208,24 @@ public enum WandOuterLayer {
         WandOuterCard(cell: .wandCopy, parent: .wandSelectAll, height: .thin, layer: 2),
     ]
 
+    /// Chrome's own page already holds 2× on the ring, so play and pause sits
+    /// directly beyond it. No empty level in between.
+    public static let chrome: [WandOuterCard] = [
+        WandOuterCard(cell: .wandYouTubePlayPause, parent: ChromeModeAction.holdYouTubeDoubleSpeed.cell, height: .thin),
+    ]
+
     /// The outer layer a wand page carries; only cards in its legend are drawn.
-    public static func cards(page: ModePickerPage, isHome: Bool) -> [WandOuterCard] {
+    public static func cards(page: ModePickerPage, isHome: Bool, appTarget: AppSpecificTarget? = nil) -> [WandOuterCard] {
         if isHome { return home }
-        return page == .modes ? utility : []
+        switch page {
+        case .modes: return utility
+        case .appSpecific where appTarget == .chrome: return chrome
+        default: return []
+        }
     }
 
     /// Cells that live only in the outer layer and never take a ring slot.
-    public static let cells: Set<PhysicalCell> = Set((home + utility).map(\.cell))
+    public static let cells: Set<PhysicalCell> = Set((home + utility + chrome).map(\.cell))
 }
 
 public extension WandRadialLayout {
@@ -232,7 +253,8 @@ public extension WandRadialLayout {
         let duplicateExits: Set<PhysicalCell> = !isHome && (page == .appSpecific || page == .chromeWebsites)
             ? [.modeExit]
             : []
-        let outer = WandOuterLayer.cards(page: page, isHome: isHome).filter { card in legend.contains { $0.cell == card.cell } }
+        let outer = WandOuterLayer.cards(page: page, isHome: isHome, appTarget: appTarget)
+            .filter { card in legend.contains { $0.cell == card.cell } }
         return menu(legend: legend, center: center, omitting: duplicateExits, outer: outer,
                     order: WandRingOrder.order(page: page, isHome: isHome, appTarget: appTarget))
     }

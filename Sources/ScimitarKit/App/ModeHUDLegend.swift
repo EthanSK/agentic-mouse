@@ -340,6 +340,14 @@ public struct ModeHUDCardColors: Equatable, Sendable {
         }
     }
 
+    /// Roles chosen elsewhere: the wand's own scheme (`ModeHUDCardColors.wand`).
+    init(border: RGBColor, fill: RGBColor, foreground: RGBColor, usesStrongDestinationFill: Bool) {
+        self.border = border
+        self.fill = fill
+        self.foreground = foreground
+        self.usesStrongDestinationFill = usesStrongDestinationFill
+    }
+
     /// Ethan's "items that lead to submenus" need visibly coloured ink at the
     /// small HUD size: violet on bright fills and lemon on dark fills. The
     /// previous navy/ice-blue pair looked black/white despite being chromatic.
@@ -371,7 +379,7 @@ public struct ModeHUDCardColors: Equatable, Sendable {
         return foreground
     }
 
-    private static let lightNavigationText = RGBColor(red: 255, green: 241, blue: 133)
+    static let lightNavigationText = RGBColor(red: 255, green: 241, blue: 133)
 }
 
 /// Border strength for an ordinary action, a mode-navigation card, or the
