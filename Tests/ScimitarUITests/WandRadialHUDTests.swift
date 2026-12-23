@@ -1313,9 +1313,9 @@ final class WandFinalVisualQATests: XCTestCase {
         return (geometry, WandWheelPlan.plan(for: geometry, cards: cards))
     }
 
-    /// The title block's centre, as drawn, relative to the wheel centre.
+    /// The icon and title block's centre, as drawn, relative to the wheel centre.
     private func blockCentre(_ text: WandCardText) -> CGPoint {
-        let points = text.lines.map { text.drawn($0.center) }
+        let points = text.rows.map { text.drawn(CGPoint(x: $0.midX, y: $0.midY)) }
         return CGPoint(x: points.map(\.x).reduce(0, +) / CGFloat(points.count),
                        y: points.map(\.y).reduce(0, +) / CGFloat(points.count))
     }
@@ -1332,11 +1332,15 @@ final class WandFinalVisualQATests: XCTestCase {
         let centroid = geometry.textCenter(for: geometry.wedge(at: index))
         let centre = blockCentre(text)
         XCTAssertLessThan(hypot(centre.x - centroid.x, centre.y - centroid.y), 12, "the block sits at the wedge's visual centre")
-        // Placement never splits a two-row phrase further.
+        // The native Shift icon gets its own row. The title stays together.
         let keys = page(.chrome, open: [9])
         let (keysGeometry, keysPlan) = self.plan(keys)
         let shift = keysGeometry.layout.ringIndex(of: KeysModeAction.holdShift.cell)!
-        XCTAssertEqual(keysPlan.ring[shift].text!.lines.count, 2, "⇧ Hold | Shift, not ⇧ | Hold | Shift")
+        let shiftText = keysPlan.ring[shift].text!
+        XCTAssertEqual(shiftText.lines.map(\.text), ["Hold Shift"])
+        XCTAssertEqual(shiftText.labelStyle, .symbol)
+        XCTAssertFalse(shiftText.icons.isEmpty)
+        XCTAssertEqual(shiftText.rows.count, 2)
         // Near-centred one-row titles keep one row everywhere.
         for (name, snapshot) in [("home", page(.chrome)), ("Keys", page(.chrome, open: [9]))] {
             let (g, p) = self.plan(snapshot)

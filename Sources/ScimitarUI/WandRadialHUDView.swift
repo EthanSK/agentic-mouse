@@ -12,9 +12,24 @@ struct WandRadialWheel: View {
     /// Live HUDs show native glass through each card; offscreen renders use
     /// the shared neutral stand-in, like `ModeHUDView`.
     var usesNativeGlass = true
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     private var geometry: WandWheelGeometry {
         WandWheelGeometry(layout: model.wandRadialLayout ?? .inferred(legend: model.legend))
+    }
+
+    /// The drawn cards as separate pieces of glass, posed like the cards.
+    private func glassCards(center: Bool, ring: [Int], outer: [Int], lifted: WandWheelGeometry.Slot?,
+                            in geometry: WandWheelGeometry) -> [WandGlassCard] {
+        func card(_ id: Int, _ slot: WandWheelGeometry.Slot, _ wedge: WandWedge?, _ frame: CGRect) -> WandGlassCard {
+            WandGlassCard(id: id, wedge: wedge, frame: frame,
+                          pose: WandCardLift.pose(for: slot, lifted: lifted == slot, in: geometry))
+        }
+        let first = 1 + geometry.layout.ring.count
+        return (center ? [card(0, .center, nil, geometry.centerBounds)] : [])
+            + ring.map { card(1 + $0, .ring($0), geometry.wedge(at: $0), geometry.bounds(at: $0)) }
+            + outer.map { card(first + $0, .outer($0), geometry.outerWedge(at: $0), geometry.outerBounds(at: $0)) }
     }
 
     var body: some View {
@@ -30,20 +45,29 @@ struct WandRadialWheel: View {
         let drawnRing = geometry.layout.ring.indices.filter { item(for: geometry.layout.ring[$0]) != nil && $0 < plan.ring.count }
         let drawnOuter = geometry.layout.outer.indices.filter { item(for: geometry.layout.outer[$0].cell) != nil }
         let lifted = model.pointerFocus.flatMap { geometry.slot(for: $0.cell) }
+        let glass = WandCardGlass.isOn(native: usesNativeGlass, reduceTransparency: reduceTransparency,
+                                       increasedContrast: contrast == .increased)
         ZStack {
             // Exactly the cards drawn below, so no gutter or corner is backed.
-            WandWheelBacking(
-                silhouette: WandWheelSilhouette(geometry: geometry, includesCenter: drawsCenter, ringIndices: drawnRing,
-                                                outerIndices: drawnOuter, lifted: lifted),
-                size: geometry.size,
-                usesNativeGlass: usesNativeGlass
-            )
-            .animation(WandCardLift.animation(reduceMotion: reduceMotion), value: lifted)
+            if glass, #available(macOS 26.0, *) {
+                WandLiquidGlassCards(cards: glassCards(center: drawsCenter, ring: drawnRing, outer: drawnOuter,
+                                                       lifted: lifted, in: geometry),
+                                     size: geometry.size, reduceMotion: reduceMotion)
+                    .equatable()
+            } else {
+                WandWheelBacking(
+                    silhouette: WandWheelSilhouette(geometry: geometry, includesCenter: drawsCenter, ringIndices: drawnRing,
+                                                    outerIndices: drawnOuter, lifted: lifted),
+                    size: geometry.size,
+                    usesNativeGlass: usesNativeGlass
+                )
+                .animation(WandCardLift.animation(reduceMotion: reduceMotion), value: lifted)
+            }
             if let center = geometry.layout.center, let item = item(for: center), let card = plan.center {
                 WandRadialCard(model: model, item: item,
                                shape: .disc(WandCenterDiscShape(radius: WandWheelMetrics.centerRadius)),
                                text: card.text, wheelCenter: geometry.center, artworkFrame: geometry.centerBounds,
-                               reduceMotion: reduceMotion, liveMotif: usesNativeGlass,
+                               reduceMotion: reduceMotion, liveMotif: usesNativeGlass, isGlass: glass,
                                header: center == .switchApp ? Self.versionLabel(model.appVersion) : nil)
                     .wandCardLift(WandCardLift.pose(for: .center, lifted: lifted == .center, in: geometry),
                                   reduceMotion: reduceMotion)
@@ -55,7 +79,7 @@ struct WandRadialWheel: View {
                                    shape: .wedge(WandWedgeShape(wedge: geometry.wedge(at: index))),
                                    text: plan.ring[index].text, wheelCenter: geometry.center,
                                    artworkFrame: geometry.bounds(at: index),
-                                   reduceMotion: reduceMotion, liveMotif: usesNativeGlass)
+                                   reduceMotion: reduceMotion, liveMotif: usesNativeGlass, isGlass: glass)
                         .wandCardLift(WandCardLift.pose(for: .ring(index), lifted: lifted == .ring(index), in: geometry),
                                       reduceMotion: reduceMotion)
                         .zIndex(lifted == .ring(index) ? 1 : 0)
@@ -70,7 +94,7 @@ struct WandRadialWheel: View {
                                    text: index < plan.outer.count ? plan.outer[index].text : nil,
                                    wheelCenter: geometry.center,
                                    artworkFrame: geometry.outerBounds(at: index),
-                                   reduceMotion: reduceMotion, liveMotif: usesNativeGlass)
+                                   reduceMotion: reduceMotion, liveMotif: usesNativeGlass, isGlass: glass)
                         .wandCardLift(WandCardLift.pose(for: .outer(index), lifted: lifted == .outer(index), in: geometry),
                                       reduceMotion: reduceMotion)
                         .zIndex(lifted == .outer(index) ? 1 : 0)
@@ -91,53 +115,148 @@ struct WandRadialWheel: View {
     /// open. Every page's centre carries it, so the open HUD itself owns the
     /// way out (also while Keys repeats keys, which once needed a separate
     /// floating "Double-click to exit" capsule over the HUD footer).
-    // Ethan wants the familiar key symbols from Keys mode wherever the
-    // action appears. Use the action name, never its reusable grid number.
-    // Measure the cue in the same plan as the words, so neither takes
-    // space from a neighbouring target. Keep the full spoken description.
+    ///
+    /// Every other card is a picture and its words. Ethan: "I don't like
+    /// these icons ... They're too like symboly. I want to use like proper
+    /// icons. Are there like macOS native icons we can use?" The authored
+    /// title mixes three things a reader has to decode: a shortcut ("⌘A"), the
+    /// words, and motion arrows ("↕"). Only the words stay as text. The
+    /// picture is a filled macOS symbol or the app's real icon, and the motion
+    /// is a macOS arrow beside it, so an adjustable card still says which way
+    /// the wand moves. Both are measured in the same plan as the words, and
+    /// VoiceOver keeps the full description. — Claude Opus 5.6
     static func entry(for item: ModeHUDLegendItem, in layout: WandRadialLayout) -> WandWheelPlan.Entry {
-        var title = item.displayTitle(on: .wand)
-        var label = caption(for: item.cell, in: layout) ?? ""
-        var style = WandCardText.LabelStyle.caption
-        // Narrow outer bands have room for a single line. Use text-style
-        // glyphs so the same measured font and foreground colour apply.
-        if layout.outerIndex(of: item.cell) != nil {
-            switch item.cell {
-            case .wandNextTrack: title = "⏭︎ Next"
-            case .wandHandwriting: label = "pencil.tip"; style = .symbol
-            case .wandUndo: title = "↶ Undo"
-            case .wandCopy: title = "⌘C Copy"
-            default: break
-            }
-        } else if layout.ringIndex(of: item.cell) != nil {
-            let parts = title.split(separator: " ", maxSplits: 1)
-            if parts.count == 2, let first = parts.first?.first, "⌘⇧⌫␣".contains(first) {
-                title = String(parts[1])
-                label = String(parts[0])
-            }
-            if item.cell == .wandCodexNewChat { title = "Codex chat" }
-            if let symbol = symbols[title], label.isEmpty || label.count == 1 {
-                label = symbol
-                style = .symbol
-            }
+        if let hint = caption(for: item.cell, in: layout) {
+            return .init(title: item.displayTitle(on: .wand), label: hint, labelStyle: .caption,
+                         reservesArrows: item.gesture?.isAvailable(on: .wand) == true)
         }
-        return .init(title: title, label: label, labelStyle: style,
-                     reservesArrows: item.gesture?.isAvailable(on: .wand) == true)
+        // The wheel asks for every card on each wand movement.
+        if let known = entries[item] { return known }
+        let entry = picturedEntry(for: item)
+        if entries.count > 256 { entries.removeAll() }
+        entries[item] = entry
+        return entry
     }
 
-    static let symbols = [
-        "Enter": "return", "Return": "return", "Space": "space", "Backspace": "delete.left",
-        "Hold Shift": "shift", "Arrows": "arrow.up.and.down.and.arrow.left.and.right",
-        "Keys mode": "keyboard", "Keypad": "square.grid.3x3", "Close": "xmark",
-        "Back": "arrow.left", "Forward": "arrow.right", "Save": "square.and.arrow.down",
-        "New chat": "square.and.pencil", "Codex chat": "square.and.pencil",
-        "Open side chat": "sidebar.right", "Voice mode": "waveform",
-        "Play/Pause": "playpause.fill", "YouTube −5s ↔": "gobackward.5",
-        "Copy / Paste ↕": "doc.on.doc", "Undo": "arrow.uturn.backward",
-        "Volume ↕ Brightness ↔": "speaker.wave.2.fill", "Brightness ↕": "sun.max.fill",
-        "Zoom ↕": "plus.magnifyingglass", "Utility modes": "slider.horizontal.3",
-        "Pin/Unpin": "pin", "Next track": "forward.end.fill", "Previous track": "backward.end.fill"
+    private static var entries: [ModeHUDLegendItem: WandWheelPlan.Entry] = [:]
+
+    private static func picturedEntry(for item: ModeHUDLegendItem) -> WandWheelPlan.Entry {
+        var words = item.displayTitle(on: .wand).split(separator: " ").map(String.init)
+        // "⌘S Save" and "⌫ Backspace" name their key first.
+        if words.count > 1, let first = words[0].first, "⌘⇧⌥⌃⌫␣⇥↑↓←→".contains(first) { words.removeFirst() }
+        let motions = words.compactMap { motion(of: $0) }
+        var title = words.filter { motion(of: $0) == nil }.joined(separator: " ")
+        let name = title
+        switch item.cell {
+        case .wandNextTrack:
+            title = "Next"
+            words = [title]
+        case .wandCodexNewChat:
+            title = "Codex chat"
+            words = [title]
+        case .wandLevels where motions.count == 2:
+            // Each picture carries its own direction, so the words can be a
+            // plain phrase.
+            title = "Volume & Brightness"
+        default: break
+        }
+
+        var icons: [WandCardIcon] = []
+        if item.appBackdrop != nil {
+            icons = [WandCardIcon(symbol: "app.fill", style: .app, motion: motions.first)]
+        } else if item.cell == .wandLevels, motions.count == 2 {
+            icons = [WandCardIcon(symbol: "speaker.wave.2.fill", motion: motions[0]),
+                     WandCardIcon(symbol: "sun.max.fill", motion: motions[1])]
+        } else if let symbol = titleSymbols[name.lowercased()] ?? motifSymbols[WandMotif.card(for: item)] {
+            icons = [WandCardIcon(symbol: symbol, style: keyCaps.contains(symbol) ? .key : .glyph, motion: motions.first)]
+        }
+        // An older macOS without a symbol keeps the words, never a hole.
+        if !icons.allSatisfy({ NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) != nil }) { icons = [] }
+        let wordsOnly = words.joined(separator: " ")
+        return .init(title: icons.isEmpty ? wordsOnly : title, label: "",
+                     reservesArrows: item.gesture?.isAvailable(on: .wand) == true, icons: icons, wordsOnly: wordsOnly)
+    }
+
+    private static func motion(of word: String) -> ModeHUDGesture.Motion? {
+        let all: [ModeHUDGesture.Motion] = [.upDown, .leftRight, .up, .down]
+        return all.first { $0.glyph == word }
+    }
+
+    /// Cards whose picture is more exact than their motif's, by the words
+    /// they show. SF Symbols come with macOS, match its weight and optical
+    /// sizes, and need no licence or bundled files. A second library such as
+    /// Material would sit beside them in a different drawing style.
+    private static let titleSymbols: [String: String] = [
+        // Keys the wand types. `keyCaps` draws the thin marks on a key.
+        "enter": "return", "return": "return", "space": "space", "hold shift": "shift.fill", "tab": "arrow.right.to.line",
+        // Home and Utility.
+        "play/pause": "playpause.fill", "youtube −5s": "gobackward.5", "2×": "forward.fill",
+        "next track": "forward.end.fill", "previous track": "backward.end.fill",
+        "seek backward": "backward.fill", "seek forward": "forward.fill", "hold 2× speed": "forward.fill",
+        "draw to text": "hand.draw.fill", "copy": "doc.on.doc.fill", "screenshot": "camera.viewfinder",
+        "utility modes": "wrench.and.screwdriver.fill", "extra utilities": "ellipsis.circle.fill",
+        "choose app specific": "square.grid.2x2.fill", "keypad": "square.grid.3x3.fill",
+        "app exposé": "macwindow.on.rectangle", "width": "arrow.left.and.right.square.fill",
+        "height": "arrow.up.and.down.square.fill",
+        // Chats, tabs and history.
+        "open side chat": "sidebar.right", "chats selection": "bubble.left.and.bubble.right.fill",
+        "tab history": "clock.arrow.circlepath", "cursor history": "clock.arrow.circlepath",
+        "new tab": "plus.square.fill", "new window": "plus.square.fill", "new page": "plus.square.fill",
+        "close tab": "xmark.square.fill", "close current tab": "xmark.square.fill", "close window": "xmark.square.fill",
+        "close pane": "xmark.square.fill", "minimise": "minus.circle.fill",
+        // Web and app pages.
+        "open website": "globe", "youtube": "play.rectangle.fill", "x": "globe", "facebook": "globe",
+        "github": "globe", "linkedin": "globe", "home": "house.fill", "reload": "arrow.clockwise",
+        "force reload": "arrow.clockwise", "reload current tab": "arrow.clockwise", "redo": "arrow.uturn.forward",
+        "rotate left": "rotate.left.fill", "rotate right": "rotate.right.fill", "archive": "archivebox.fill",
+        "open devtools": "hammer.fill", "dictation": "mic.fill", "speak to claude": "mic.fill",
+        "flag / unflag": "flag.fill", "get info": "info.circle.fill", "help": "questionmark.circle.fill",
+        "shuffle": "shuffle", "repeat": "repeat", "full screen": "arrow.up.left.and.arrow.down.right",
     ]
+
+    /// The picture for everything else. `WandMotif` already decides what each
+    /// card on every page is about, so its icon and the animation behind it
+    /// always tell the same story, and a new card gets both at once.
+    private static let motifSymbols: [WandMotif: String] = [
+        .dial: "gearshape.fill", .equalizer: "music.note", .rewind: "arrow.left.circle.fill",
+        .advance: "arrow.right.circle.fill", .speed: "bolt.fill", .volume: "speaker.wave.2.fill",
+        .brightness: "sun.max.fill", .marquee: "square.dashed.inset.filled", .clipboard: "doc.on.clipboard.fill",
+        .create: "plus.bubble.fill", .close: "xmark.circle.fill", .keys: "keyboard.fill",
+        .apps: "square.grid.2x2.fill", .zoom: "plus.magnifyingglass", .undo: "arrow.uturn.backward",
+        .review: "eye.fill", .stage: "tray.and.arrow.down.fill", .arrows: "dpad.fill",
+        .backspace: "delete.left.fill", .shift: "arrow.up.circle.fill", .shiftDown: "arrow.down.circle.fill",
+        .save: "square.and.arrow.down.fill", .panels: "rectangle.split.3x1.fill",
+        .overview: "rectangle.3.group.fill", .snap: "rectangle.split.2x1.fill", .voice: "waveform",
+        .spark: "sparkles", .search: "magnifyingglass", .pin: "pin.fill", .terminal: "terminal.fill",
+        .steps: "chart.bar.fill", .profile: "person.crop.circle.fill", .notifications: "bell.fill",
+        // `secure` keeps only its words: a lock would say what "PP" holds.
+        // `pulse` is an action nobody has described yet, so it gets no guess.
+    ]
+
+    private static let keyCaps: Set<String> = ["return", "space", "shift.fill", "arrow.right.to.line"]
+
+    /// Every macOS symbol the wheel can draw, so one test can prove they exist.
+    static let symbols: [String: String] = {
+        var all = titleSymbols
+        for (motif, symbol) in motifSymbols { all["motif \(motif.rawValue)"] = symbol }
+        for motion in [ModeHUDGesture.Motion.upDown, .leftRight, .up, .down] {
+            all["motion \(motion.rawValue)"] = WandCardIcon.symbol(for: motion)
+        }
+        all["app"] = "app.fill"
+        return all
+    }()
+
+    /// Two home titles describe their moves only with arrows, which VoiceOver
+    /// reads as the arrows themselves.
+    static func spokenTitle(for item: ModeHUDLegendItem, on source: MouseSource) -> String {
+        if item.cell == .wandLevels {
+            return "Volume and Brightness. Hold and tilt up or down for Volume, left or right for Brightness"
+        }
+        if item.gesture == nil, item.actionTitle == "YouTube −5s ↔" {
+            return "YouTube. Click to go back 5 seconds. Hold and tilt left or right to move through the video"
+        }
+        return item.accessibilityDescription(on: source)
+    }
 
     static func caption(for cell: PhysicalCell, in layout: WandRadialLayout) -> String? {
         layout.center == cell ? ModeHUDCopy.wandDoubleClickCloseHint : nil
@@ -183,6 +302,8 @@ private struct WandRadialCard: View {
     let reduceMotion: Bool
     /// Offscreen renders draw the motif's finished picture instead of layers.
     let liveMotif: Bool
+    /// Native glass shows through this card. False keeps the solid card.
+    var isGlass = false
     var header: String? = nil
 
     var body: some View {
@@ -202,9 +323,26 @@ private struct WandRadialCard: View {
         let foreground = reviewSelected ? Color.black : (isReview ? Color.white : Color(wheel: colors.foreground))
         let foregroundIsDark = reviewSelected || (!isReview && colors.foreground.relativeLuminance < 0.5)
 
+        // The locked review card stays solid: it is the one that must stand out.
+        let glass = isGlass && !reviewSelected && model.presentationStyle == .boldOpaque
+        let icon = model.appIcons[item.cell]
+        // An app's picture sits just inside the glass edge, as if under it.
+        let picture = glass ? shape.inset(by: WandCardGlass.pictureInset) : shape
+        // A full-strength border would cover the glass edge. The selected
+        // card keeps its own.
+        let edge = glass && !selected
+
         ZStack {
-            shape.fill(cardFill(fill, selected: selected, strong: isReview || colors.usesStrongDestinationFill))
-            if let icon = model.appIcons[item.cell] {
+            if glass {
+                if icon == nil {
+                    WandGlassFill(shape: shape, color: fill, isStrong: isReview || colors.usesStrongDestinationFill)
+                } else {
+                    shape.fill(fill.opacity(WandCardGlass.action.rim))
+                }
+            } else {
+                shape.fill(cardFill(fill, selected: selected, strong: isReview || colors.usesStrongDestinationFill))
+            }
+            if let icon {
                 Image(nsImage: icon)
                     .resizable()
                     .interpolation(.high)
@@ -215,16 +353,18 @@ private struct WandRadialCard: View {
                     .saturation(1.35)
                     .contrast(1.08)
                     .blur(radius: ModeHUDAppBackdropMetrics.blurRadius)
-                    .clipShape(shape)
-                shape.fill(Color.black.opacity(0.28))
-                shape.fill(fill.opacity(0.18))
+                    .clipShape(picture)
+                    .opacity(glass ? WandCardGlass.action.middle : 1)
+                picture.fill(Color.black.opacity(0.28))
+                picture.fill(fill.opacity(0.18))
             }
             if isReview {
                 shape.fill(Color(wheel: item.accent).opacity(0.12))
                 shape.strokeBorder(Color(wheel: item.accent).opacity(0.7), lineWidth: 1.5)
             }
             motif(ink: WandMotifInk(fill: reviewSelected || isReview ? item.accent : colors.fill, foregroundIsDark: foregroundIsDark))
-            shape.strokeBorder(Color(wheel: colors.border).opacity(border.opacity), lineWidth: border.lineWidth)
+            shape.strokeBorder(Color(wheel: colors.border).opacity(border.opacity * (edge ? 0.7 : 1)),
+                               lineWidth: border.lineWidth * (edge ? 0.6 : 1))
             if reviewSelected {
                 shape.strokeBorder(Color(wheel: item.accent), lineWidth: 5)
                     .shadow(color: Color(wheel: item.accent).opacity(0.6), radius: 6)
@@ -262,8 +402,8 @@ private struct WandRadialCard: View {
 
     /// Each title line is drawn as planned: whole words, the authored
     /// capitalization (easier to read than capitals at this size), and room
-    /// already checked against the card's real shape. The printed label stays
-    /// underneath, including any repair marker.
+    /// already checked against the card's real shape. The icons, caption or
+    /// printed label take the place the plan gave them.
     @ViewBuilder
     private func label(foreground: Color, reviewSelected: Bool, foregroundIsDark: Bool) -> some View {
         if let text {
@@ -303,10 +443,7 @@ private struct WandRadialCard: View {
                 }
                 Group {
                     if text.labelStyle == .symbol {
-                        Image(systemName: text.label.text)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: WandCardTypography.iconWidth, height: WandCardTypography.iconHeight)
+                        WandCardIconRow(icons: text.icons, height: text.iconHeight, appIcon: model.appIcons[item.cell])
                     } else {
                         Text(text.label.text)
                             .font(text.labelStyle == .caption
@@ -323,7 +460,7 @@ private struct WandRadialCard: View {
                     .position(drawn(text.label.center, in: text))
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text([header ?? "", item.accessibilityDescription(on: model.source), text.labelStyle == .caption && text.label.text == ModeHUDCopy.wandDoubleClickCloseHint ? text.label.text : ""]
+            .accessibilityLabel(Text([header ?? "", WandRadialWheel.spokenTitle(for: item, on: model.source), text.labelStyle == .caption && text.label.text == ModeHUDCopy.wandDoubleClickCloseHint ? text.label.text : ""]
                 .filter { !$0.isEmpty }.joined(separator: ". ")))
         }
     }
@@ -340,6 +477,66 @@ private struct WandRadialCard: View {
             return strong ? color : color.opacity(selected ? 0.58 : 0.24)
         case .boldOpaque:
             return color
+        }
+    }
+}
+
+// MARK: - Icons
+
+/// A card's pictures, exactly as wide and tall as the plan measured them.
+///
+/// Solid shapes in the card's own ink: from the sofa a filled picture is
+/// recognised before a thin outline, and one ink keeps its contrast on every
+/// card colour. SF Symbols are set by point size, never stretched to a box,
+/// so a wide keyboard and a narrow pin keep the same line weight.
+private struct WandCardIconRow: View {
+    let icons: [WandCardIcon]
+    let height: CGFloat
+    let appIcon: NSImage?
+
+    var body: some View {
+        HStack(spacing: height * WandCardIcon.rowGap) {
+            ForEach(Array(icons.enumerated()), id: \.offset) { _, icon in
+                HStack(spacing: height * WandCardIcon.motionGap) {
+                    picture(icon)
+                        .frame(width: WandCardIcon.boxWidth(height: height), height: height)
+                    if let motion = icon.motion {
+                        // Smaller than its picture: it says how to move, once
+                        // the picture has said what moves.
+                        Image(systemName: WandCardIcon.symbol(for: motion))
+                            .font(.system(size: height * 0.5, weight: .heavy))
+                            .frame(width: icon.motionWidth(height: height), height: height)
+                    }
+                }
+            }
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder
+    private func picture(_ icon: WandCardIcon) -> some View {
+        if icon.style == .app, let appIcon {
+            // The crisp icon over its own blurred artwork. macOS app icons
+            // carry a clear margin, so grow the image until the art itself is
+            // as tall as the other pictures.
+            Image(nsImage: appIcon)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: height * 1.22, height: height * 1.22)
+        } else if icon.style == .key {
+            // The mark is cut out of a solid key, so the card shows through.
+            ZStack {
+                RoundedRectangle(cornerRadius: height * 0.24, style: .continuous)
+                    .frame(width: WandCardIcon.boxWidth(height: height) * 0.96, height: height * 0.92)
+                Image(systemName: icon.symbol)
+                    .font(.system(size: height * 0.6, weight: .bold))
+                    .blendMode(.destinationOut)
+            }
+            .compositingGroup()
+        } else {
+            Image(systemName: icon.symbol)
+                .font(.system(size: height * 0.86, weight: .semibold))
         }
     }
 }
@@ -565,7 +762,10 @@ enum WandAdjustArrowPlacement {
         }
         let axis = horizontal ? CGPoint(x: 1, y: 0) : CGPoint(x: 0, y: 1)
         let across = CGPoint(x: axis.y, y: axis.x)
-        let rows = text.map(drawnRows) ?? []
+        let titles = text.map(drawnRows) ?? []
+        // The card's picture is as important to keep clear as its words. A
+        // tight card that cannot clear both still never covers the words.
+        var rows = titles + (text.flatMap(iconRow).map { [$0] } ?? [])
         func clear(_ point: CGPoint) -> Bool { rows.allSatisfy { $0.distance(to: point) >= textClearance } }
         func widest(around centre: CGPoint, needsClearance: Bool) -> Points? {
             var offset = maximumOffset
@@ -608,8 +808,6 @@ enum WandAdjustArrowPlacement {
         // direction, nearest first. Where the title fills the card across
         // too (a long single row near the rim), the pair may sit off the
         // title's middle, nearest first. The first clear pair wins.
-        let titleCentre = rows.map(\.centre).reduce(CGPoint.zero) { CGPoint(x: $0.x + $1.x, y: $0.y + $1.y) }
-        let start = CGPoint(x: titleCentre.x / CGFloat(rows.count), y: titleCentre.y / CGFloat(rows.count))
         var shifts: [CGPoint] = []
         var shift: CGFloat = 0
         while shift <= maximumShift {
@@ -623,16 +821,24 @@ enum WandAdjustArrowPlacement {
             }
         }
         grid.sort { hypot($0.x, $0.y) < hypot($1.x, $1.y) }
-        var found: Points?
-        for (index, offset) in (shifts + grid).enumerated() {
-            let centre = CGPoint(x: start.x + axis.x * offset.x + across.x * offset.y,
-                                 y: start.y + axis.y * offset.x + across.y * offset.y)
-            // Off-centre pairs must still read as a pair, not two stray chevrons.
-            if let points = widest(around: centre, needsClearance: true),
-               index < shifts.count || hypot(points.positive.x - points.negative.x, points.positive.y - points.negative.y) >= 2 * pairedOffset {
-                found = points
-                break
+        func search() -> Points? {
+            let sum = rows.map(\.centre).reduce(CGPoint.zero) { CGPoint(x: $0.x + $1.x, y: $0.y + $1.y) }
+            let start = CGPoint(x: sum.x / CGFloat(rows.count), y: sum.y / CGFloat(rows.count))
+            for (index, offset) in (shifts + grid).enumerated() {
+                let centre = CGPoint(x: start.x + axis.x * offset.x + across.x * offset.y,
+                                     y: start.y + axis.y * offset.x + across.y * offset.y)
+                // Off-centre pairs must still read as a pair, not two stray chevrons.
+                if let points = widest(around: centre, needsClearance: true),
+                   index < shifts.count || hypot(points.positive.x - points.negative.x, points.positive.y - points.negative.y) >= 2 * pairedOffset {
+                    return points
+                }
             }
+            return nil
+        }
+        var found = search()
+        if found == nil, !titles.isEmpty, titles.count < rows.count {
+            rows = titles
+            found = search()
         }
         let result = found ?? widest(around: middle, needsClearance: false)
         if cache.count > 64 { cache.removeAll() }
@@ -667,6 +873,13 @@ enum WandAdjustArrowPlacement {
             Row(centre: text.drawn(line.center), halfWidth: line.measured / 2,
                 halfHeight: text.titleSize * 0.5, rotation: text.rotation)
         }
+    }
+
+    /// The card's icons as one box, nil on a card without any.
+    static func iconRow(_ text: WandCardText) -> Row? {
+        guard text.labelStyle == .symbol, text.label.measured > 0 else { return nil }
+        return Row(centre: text.drawn(text.label.center), halfWidth: text.label.measured / 2,
+                   halfHeight: text.iconHeight / 2, rotation: text.rotation)
     }
 
     /// Arrow brightness, 0.3 at rest: the side the wand is travelling toward

@@ -129,6 +129,131 @@ enum WandWheelMask {
     }
 }
 
+// MARK: - Liquid Glass cards
+
+/// Ethan: "make sure that all the HUD items are slightly translucent and use
+/// the native liquid glass effect that melds liquidy with the background and
+/// then the edges ... just like warp the text".
+///
+/// Two things hid the glass before. Every card was painted fully opaque over
+/// it, and one square sheet was cut into cards, so macOS bent the light at the
+/// square's edge and never at a card's. Now each card is its own piece of
+/// glass, and its colour thins out towards the edge where the bending happens.
+/// The middle keeps enough colour for the words to stay readable.
+/// — Claude Opus 5.6
+enum WandCardGlass {
+    /// The clearer edge, in wheel points. Words and icons stay inside it.
+    static let rimWidth: CGFloat = 9
+    /// A few plain fills soften that edge. A blur here would cost a filter on
+    /// every card for the whole time the HUD is open.
+    static let steps = 3
+    /// How far an app's picture stops short of the card's edge.
+    static let pictureInset: CGFloat = 6
+    /// Colour covering the edge, then the middle.
+    static let action = (rim: 0.30, middle: 0.70)
+    /// Mode tiles and review cards carry coloured or dark ink that was chosen
+    /// for a solid fill, so they stay closer to solid.
+    static let strong = (rim: 0.45, middle: 0.84)
+
+    /// Older macOS, offscreen renders, Reduce Transparency and Increase
+    /// Contrast all keep the solid cards.
+    static func isOn(native: Bool, reduceTransparency: Bool, increasedContrast: Bool) -> Bool {
+        guard native, !reduceTransparency, !increasedContrast else { return false }
+        if #available(macOS 26.0, *) { return true }
+        return false
+    }
+
+    /// The opacity of each stacked step that takes `rim` up to `middle`.
+    static func stepOpacity(rim: Double, middle: Double) -> Double {
+        1 - pow((1 - middle) / (1 - rim), 1 / Double(steps))
+    }
+}
+
+/// A card's colour over its glass: clear at the edge, fuller in the middle.
+struct WandGlassFill: View {
+    let shape: WandCardShape
+    let color: Color
+    let isStrong: Bool
+
+    var body: some View {
+        let cover = isStrong ? WandCardGlass.strong : WandCardGlass.action
+        let step = WandCardGlass.stepOpacity(rim: cover.rim, middle: cover.middle)
+        ZStack {
+            shape.fill(color.opacity(cover.rim))
+            ForEach(1...WandCardGlass.steps, id: \.self) { index in
+                shape.inset(by: WandCardGlass.rimWidth * CGFloat(index) / CGFloat(WandCardGlass.steps))
+                    .fill(color.opacity(step))
+            }
+        }
+    }
+}
+
+/// One card's place in the glass layer. No wedge means the centre disc.
+struct WandGlassCard: Identifiable, Equatable {
+    let id: Int
+    let wedge: WandWedge?
+    /// The card's own bounds in the wheel frame.
+    let frame: CGRect
+    let pose: WandCardLift.Pose
+}
+
+/// A card's outline moved into its own small frame, so each piece of glass
+/// covers its card and not the whole wheel.
+struct WandGlassCardShape: Shape {
+    let wedge: WandWedge?
+    let frame: CGRect
+    let wheelSize: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let wheel = CGRect(x: 0, y: 0, width: wheelSize, height: wheelSize)
+        let card = wedge.map { WandWedgeShape(wedge: $0).path(in: wheel) }
+            ?? WandCenterDiscShape(radius: WandWheelMetrics.centerRadius).path(in: wheel)
+        return card.offsetBy(dx: rect.minX - frame.minX, dy: rect.minY - frame.minY)
+    }
+}
+
+/// One native glass piece per card, all in one container so macOS samples the
+/// desktop once for the set. No spacing: neighbours keep their gaps at rest,
+/// and a raised card may only meld with one it actually touches.
+///
+/// A lift moves and scales the finished glass with the card's own pose and
+/// spring. It never rebuilds an outline, and comparing the cards means small
+/// aiming movements within a card do no work here at all.
+@available(macOS 26.0, *)
+struct WandLiquidGlassCards: View, Equatable {
+    let cards: [WandGlassCard]
+    let size: CGFloat
+    let reduceMotion: Bool
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.cards == rhs.cards && lhs.size == rhs.size && lhs.reduceMotion == rhs.reduceMotion
+    }
+
+    var body: some View {
+        GlassEffectContainer(spacing: 0) {
+            ZStack {
+                ForEach(cards) { card in
+                    // Regular, like the Dock: its frosting keeps words readable
+                    // over a busy page, and its edge still bends what's behind.
+                    Color.clear
+                        .frame(width: card.frame.width, height: card.frame.height)
+                        .glassEffect(.regular, in: WandGlassCardShape(wedge: card.wedge, frame: card.frame, wheelSize: size))
+                        // A new page's glass appears with its card, never after it.
+                        .glassEffectTransition(.identity)
+                        .position(x: card.frame.midX, y: card.frame.midY)
+                        .wandCardLift(card.pose, reduceMotion: reduceMotion)
+                }
+            }
+            .frame(width: size, height: size)
+        }
+        // Most words are white, so keep the glass dark over a white page too.
+        .environment(\.colorScheme, .dark)
+        .frame(width: size, height: size)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Backing
 
 /// Ethan: each wedge's background "should still be as if it were on top of
