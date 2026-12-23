@@ -1778,6 +1778,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                             targetDisplayName: target.displayName
                         )
                     case .holdYouTubeDoubleSpeed:
+                        // A Wand can pass through the wedge twice in one
+                        // stroke. That is not a mouse double-click to lock 2×.
+                        if source == .wand, phase == .press {
+                            return self.chromeYouTubeSpeedHoldController.beginMomentaryHold(source: source)
+                        }
                         return self.chromeYouTubeSpeedHoldController.handle(
                             source: source,
                             phase: phase

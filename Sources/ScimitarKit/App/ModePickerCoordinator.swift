@@ -224,7 +224,7 @@ public final class ModePickerCoordinator {
             enter(source: command.source)
         case .openAppSpecific:
             guard command.phase == .press, !isActive else { return }
-            enterAppSpecific(source: command.source)
+            enterAppSpecific(source: command.source, fromWandHome: command.source == .wand)
         case .openKeys:
             guard command.phase == .press else { return }
             enterKeys(source: command.source)
@@ -303,6 +303,10 @@ public final class ModePickerCoordinator {
     /// Opens the current frontmost app directly from top-level physical cell 2.
     /// The HUD follows later app activations until the user opens the manual selector.
     public func enterAppSpecific(source: MouseSource) {
+        enterAppSpecific(source: source, fromWandHome: false)
+    }
+
+    private func enterAppSpecific(source: MouseSource, fromWandHome: Bool) {
         guard !isActive else { return }
         let context = resolveFrontmostApp?() ?? FrontmostAppModeContext(
             target: nil,
@@ -310,7 +314,9 @@ public final class ModePickerCoordinator {
             bundleIdentifier: nil
         )
         activate(source: source, page: .appSpecific, definition: context.definition,
-                 target: context.target, followsFrontmost: true)
+                 target: context.target, followsFrontmost: true,
+                 pointerFocus: fromWandHome ? .init(cell: WandSelectionController.startCell(for: .appSpecific)) : nil,
+                 fromWandHome: fromWandHome)
         log.info("Following frontmost app: \(context.displayName)")
     }
 
@@ -344,7 +350,8 @@ public final class ModePickerCoordinator {
         target: AppSpecificTarget? = nil,
         followsFrontmost: Bool = false,
         wandHome: Bool = false,
-        pointerFocus initialPointerFocus: ModeHUDPointerFocus? = nil
+        pointerFocus initialPointerFocus: ModeHUDPointerFocus? = nil,
+        fromWandHome: Bool = false
     ) {
         do {
             try lease.activate()
@@ -357,8 +364,14 @@ public final class ModePickerCoordinator {
         isLegendVisible = true
         self.source = source
         self.page = page
-        navigationPath = [page]
-        wandParents = []
+        // Top right is the same HUD one page in. Present it once, with
+        // the same return path as choosing Current app from home.
+        navigationPath = fromWandHome ? [.modes, page] : [page]
+        wandParents = fromWandHome ? [
+            WandParentPage(page: .modes, isWandHome: true, navigationPath: [.modes],
+                           appSpecificDefinition: nil, appSpecificTarget: nil, followsFrontmostApp: false,
+                           chromeWebsitesParentDefinition: nil, openingCell: .frontmostAppModeSelector)
+        ] : []
         pageGeneration &+= 1
         appSpecificDefinition = definition
         // The first snapshot and entry callbacks need the same app/source
@@ -1139,7 +1152,25 @@ public final class ModePickerCoordinator {
         if isLegendVisible, page != .keypad { hud.update(snapshot()) }
     }
 
+    // Ethan's “holding ... while hovering over it” lasts exactly as long
+    // as the HUD button and the card coincide. Never release through a
+    // retargeted cell in a different app. A rejected start is not retried
+    // by every motion packet.
+    private var speedCardHeld = false
+    @discardableResult
+    public func setWandHeldCard(_ cell: PhysicalCell?, at time: TimeInterval) -> Bool {
+        let speed = ChromeModeAction.holdYouTubeDoubleSpeed.cell
+        let over = cell == speed && isActive && isLegendVisible && source == .wand
+            && page == .appSpecific && appSpecificTarget == .chrome
+        if over != speedCardHeld {
+            speedCardHeld = over
+            _ = onAppSpecificInput?(.wand, .chrome, speed, over ? .press : .release, time)
+        }
+        return over
+    }
+
     private func clearWheelControl() {
+        if speedCardHeld { setWandHeldCard(nil, at: ProcessInfo.processInfo.systemUptime) }
         didTogglePinDuringHold = false
         guard let source, activeWheelControl != nil else {
             activeWheelControl = nil

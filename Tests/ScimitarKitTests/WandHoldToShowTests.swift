@@ -47,6 +47,131 @@ final class WandHoldToShowTests: XCTestCase {
         control.onSwitchAppStep = { [unowned self] in switchSteps.append($0); return true }
     }
 
+    // MARK: Current app from the top-right Wand key
+
+    private func holdCurrentApp() -> String {
+        control.handle(.init(.appSpecific, id: nextID("current")))
+        return hold()
+    }
+
+    func testTopRightHoldKeepsDotsUntilARealCentrePressOrDismiss() {
+        let id = holdCurrentApp()
+        let centre = PhysicalCell.frontmostAppModeSelector
+        XCTAssertEqual(target.pointerFocus?.cell, centre)
+        releaseHold(id)
+        XCTAssertTrue(control.isOpen)
+        XCTAssertEqual(target.page, .appSpecific)
+        XCTAssertEqual(target.pointerFocus?.isArmed, true)
+        let passive = nextID("hover")
+        control.handle(.init(.hover, id: passive))
+        control.handle(.init(.motion, id: passive, sequence: 1, x: 0.02, y: 0))
+        XCTAssertEqual(target.pointerFocus?.isArmed, true)
+        aim(passive, at: ChromeModeAction.newTab.cell, sequence: 2)
+        XCTAssertEqual(target.pointerFocus?.isArmed, false)
+        control.handle(.init(.motion, id: passive, sequence: 3))
+        XCTAssertEqual(target.pointerFocus?.cell, centre)
+        XCTAssertEqual(target.pointerFocus?.isArmed, true)
+        releaseHold(hold())
+        XCTAssertTrue(target.isWandHome)
+        XCTAssertEqual(target.pointerFocus?.cell, centre)
+        XCTAssertTrue(homeActions.isEmpty)
+        control.handle(.init(.dismiss, id: nextID("dismiss")))
+        XCTAssertFalse(control.isOpen)
+    }
+
+    func testTopRightAimingBackToCentreAndUnsupportedAppStayOpen() {
+        let id = holdCurrentApp()
+        aim(id, at: ChromeModeAction.newTab.cell)
+        control.handle(.init(.motion, id: id, sequence: 2))
+        releaseHold(id)
+        XCTAssertEqual(target.pointerFocus?.isArmed, true)
+        target.resolveFrontmostApp = { FrontmostAppModeContext(target: nil, displayName: "Other", bundleIdentifier: nil) }
+        releaseHold(holdCurrentApp())
+        XCTAssertTrue(control.isOpen)
+        XCTAssertEqual(target.pointerFocus?.isArmed, true)
+    }
+
+    func testTopRightOrdinaryChoiceAndAdjustableCardStillWork() {
+        var presses: [PhysicalCell] = []
+        target.onAppSpecificInput = { _, _, cell, phase, _ in
+            if phase == .press { presses.append(cell) }
+            return true
+        }
+        let id = holdCurrentApp()
+        aim(id, at: ChromeModeAction.newTab.cell)
+        releaseHold(id)
+        XCTAssertEqual(presses, [ChromeModeAction.newTab.cell])
+        XCTAssertTrue(control.isOpen)
+        frontmost = .codex
+        let next = holdCurrentApp()
+        let speed = PhysicalCell.all.first { WheelChordControl.appSpecificControl(for: .codex, cell: $0) == .codexResponseSpeed }!
+        aim(next, at: speed)
+        releaseHold(next)
+        XCTAssertEqual(target.pointerFocus?.adjustment?.isHeld, false)
+        XCTAssertTrue(wheelChanges.compactMap { $0 }.isEmpty)
+    }
+
+    func testChromeTwoTimesFollowsTheHeldOutlineAndReleasesOnce() {
+        var phases: [ModePickerCommand.Phase] = []
+        let card = ChromeModeAction.holdYouTubeDoubleSpeed.cell
+        target.onAppSpecificInput = { source, app, cell, phase, _ in
+            XCTAssertEqual(source, .wand)
+            XCTAssertEqual(app, .chrome)
+            XCTAssertEqual(cell, card)
+            phases.append(phase)
+            return true
+        }
+        let id = holdCurrentApp()
+        aim(id, at: card)
+        XCTAssertEqual(phases, [.press])
+        control.handle(.init(.qualify, id: id, sequence: 2))
+        XCTAssertEqual(phases, [.press])
+        control.handle(.init(.motion, id: id, sequence: 3))
+        XCTAssertEqual(phases, [.press, .release])
+        aim(id, at: card, sequence: 4)
+        XCTAssertEqual(phases, [.press, .release, .press])
+        releaseHold(id)
+        XCTAssertEqual(phases, [.press, .release, .press, .release])
+        XCTAssertTrue(control.isOpen)
+        let hover = nextID("hover")
+        control.handle(.init(.hover, id: hover))
+        control.handle(.init(.motion, id: hover, sequence: 1))
+        XCTAssertEqual(phases.count, 4)
+        let held = hold()
+        XCTAssertEqual(phases.last, .press)
+        tap(held)
+        XCTAssertEqual(phases.count, 6)
+        XCTAssertEqual(phases.last, .release)
+    }
+
+    func testChromeTwoTimesStopsOnLostParkDismissRetargetAndTimeout() {
+        let card = ChromeModeAction.holdYouTubeDoubleSpeed.cell
+        var phases: [ModePickerCommand.Phase] = []
+        target.onAppSpecificInput = { _, app, cell, phase, _ in
+            XCTAssertEqual(app, .chrome)
+            XCTAssertEqual(cell, card)
+            phases.append(phase)
+            return true
+        }
+        for reason in ["lost", "dismiss", "focus", "timeout", "lock"] {
+            phases.removeAll()
+            let id = holdCurrentApp()
+            aim(id, at: card)
+            XCTAssertEqual(phases, [.press])
+            switch reason {
+            case "lost": control.handle(.init(.hover, id: nextID("hover")))
+            case "dismiss": control.handle(.init(.dismiss, id: nextID("dismiss")))
+            case "timeout": clock.advance(by: 1.2); tick.fire()
+            case "lock": allowed = false; tick.fire(); allowed = true
+            default:
+                target.updateFrontmostApp(FrontmostAppModeContext(target: .codex, displayName: "Codex", bundleIdentifier: nil))
+                releaseHold(id)
+            }
+            XCTAssertEqual(phases, [.press, .release], reason)
+            control.reset()
+        }
+    }
+
     // MARK: Receiver-shaped helpers
 
     private func nextID(_ phase: String) -> String { counter += 1; return "\(phase)-\(counter)-wand" }

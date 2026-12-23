@@ -716,12 +716,15 @@ public protocol WandModeControlling: AnyObject {
     /// The wand-adjustable wheel control a wand press on `cell` would hold on
     /// the visible page, or nil. A query only: it presses nothing.
     func wandAdjustableControl(for cell: PhysicalCell) -> WheelChordControl?
+    /// Only an actual held selection can operate a momentary card.
+    @discardableResult func setWandHeldCard(_ cell: PhysicalCell?, at time: TimeInterval) -> Bool
     /// The submenu to reopen after an ordinary action hid the HUD.
     func wandJourneyBookmark() -> WandJourneyBookmark?
     func restoreWandJourney(_ mark: WandJourneyBookmark) -> Bool
 }
 
 public extension WandModeControlling {
+    @discardableResult func setWandHeldCard(_ cell: PhysicalCell?, at time: TimeInterval) -> Bool { false }
     var wandReviewAvailable: Bool { false }
     func setWandReviewSelection(_ cell: PhysicalCell?) {}
     func concealWandHUD() {}

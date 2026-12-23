@@ -124,6 +124,7 @@ public final class WandPersistentController {
         var received:TimeInterval
         var navigation:WandRadialNavigator?
         var passiveNavigation=false
+        var overMomentaryCard=false
         let cell:PhysicalCell
         let pageGeneration:UInt64
         /// A held adjustment (wheel card) or the held Switch App chooser.
@@ -151,7 +152,7 @@ public final class WandPersistentController {
     /// The selected (dotted) card. Nothing is pressed while it waits.
     private struct ArmedCard: Equatable {
         let cell:PhysicalCell
-        // nil is home Switch App armed for its next real hold.
+        // nil marks the opening centre, ready for the next real press.
         let control:WheelChordControl?
         let pageGeneration:UInt64
     }
@@ -224,6 +225,7 @@ public final class WandPersistentController {
         self.target=target;self.scheduler=scheduler;self.clock=clock;self.allowed=allowed
     }
     private func clearGesture() {
+        if hold?.overMomentaryCard == true {target.setWandHeldCard(nil,at:clock.now)}
         hold=nil;armed=nil;pending=nil;consumeNextTerminal=false;openingPress=false;gestureOpenedHUD=false;tapOnlyReopened=false
     }
     public func reset(reason:ModePickerExitReason = .shuttingDown) {
@@ -323,7 +325,7 @@ public final class WandPersistentController {
             target.handle(.init(action:.openAppSpecific,source:.wand,physicalCell:.frontmostAppModeSelector,phase:.press),inputTime:clock.now)
             ownsHUD=target.isActive
             selected=WandSelectionController.startCell(for:target.page)
-            if ownsHUD {target.setPointerFocus(.init(cell:selected));startWatchdog()}
+            if ownsHUD {openingPress=true;target.setPointerFocus(.init(cell:selected));startWatchdog()}
             return
         }
         if command.phase == .open {
@@ -369,6 +371,7 @@ public final class WandPersistentController {
             if let stale=hold {
                 hold=nil
                 if stale.pressed {releasePress(stale)}
+                if stale.overMomentaryCard {target.setWandHeldCard(nil,at:clock.now)}
             }
             selected=target.pointerFocus?.cell ?? selected
             if command.phase == .press, target.isWandHome, selectedReviewMode != nil, let pinned=pinnedReviewCell {selected=pinned}
@@ -419,9 +422,11 @@ public final class WandPersistentController {
                 beginAdjust(command,cell:selected,control:control,fromDotted:false)
                 break
             }
-            hold=Hold(id:command.id,sequence:command.sequence,received:clock.now,
-                      navigation:WandRadialNavigator(layout:target.wandRadialLayout,start:selected),
-                      cell:selected,pageGeneration:target.pageGeneration)
+            var aiming=Hold(id:command.id,sequence:command.sequence,received:clock.now,
+                            navigation:WandRadialNavigator(layout:target.wandRadialLayout,start:selected),
+                            cell:selected,pageGeneration:target.pageGeneration)
+            aiming.overMomentaryCard=target.setWandHeldCard(selected,at:clock.now)
+            hold=aiming
         case .qualify:
             guard var current=hold, current.held, current.id == command.id, command.sequence > current.sequence else { return }
             current.sequence=command.sequence;current.received=clock.now
@@ -449,6 +454,9 @@ public final class WandPersistentController {
                     nav=reseated
                 }
                 nav.apply(deltaX:dx,deltaY:dy);current.navigation=nav;selected=nav.focusedCell
+                if current.held {
+                    current.overMomentaryCard=target.setWandHeldCard(selected,at:clock.now)
+                }
                 target.setPointerFocus(armedPresentation(nav.pointerFocus))
             } else if current.adjusting, current.control == nil {
                 guard target.pageGeneration == current.pageGeneration, target.isWandHome else {break}
@@ -551,6 +559,12 @@ public final class WandPersistentController {
 
     /// A gesture's stream ended (its park, or proof that it was lost).
     private func endHold(_ current:Hold) {
+        if current.overMomentaryCard {
+            consumeNextTerminal=true
+            target.setWandHeldCard(nil,at:clock.now)
+            keepOutline(after:selected,generation:current.pageGeneration)
+            return
+        }
         if current.passiveNavigation {
             keepOutline(after:selected,generation:current.pageGeneration)
             return
@@ -659,7 +673,7 @@ public final class WandPersistentController {
     private func choose(_ cell:PhysicalCell) {
         let generation=target.pageGeneration
         armed=nil;pending=nil
-        if target.isWandHome, cell == .switchApp {
+        if isOpeningCentre(cell), target.isWandHome || gestureOpenedHUD {
             armed=ArmedCard(cell:cell,control:nil,pageGeneration:generation)
             hold=nil
             // Marching dashes: armed for the next real hold. Nothing is held.
@@ -709,11 +723,18 @@ public final class WandPersistentController {
         keepOutline(after:cell,generation:generation)
     }
 
+    // The opening hold points at the centre before any choice. On the
+    // current app page that card is Back. Only a later press should use it.
+    private func isOpeningCentre(_ cell: PhysicalCell) -> Bool {
+        if target.isWandHome {return cell == .switchApp}
+        return target.page == .appSpecific && cell == target.wandRadialLayout.center
+    }
+
     private func liveArmedCard() -> ArmedCard? {
         guard let card=armed else {return nil}
         // A page change or frontmost-app retarget clears the selection.
         guard target.pageGeneration == card.pageGeneration,
-              card.control == nil ? target.isWandHome && card.cell == .switchApp
+              card.control == nil ? isOpeningCentre(card.cell)
                                   : target.wandAdjustableControl(for:card.cell) == card.control else {
             armed=nil
             return nil
@@ -802,11 +823,10 @@ public final class WandPersistentController {
         target.setPointerFocus(armedPresentation(.init(cell:selected)))
     }
 
-    /// Home Switch App armed by a held release keeps its marching outline
-    /// whenever the outline rests on it; elsewhere aiming looks ordinary.
+    /// The opening centre keeps its dots when the outline returns to it.
     private func armedPresentation(_ focus:ModeHUDPointerFocus) -> ModeHUDPointerFocus {
-        guard focus.adjustment == nil, focus.cell == .switchApp, let card=armed, card.control == nil,
-              target.isWandHome, target.pageGeneration == card.pageGeneration else { return focus }
+        guard focus.adjustment == nil, let card=armed, card.control == nil, card.cell == focus.cell,
+              isOpeningCentre(card.cell), target.pageGeneration == card.pageGeneration else { return focus }
         return .init(cell:focus.cell,isArmed:true,pullX:focus.pullX,pullY:focus.pullY,aim:focus.aim)
     }
     public func refreshContext(screenshotActive:Bool = false) {
