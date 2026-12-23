@@ -90,6 +90,11 @@ struct KeysModeActionExecutor {
         performMediaKey(Int32(NX_KEYTYPE_PLAY))
     }
 
+    // Share the system media-key poster with Next track and Play/Pause.
+    func performVolume(increase: Bool) -> Result<Void, KeysModeActionError> {
+        performMediaKey(Int32(increase ? NX_KEYTYPE_SOUND_UP : NX_KEYTYPE_SOUND_DOWN))
+    }
+
     private func performMediaKey(_ keyType: Int32) -> Result<Void, KeysModeActionError> {
         guard inputAllowed() else { return .failure(.inputBlocked) }
         guard accessibilityTrusted() else { return .failure(.accessibilityPermissionMissing) }

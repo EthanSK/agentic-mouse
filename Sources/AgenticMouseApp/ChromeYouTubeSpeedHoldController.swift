@@ -94,22 +94,11 @@ final class ChromeYouTubeSpeedHoldController {
             lastShortReleaseAt[source] = nil
             suppressedDoubleClickReleases.insert(source)
 
-            if isStickyLocked {
-                end(restorePlaybackRate: Self.normalPlaybackRate)
-                onStickyLockChange?(source, false)
-                return true
-            }
-
-            guard token == nil, heldSources.isEmpty else {
+            if !isStickyLocked && (token != nil || !heldSources.isEmpty) {
                 suppressedDoubleClickReleases.remove(source)
                 return beginMomentaryHold(source: source)
             }
-            guard beginLease() else {
-                return false
-            }
-            stickyLockSource = source
-            onStickyLockChange?(source, true)
-            return true
+            return toggleLock(source: source)
         }
 
         lastShortReleaseAt[source] = nil
@@ -118,6 +107,21 @@ final class ChromeYouTubeSpeedHoldController {
         }
 
         return beginMomentaryHold(source: source)
+    }
+
+    // A single Wand tap and a physical mouse double-click share one
+    // playback lease. An actual hold restores the original rate instead.
+    func toggleLock(source: MouseSource) -> Bool {
+        guard inputAllowed() else { return false }
+        if isStickyLocked {
+            end(restorePlaybackRate: Self.normalPlaybackRate)
+            onStickyLockChange?(source,false)
+            return true
+        }
+        guard token == nil, heldSources.isEmpty, beginLease() else { return false }
+        stickyLockSource=source
+        onStickyLockChange?(source,true)
+        return true
     }
 
     /// Shares the lease with Default's long hold without seeding Chrome's sticky double-click.
@@ -147,11 +151,8 @@ final class ChromeYouTubeSpeedHoldController {
             lastShortReleaseAt[source] = nil
         }
 
-        if isStickyLocked {
-            return
-        }
-
         heldSources.remove(source)
+        if isStickyLocked {return}
         guard heldSources.isEmpty else { return }
         end()
     }

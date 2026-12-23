@@ -250,8 +250,7 @@ public enum DefaultMapLegend {
                 title = ModeHUDCopy.screenshotActionTitle(state: screenshotActionState)
                 gesture = ModeHUDCopy.screenshotGesture(state: screenshotActionState)
             } else if cell == .keysModeEntry {
-                // Ethan calls the Home item "Keyboard"; the destination is still Keys mode.
-                title = "Keyboard"
+                title = source == .wand ? "Keys mode" : "Keyboard"
             } else if cell == .frontmostAppModeSelector {
                 title = frontmostAppContext?.definition.title ?? "App mode"
             } else if frontmostAppContext?.target == .vsCode,
@@ -263,10 +262,7 @@ public enum DefaultMapLegend {
                       cell == VSCodeModeAction.nextChange.cell {
                 title = source == .wand ? "Next change" : VSCodeModeAction.nextChange.title
             } else if source == .wand, cell == YouTubeVolumeModifierCommand.triggerCell {
-                // The wand sends plain Forward here; the 5 + 6 volume chord is
-                // physical-mouse only (Ethan, 2026-10-29: "Can we get rid of
-                // the forward and hold plus six for volume?").
-                title = "Forward"
+                title = ModeUtilityAction.selectAll.actionTitle
             } else if youtubeVolumeModifierActive && cell == YouTubeVolumeModifierCommand.triggerCell {
                 title = "YouTube Volume held"
             } else if youtubeVolumeModifierActive && cell == .youtubeScrubWheelControl {

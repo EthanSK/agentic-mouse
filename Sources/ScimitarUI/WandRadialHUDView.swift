@@ -22,14 +22,7 @@ struct WandRadialWheel: View {
         let plan = WandWheelPlan.plan(
             for: geometry,
             cards: Dictionary(model.legend.map {
-                // The measured title is exactly the drawn one, motion arrow
-                // included, so the cue never crowds an unmeasured wedge.
-                // Ethan: "we don't need to show the Corsair label thingies when
-                // in Magic Wand HUD mode". The wand has no printed buttons.
-                ($0.cell, WandWheelPlan.Entry(title: $0.displayTitle(on: model.source),
-                                              label: Self.caption(for: $0.cell, in: geometry.layout) ?? "",
-                                              labelStyle: .caption,
-                                              reservesArrows: $0.gesture?.isAvailable(on: model.source) == true))
+                ($0.cell, Self.entry(for: $0, in: geometry.layout))
             }, uniquingKeysWith: { first, _ in first }),
             locked: model.wandReviewSelection
         )
@@ -95,6 +88,53 @@ struct WandRadialWheel: View {
     /// open. Every page's centre carries it, so the open HUD itself owns the
     /// way out (also while Keys repeats keys, which once needed a separate
     /// floating "Double-click to exit" capsule over the HUD footer).
+    // Ethan wants the familiar key symbols from Keys mode wherever the
+    // action appears. Use the action name, never its reusable grid number.
+    // Measure the cue in the same plan as the words, so neither takes
+    // space from a neighbouring target. Keep the full spoken description.
+    static func entry(for item: ModeHUDLegendItem, in layout: WandRadialLayout) -> WandWheelPlan.Entry {
+        var title = item.displayTitle(on: .wand)
+        var label = caption(for: item.cell, in: layout) ?? ""
+        var style = WandCardText.LabelStyle.caption
+        // Narrow outer bands have room for a single line. Use text-style
+        // glyphs so the same measured font and foreground colour apply.
+        if layout.outerIndex(of: item.cell) != nil {
+            switch item.cell {
+            case .wandNextTrack: title = "⏭︎ Next"
+            case .wandUndo: title = "↶ Undo"
+            case .wandCopy: title = "⌘C Copy"
+            default: break
+            }
+        } else if layout.ringIndex(of: item.cell) != nil {
+            let parts = title.split(separator: " ", maxSplits: 1)
+            if parts.count == 2, let first = parts.first?.first, "⌘⇧⌫␣".contains(first) {
+                title = String(parts[1])
+                label = String(parts[0])
+            }
+            if item.cell == .wandCodexNewChat { title = "Codex chat" }
+            if let symbol = symbols[title], label.isEmpty || label.count == 1 {
+                label = symbol
+                style = .symbol
+            }
+        }
+        return .init(title: title, label: label, labelStyle: style,
+                     reservesArrows: item.gesture?.isAvailable(on: .wand) == true)
+    }
+
+    static let symbols = [
+        "Enter": "return", "Return": "return", "Space": "space", "Backspace": "delete.left",
+        "Hold Shift": "shift", "Arrows": "arrow.up.and.down.and.arrow.left.and.right",
+        "Keys mode": "keyboard", "Keypad": "square.grid.3x3", "Close": "xmark",
+        "Back": "arrow.left", "Forward": "arrow.right", "Save": "square.and.arrow.down",
+        "New chat": "square.and.pencil", "Codex chat": "square.and.pencil",
+        "Open side chat": "sidebar.right", "Voice mode": "waveform",
+        "Play/Pause": "playpause.fill", "YouTube −5s ↔": "gobackward.5",
+        "Copy / Paste ↕": "doc.on.doc", "Undo": "arrow.uturn.backward",
+        "Volume ↕ Brightness ↔": "speaker.wave.2.fill", "Brightness ↕": "sun.max.fill",
+        "Zoom ↕": "plus.magnifyingglass", "Utility modes": "slider.horizontal.3",
+        "Pin/Unpin": "pin", "Next track": "forward.end.fill", "Previous track": "backward.end.fill"
+    ]
+
     static func caption(for cell: PhysicalCell, in layout: WandRadialLayout) -> String? {
         layout.center == cell ? ModeHUDCopy.wandDoubleClickCloseHint : nil
     }
@@ -227,12 +267,21 @@ private struct WandRadialCard: View {
                         .rotationEffect(.radians(text.rotation))
                         .position(drawn(line.center, in: text))
                 }
-                Text(text.label.text)
-                    .font(text.labelStyle == .caption
+                Group {
+                    if text.labelStyle == .symbol {
+                        Image(systemName: text.label.text)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: WandCardTypography.iconWidth, height: WandCardTypography.iconHeight)
+                    } else {
+                        Text(text.label.text)
+                            .font(text.labelStyle == .caption
                           ? .system(size: WandCardTypography.captionSize, weight: .medium, design: .rounded)
                           : .system(size: WandCardTypography.labelSize, weight: .medium, design: .monospaced))
-                    .lineLimit(1)
-                    .minimumScaleFactor(text.labelStyle == .caption ? 1 : WandCardTypography.labelMinimumScale)
+                            .lineLimit(1)
+                            .minimumScaleFactor(text.labelStyle == .caption ? 1 : WandCardTypography.labelMinimumScale)
+                    }
+                }
                     .frame(width: text.label.room)
                     .foregroundStyle(foreground.opacity(text.labelStyle == .caption ? 0.82 : 1))
                     .modifier(WandCardTextHalo(foregroundIsDark: foregroundIsDark))
@@ -240,7 +289,7 @@ private struct WandRadialCard: View {
                     .position(drawn(text.label.center, in: text))
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text([header ?? "", item.accessibilityDescription(on: model.source), text.label.text]
+            .accessibilityLabel(Text([header ?? "", item.accessibilityDescription(on: model.source), text.labelStyle == .caption && text.label.text == ModeHUDCopy.wandDoubleClickCloseHint ? text.label.text : ""]
                 .filter { !$0.isEmpty }.joined(separator: ". ")))
         }
     }

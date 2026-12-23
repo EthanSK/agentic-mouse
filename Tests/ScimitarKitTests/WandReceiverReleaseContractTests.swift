@@ -6,7 +6,7 @@ import XCTest
 final class WandReceiverReleaseContractTests: XCTestCase {
     func testHeldReleaseUsesEveryOrdinaryHomeActionOnce() throws {
         for cell in [PhysicalCell.wandPlayPause, PhysicalCell(rawValue: 5)!,
-                     PhysicalCell(rawValue: 7)!, PhysicalCell(rawValue: 8)!] {
+                     PhysicalCell(rawValue: 7)!, .wandSpace, .wandNextTrack, .youtubeScrubWheelControl, .wandUndo, .wandCodexNewChat] {
             let fixture = Fixture()
             fixture.select(cell)
             XCTAssertEqual(fixture.actions, [cell])

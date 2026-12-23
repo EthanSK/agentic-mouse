@@ -103,10 +103,10 @@ final class WandRadialHUDTests: XCTestCase {
         XCTAssertEqual(layout.ring.last, .frontmostAppModeSelector, "the app card at 12 o'clock")
         XCTAssertEqual(layout.ring.firstIndex(of: .wandPlayPause), layout.ring.firstIndex(of: .modePickerEntry).map { $0 + 1 },
                        "Play/Pause stays immediately after Utility, clockwise")
-        XCTAssertEqual(layout.outer.map(\.cell), [.wandZoom, .wandSpace, .wandUndo].sorted {
+        XCTAssertEqual(layout.outer.map(\.cell), [.wandZoom, .wandSpeed, .wandNextTrack, .wandUndo].sorted {
             layout.outerIndex(of: $0)! < layout.outerIndex(of: $1)!
         }, "outer cards follow their parents clockwise")
-        XCTAssertEqual(Set(layout.outer.map(\.cell)), [.wandSpace, .wandUndo, .wandZoom])
+        XCTAssertEqual(Set(layout.outer.map(\.cell)), [.wandSpeed, .wandNextTrack, .wandUndo, .wandZoom])
         XCTAssertEqual(layout.ringIndex(of: .wandCodexNewChat), 8, "New Codex chat in Screenshot's old ring slot")
 
         // Ethan: "you don't want to break your muscle memory of like where
@@ -116,7 +116,7 @@ final class WandRadialHUDTests: XCTestCase {
         for index in layout.ring.indices {
             XCTAssertEqual(vsCode.angle(at: index), layout.angle(at: index), accuracy: 1e-12)
         }
-        XCTAssertEqual(Set(vsCode.outer.map(\.cell)), [.wandReviewChanges, .wandReviewFiles, .wandSpace, .wandUndo, .wandZoom])
+        XCTAssertEqual(Set(vsCode.outer.map(\.cell)), [.wandReviewChanges, .wandReviewFiles, .wandSpeed, .wandNextTrack, .wandUndo, .wandZoom])
         let app = try XCTUnwrap(vsCode.ringIndex(of: .frontmostAppModeSelector))
         let review = try XCTUnwrap(vsCode.outerIndex(of: .wandReviewChanges))
         let stage = try XCTUnwrap(vsCode.outerIndex(of: .wandReviewFiles))
@@ -133,22 +133,22 @@ final class WandRadialHUDTests: XCTestCase {
         let home = try homeSnapshot(frontmost: .chrome)
         let close = try XCTUnwrap(home.legend.first { $0.cell == .modeExit })
         XCTAssertEqual(close.actionTitle, "Close")
-        XCTAssertFalse(home.legend.contains { $0.actionTitle.contains("⌘") }, "no Hold Command on the wand HUD")
+        XCTAssertFalse(home.legend.contains { $0.actionTitle.contains("Hold ⌘") }, "no Hold Command on the wand HUD")
         let clip = try XCTUnwrap(home.legend.first { $0.cell == .clipboardWheelControl })
-        XCTAssertNil(clip.gesture?.click, "Space is its own outer card on the wand")
+        XCTAssertNil(clip.gesture?.click, "Space is its own ring card on the wand")
         XCTAssertFalse(clip.actionTitle.contains("Space"))
         XCTAssertEqual(home.legend.first { $0.cell == .wandSpace }?.actionTitle, "Space")
         XCTAssertEqual(home.legend.first { $0.cell == .wandUndo }?.actionTitle, "Undo")
-        // The wand sends plain Forward; the 5 + 6 volume chord is physical only.
-        XCTAssertEqual(home.legend.first { $0.cell == YouTubeVolumeModifierCommand.triggerCell }?.actionTitle, "Forward")
+        // The 5 + 6 volume chord is physical only.
+        XCTAssertEqual(home.legend.first { $0.cell == YouTubeVolumeModifierCommand.triggerCell }?.actionTitle, ModeUtilityAction.selectAll.actionTitle)
         // Ethan: "Make it taller and the text bigger so I can read it."
         let layout = try XCTUnwrap(home.wandRadialLayout)
         let geometry = WandWheelGeometry(layout: layout)
-        for cell in [PhysicalCell.wandUndo, .wandSpace] {
+        for cell in [PhysicalCell.wandUndo, .wandNextTrack, .wandSpeed] {
             let index = try XCTUnwrap(layout.outerIndex(of: cell))
             let wedge = geometry.outerWedge(at: index)
             XCTAssertGreaterThanOrEqual(wedge.outer - wedge.inner, 50)
-            let text = try XCTUnwrap(WandOuterCardText.layout(title: cell == .wandUndo ? "Undo" : "Space", wedge: wedge, lines: 1))
+            let text = try XCTUnwrap(WandOuterCardText.layout(title: cell == .wandUndo ? "Undo" : cell == .wandSpeed ? "2×" : "Next track", wedge: wedge, lines: 1))
             XCTAssertGreaterThanOrEqual(text.titleSize, 20, "readable outer text")
             XCTAssertLessThanOrEqual(wedge.outer + WandCardLift.rise, WandWheelMetrics.wheelSize / 2, "stays inside the fixed wheel frame")
         }
@@ -168,7 +168,7 @@ final class WandRadialHUDTests: XCTestCase {
         let keys = try childSnapshot(open: { self.select($0, 9) })
         let keysLayout = try XCTUnwrap(keys.wandRadialLayout)
         XCTAssertEqual(keysLayout.center, .modeExit)
-        XCTAssertEqual(keysLayout.ring.count % 2, 1, "Keys is an odd-count wheel: \(keysLayout.ring.count)")
+        XCTAssertEqual(keysLayout.ring, WandRingOrder.keys)
 
         let codex = try childSnapshot(open: { self.select($0, 2) }, frontmost: .codex)
         let codexLayout = try XCTUnwrap(codex.wandRadialLayout)
@@ -571,8 +571,7 @@ extension WandRadialHUDTests {
         guard let layout = snapshot.wandRadialLayout else { return "" }
         let geometry = WandWheelGeometry(layout: layout)
         let cards = Dictionary(snapshot.legend.map {
-            ($0.cell, WandWheelPlan.Entry(title: $0.displayTitle(on: .wand), label: WandRadialWheel.caption(for: $0.cell, in: layout) ?? "",
-                                          labelStyle: .caption, reservesArrows: $0.gesture?.isAvailable(on: .wand) == true))
+            ($0.cell, WandRadialWheel.entry(for: $0, in: geometry.layout))
         }, uniquingKeysWith: { first, _ in first })
         let plan = WandWheelPlan.plan(for: geometry, cards: cards)
         func describe(_ slot: String, _ cell: PhysicalCell, _ text: WandCardText?) -> String {
@@ -900,7 +899,7 @@ final class WandWheelTypographyTests: XCTestCase {
                 // Undo and Space reach 26+ pt; New Codex chat and the review
                 // pair are limited by their narrow sectors.
                 XCTAssertGreaterThanOrEqual(text.titleSize, card.height == .large ? 15 : 18, "\(name): \(card.cell) readable")
-                if [.wandUndo, .wandSpace].contains(card.cell) { XCTAssertGreaterThanOrEqual(text.titleSize, 26, "\(name): \(card.cell)") }
+                if [.wandUndo, .wandSpeed, .wandNextTrack].contains(card.cell) { XCTAssertGreaterThanOrEqual(text.titleSize, 26, "\(name): \(card.cell)") }
                 if text.rotation != 0 {
                     let options = WandOuterCardText.candidates(title: page.legend.first { $0.cell == card.cell }!.displayTitle(on: .wand),
                                                                wedge: wedge, lines: card.height == .large ? 2 : 1)
@@ -1308,9 +1307,7 @@ final class WandFinalVisualQATests: XCTestCase {
     private func plan(_ snapshot: ModeHUDSnapshot) -> (WandWheelGeometry, WandWheelPlan) {
         let geometry = WandWheelGeometry(layout: snapshot.wandRadialLayout!)
         let cards = Dictionary(snapshot.legend.map {
-            ($0.cell, WandWheelPlan.Entry(title: $0.displayTitle(on: .wand),
-                                          label: WandRadialWheel.caption(for: $0.cell, in: geometry.layout) ?? "",
-                                          labelStyle: .caption, reservesArrows: $0.gesture?.isAvailable(on: .wand) == true))
+            ($0.cell, WandRadialWheel.entry(for: $0, in: geometry.layout))
         }, uniquingKeysWith: { first, _ in first })
         return (geometry, WandWheelPlan.plan(for: geometry, cards: cards))
     }
@@ -1346,6 +1343,21 @@ final class WandFinalVisualQATests: XCTestCase {
                 guard let t = p.ring[i].text, let item = snapshot.legend.first(where: { $0.cell == cell }),
                       !item.displayTitle(on: .wand).contains(" "), !item.displayTitle(on: .wand).contains("/") else { continue }
                 XCTAssertEqual(t.lines.count, 1, "\(name): \(item.displayTitle(on: .wand)) stays one word on one row")
+            }
+        }
+    }
+
+    func testKeyAndMediaCuesUseRealSymbolsAndFitTheSameWedges() throws {
+        for symbol in Set(WandRadialWheel.symbols.values) {
+            XCTAssertNotNil(NSImage(systemSymbolName: symbol, accessibilityDescription: nil), symbol)
+        }
+        for snapshot in [page(.chrome), page(.chrome, open: [9]), page(.chrome, open: [12]), page(.codex, open: [2]), page(.chrome, open: [2]), page(.vsCode, open: [2])] {
+            let (geometry, plan) = plan(snapshot)
+            for (index, cell) in geometry.layout.ring.enumerated() {
+                let text = try XCTUnwrap(plan.ring[index].text)
+                guard text.labelStyle == .symbol else {continue}
+                XCTAssertGreaterThanOrEqual(text.label.room, WandCardTypography.iconWidth)
+                XCTAssertFalse(text.lines.isEmpty, "keep a readable name for \(cell)")
             }
         }
     }

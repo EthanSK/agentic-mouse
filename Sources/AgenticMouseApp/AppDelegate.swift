@@ -2139,13 +2139,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wandSelectionController = controller
         let persistent = WandPersistentController(target:coordinator,scheduler:DispatchTickScheduler(),clock:SystemMonotonicClock(),allowed:{[weak self] in self?.mouseCommandsAllowed == true})
         persistent.onAdjustStep = {[weak self] direction in self?.performWandAdjustStep(direction) ?? false}
+        // Keyboard actions can trigger AppKit's hide-while-typing behaviour.
+        // Clear that request on opening and after a key, never on gyro frames.
+        let showWandCursor = {
+            DispatchQueue.main.async {
+                NSCursor.setHiddenUntilMouseMoves(false)
+            }
+        }
+        persistent.onUse = { [weak self] cell,tap in
+            guard let self else {return}
+            showWandCursor()
+            Log(category:"wand-selection",sink:self.logSink).info("Wand HUD cell \(cell.rawValue) \(tap ? "tap" : "release")")
+        }
+        persistent.onDirectionalStep = { [weak self] step in
+            guard let self, self.mouseCommandsAllowed, AXIsProcessTrusted() else { return false }
+            switch step {
+            case .key(let key):
+                showWandCursor()
+                if case .success = self.keysModeActionExecutor.perform(key) {return true}
+            case .brightness(let increase):
+                if case .success = self.modeUtilityActionExecutor.perform(increase ? .increaseDisplayBrightness : .decreaseDisplayBrightness) {return true}
+            case .volume(let increase):
+                if case .success = self.keysModeActionExecutor.performVolume(increase:increase) {return true}
+            case .seek(let forward):
+                if case .success = self.modeUtilityActionExecutor.performYouTubeSeek(forward ? .forwardFiveSeconds : .backwardFiveSeconds) {return true}
+            }
+            self.modeHUDPresenters[.wand]?.flashProblem("Couldn’t send this step")
+            return false
+        }
         persistent.onAdjustRearm = {[weak self] in self?.wandVirtualWheel.rearmHoldAction()}
         persistent.onSwitchAppStep = {[weak self] direction in
             guard let self,self.mouseCommandsAllowed,AXIsProcessTrusted() else{return false}
             return self.wandHeldKeys.switchAppStep(direction)
         }
+        var showingWandHUD = false
         persistent.onContext = { [weak self, weak coordinator, weak persistent] active in
             guard let self else { return }
+            if active && !showingWandHUD { showWandCursor() }
+            showingWandHUD = active
             let selected = self.mouseCommandsAllowed ? persistent?.selectedReviewMode : nil
             self.wandReviewIndicator.update(mode:selected)
             // The Keys repeat hint is only true while the wand HUD is open,
@@ -2180,30 +2211,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if case .success = modeUtilityActionExecutor.perform(.copy) { return true }
             return false
         }
-        if currentFrontmostAppModeContext().target == .vsCode, cell.rawValue == 5 || cell.rawValue == 8 {
-            performVSCodeModeCommand(cell.rawValue == 5 ? .previousChange : .nextChange, source: .wand)
-            return true
+        if cell == .wandNextTrack {
+            if case .success = keysModeActionExecutor.perform(MediaTrackAction.next) { return true }
+            return false
         }
+        if cell == .wandSelectAll {
+            if case .success = modeUtilityActionExecutor.perform(.selectAll) { return true }
+            return false
+        }
+        if cell == .wandSpeed { return chromeYouTubeSpeedHoldController.toggleLock(source: .wand) }
         switch cell.rawValue {
         case 3:
             let result = selectedAreaScreenshotController.handlePress(from: .wand)
             handleScreenshotTriggerResult(result, source: .wand)
             return true
-        case 5:
-            if case .success = forwardNavigationActionExecutor.perform() { return true }
-            return false
         case 6:
             if case .success = modeUtilityActionExecutor.perform(.rewindYouTubeFiveSeconds) { return true }
             return false
         case 7: return postWandHomeKey(36, flags: [])
-        case 8:
-            guard let source = CGEventSource(stateID: .hidSystemState),
-                  let button = CGMouseButton(rawValue: 3),
-                  let location = CGEvent(source: source)?.location,
-                  let down = CGEvent(mouseEventSource: source, mouseType: .otherMouseDown, mouseCursorPosition: location, mouseButton: button),
-                  let up = CGEvent(mouseEventSource: source, mouseType: .otherMouseUp, mouseCursorPosition: location, mouseButton: button) else { return false }
-            down.post(tap: .cghidEventTap); up.post(tap: .cghidEventTap)
-            return true
         case 11: return postWandHomeKey(48, flags: .maskCommand)
         default: return false
         }

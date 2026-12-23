@@ -176,9 +176,10 @@ public enum WandOuterLayer {
     public static let home: [WandOuterCard] = [
         // Ethan: "a very thin thing just outside of keys mode always".
         WandOuterCard(cell: .wandUndo, parent: .keysModeEntry, height: .thin),
-        // Ethan (2026-10-30): "space should be on the second layer of enter,
-        // not copy paste" (superseding "move space outside of copy paste").
-        WandOuterCard(cell: .wandSpace, parent: PhysicalCell(rawValue: 7)!, height: .thin),
+        // Ethan wants a second reach for the related media action, not a
+        // second button. Space now has the former Back slot in the ring.
+        WandOuterCard(cell: .wandNextTrack, parent: .wandPlayPause, height: .thin),
+        WandOuterCard(cell: .wandSpeed, parent: .youtubeScrubWheelControl, height: .thin),
         // Ethan (2026-10-31): "Just move zoom to the second layer. We don't
         // need brightness." Only home's outer Utility branch changes;
         // Brightness remains available inside the Utility submenu.
@@ -283,25 +284,21 @@ public extension WandRadialLayout {
 public enum WandRingOrder {
     private static func cells(_ raw: [Int]) -> [PhysicalCell] { raw.map { PhysicalCell(rawValue: $0)! } }
 
-    /// Modes at the top (Keys, app, Utility), media on the right (Play/Pause
-    /// immediately clockwise of Utility, then YouTube), navigation at the
-    /// bottom right with Back left of Forward, and editing on the left
-    /// (Enter, Copy / Paste, New Codex chat), then Close beside Keys.
-    /// Ethan (2026-10-30): "screenshot removal then and put the new Codex chat
-    /// thing there"; the wand's screenshot is its mouse button triple-click.
-    public static let home: [PhysicalCell] = [.modePickerEntry, .wandPlayPause]
-        + cells([6, 1, 5, 8, 7, 4]) + [.wandCodexNewChat] + cells([10, 9, 2])
+    /// Keep the same twelve equal targets. Native sideways dragging
+    /// already handles history and horizontal scrolling. Ethan wants Space
+    /// on Back, Select all on Forward, and two levels on the free sector.
+    public static let home: [PhysicalCell] = [
+        .modePickerEntry, .wandPlayPause, .youtubeScrubWheelControl, .wandLevels,
+        .wandSelectAll, .wandSpace, PhysicalCell(rawValue: 7)!, .clipboardWheelControl,
+        .wandCodexNewChat, .modeExit, .keysModeEntry, .frontmostAppModeSelector
+    ]
 
-    /// Arrow keys across the top in reading order (← ↑ ↓ →), then text
-    /// editing (Backspace on the level 3 o'clock wedge, where its long word
-    /// reads largest, then Space and Shift), shortcuts (Undo, Save), Keypad
-    /// and Tracks.
+    /// The direction of a held stroke chooses the arrow, freeing three slots.
     public static let keys: [PhysicalCell] = [
-        KeysModeAction.arrowDown.cell, KeysModeAction.arrowRight.cell,
+        .wandArrows,
         KeysModeAction.pressBackspace.cell, KeysModeAction.insertSpace.cell, KeysModeAction.holdShift.cell,
         KeysModeAction.undo.cell, KeysModeAction.save.cell,
         .keypadModeSelector, .mediaTracksWheelControl,
-        KeysModeAction.arrowLeft.cell, KeysModeAction.arrowUp.cell,
     ]
 
     /// Like home: Keys, Choose App Specific and Extra Utilities at the top;

@@ -1160,8 +1160,9 @@ public final class ModePickerCoordinator {
     @discardableResult
     public func setWandHeldCard(_ cell: PhysicalCell?, at time: TimeInterval) -> Bool {
         let speed = ChromeModeAction.holdYouTubeDoubleSpeed.cell
-        let over = cell == speed && isActive && isLegendVisible && source == .wand
-            && page == .appSpecific && appSpecificTarget == .chrome
+        let over = isActive && isLegendVisible && source == .wand && (
+            (isWandHome && cell == .wandSpeed) ||
+            (page == .appSpecific && appSpecificTarget == .chrome && cell == speed))
         if over != speedCardHeld {
             speedCardHeld = over
             _ = onAppSpecificInput?(.wand, .chrome, speed, over ? .press : .release, time)
@@ -1216,22 +1217,21 @@ public final class ModePickerCoordinator {
     private func wandHomeSnapshot() -> ModeHUDSnapshot {
         var value = resolveWandHomeSnapshot?() ?? DefaultMapLegend.snapshot(source: .wand, frontmostAppContext: resolveFrontmostApp?())
         value.source = .wand
-        // Ethan (2026-10-30): Screenshot leaves the wand home; its slot holds
-        // New Codex chat, and the receiver's mouse button triple-click still takes a
-        // screenshot. The physical mice keep their Screenshot card.
-        value.legend.removeAll { $0.cell == .screenshotToggle }
-        value.legend.append(ModeHUDLegendItem(cell: .wandPlayPause, actionTitle: "Play/Pause", accent: ModeHUDActionFamilyPalette.media))
-        // Ethan's outer layer (`WandOuterLayer.home`): Undo beyond Keys, Space
-        // beyond Enter and Brightness then Zoom beyond Utility are always present; the review
-        // pair joins them beyond the app card only while VS Code is
-        // frontmost. New Codex chat is a ring card in Screenshot's old slot.
+        // Only the Wand drops the duplicate history and horizontal scroll
+        // shortcuts. The two change commands stay in the VS Code app menu.
+        value.legend.removeAll { [.screenshotToggle, .youtubeScrubWheelControl,
+            .wandSelectAll, PhysicalCell(rawValue: 8)!, PhysicalCell(rawValue: 1)!].contains($0.cell) }
         value.legend += [
+            ModeHUDLegendItem(cell: .wandPlayPause, actionTitle: "Play/Pause", accent: ModeHUDActionFamilyPalette.media),
+            ModeHUDLegendItem(cell: .wandNextTrack, actionTitle: "Next track", accent: ModeHUDActionFamilyPalette.media),
+            ModeHUDLegendItem(cell: .youtubeScrubWheelControl, actionTitle: "YouTube −5s ↔", accent: ModeHUDActionFamilyPalette.media),
+            ModeHUDLegendItem(cell: .wandSpeed, actionTitle: "2×", accent: ModeHUDActionFamilyPalette.media),
+            ModeHUDLegendItem(cell: .wandLevels, actionTitle: "Volume ↕ Brightness ↔", accent: WheelChordControl.brightness.hudAccent),
+            ModeHUDLegendItem(cell: .wandSelectAll, actionTitle: ModeUtilityAction.selectAll.actionTitle, accent: ModeHUDActionFamilyPalette.clipboard),
             ModeHUDLegendItem(cell: .wandUndo, actionTitle: "Undo", accent: KeysModeAction.undo.hudAccent),
             ModeHUDLegendItem(cell: .wandSpace, actionTitle: "Space", accent: KeysModeAction.insertSpace.hudAccent),
             ModeHUDLegendItem(cell: .wandCodexNewChat, actionTitle: "New Codex chat", accent: CodexMode.accent),
-            // Utility's own Zoom wheel control, one reach beyond Utility.
-            ModeHUDLegendItem(cell: .wandZoom, gesture: WheelChordControl.zoom.hudGesture,
-                              accent: WheelChordControl.zoom.hudAccent)
+            ModeHUDLegendItem(cell: .wandZoom, gesture: WheelChordControl.zoom.hudGesture, accent: WheelChordControl.zoom.hudAccent)
         ]
         if resolveFrontmostApp?().target == .vsCode {
             value.legend += [
@@ -1317,7 +1317,7 @@ public final class ModePickerCoordinator {
     }
 
     public static func keysLegend(for source: MouseSource) -> [ModeHUDLegendItem] {
-        PhysicalCell.all.map { cell in
+        var items = PhysicalCell.all.map { cell in
             if let control = WheelChordControl.keysControl(for: cell) {
                 return ModeHUDLegendItem(
                     cell: cell,
@@ -1355,6 +1355,12 @@ public final class ModePickerCoordinator {
                 accent: RGBColor(red: 110, green: 116, blue: 132)
             )
         }
+        if source == .wand {
+            let arrows: [KeysModeAction] = [.arrowUp, .arrowDown, .arrowLeft, .arrowRight]
+            items.removeAll { item in arrows.contains { $0.cell(for: source) == item.cell } }
+            items.append(ModeHUDLegendItem(cell: .wandArrows, actionTitle: "Arrows", accent: ModeHUDActionFamilyPalette.arrowKeys))
+        }
+        return items
     }
 
     public static let keysLegend = keysLegend(for: .corsair)

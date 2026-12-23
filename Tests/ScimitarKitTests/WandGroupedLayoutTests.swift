@@ -1,7 +1,7 @@
 import XCTest
 @testable import ScimitarKit
 
-/// Ethan's 2026-10-30 wand wheel: grouped cards, Space beyond Enter, Zoom a
+/// Ethan's 2026-10-30 wand wheel: grouped cards, Space next to Enter, Zoom a
 /// second layer beyond Utility, wand arrows on each control's own axis, and
 /// wand-only wording where the mice's chord cue does not apply.
 final class WandGroupedLayoutTests: XCTestCase {
@@ -29,7 +29,7 @@ final class WandGroupedLayoutTests: XCTestCase {
 
     // MARK: Home
 
-    func testHomeGroupsModesAtTheTopAndBackBesideForward() {
+    func testHomeRetainsEqualSlotsWithSpaceAndSelectAll() {
         for frontmost in [AppSpecificTarget.chrome, .vsCode, .codex] {
             let layout = coordinator(frontmost).wandRadialLayout
             XCTAssertEqual(layout.ring.count, 12, "the same twelve home cards")
@@ -37,10 +37,10 @@ final class WandGroupedLayoutTests: XCTestCase {
             XCTAssertTrue(clockwiseNeighbours(layout, .keysModeEntry, .frontmostAppModeSelector), "Keys beside the app card")
             XCTAssertTrue(clockwiseNeighbours(layout, .frontmostAppModeSelector, .modePickerEntry), "Utility beside it")
             XCTAssertTrue(clockwiseNeighbours(layout, .modePickerEntry, .wandPlayPause), "Play/Pause immediately right of Utility")
-            let forward = PhysicalCell(rawValue: 5)!, back = PhysicalCell(rawValue: 8)!
-            XCTAssertTrue(clockwiseNeighbours(layout, forward, back), "Back and Forward together, Back on the left")
-            XCTAssertLessThan(sin(layout.angle(at: layout.ringIndex(of: back)!)),
-                              sin(layout.angle(at: layout.ringIndex(of: forward)!)), "Back is drawn left of Forward")
+            XCTAssertEqual(layout.ringIndex(of: .wandSpace), 5)
+            XCTAssertEqual(layout.ringIndex(of: .wandSelectAll), 4)
+            XCTAssertEqual(layout.ringIndex(of: .wandLevels), 3)
+            XCTAssertFalse(layout.contains(PhysicalCell(rawValue: 8)!))
         }
     }
 
@@ -48,7 +48,9 @@ final class WandGroupedLayoutTests: XCTestCase {
         let layout = coordinator(.vsCode).wandRadialLayout
         let parent = { (cell: PhysicalCell) in layout.outer.first { $0.cell == cell }?.parent }
         XCTAssertEqual(parent(.wandUndo), .keysModeEntry)
-        XCTAssertEqual(parent(.wandSpace), PhysicalCell(rawValue: 7)!, "Space beyond Enter, not Copy / Paste")
+        XCTAssertNil(parent(.wandSpace))
+        XCTAssertEqual(parent(.wandSpeed), .youtubeScrubWheelControl)
+        XCTAssertEqual(parent(.wandNextTrack), .wandPlayPause)
         XCTAssertNil(parent(.wandCodexNewChat), "New Codex chat is a ring card, never also an outer card")
         XCTAssertNil(parent(.wandBrightness), "Brightness is not a home outer card")
         XCTAssertEqual(parent(.wandZoom), .modePickerEntry)
@@ -121,15 +123,12 @@ final class WandGroupedLayoutTests: XCTestCase {
 
     // MARK: Submenus
 
-    func testKeysPutTheFourArrowsTogetherInReadingOrder() {
+    func testKeysPutTheFourArrowsOnOneTarget() {
         let layout = coordinator(.chrome, open: [9]).wandRadialLayout
         let actions = layout.ring.map { KeysModeAction.action(for: $0, source: .wand) }
         let arrows: [KeysModeAction] = [.arrowLeft, .arrowUp, .arrowDown, .arrowRight]
-        let start = actions.firstIndex(of: .arrowLeft)!
-        for (offset, arrow) in arrows.enumerated() {
-            XCTAssertEqual(actions[(start + offset) % actions.count], arrow, "← ↑ ↓ → clockwise across the top")
-        }
-        XCTAssertEqual(actions.last, .arrowUp, "Up at 12 o'clock")
+        XCTAssertEqual(layout.ring.filter { $0 == .wandArrows }.count, 1)
+        XCTAssertFalse(arrows.contains { actions.contains($0) })
         XCTAssertTrue(clockwiseNeighbours(layout, KeysModeAction.pressBackspace.cell, KeysModeAction.insertSpace.cell))
         // Each arrow card still sends its own key on the wand.
         for arrow in arrows { XCTAssertEqual(KeysModeAction.action(for: arrow.cell(for: .wand), source: .wand), arrow) }
@@ -202,7 +201,7 @@ final class WandGroupedLayoutTests: XCTestCase {
         }
         // Every other card keeps its clock position.
         let expected: [PhysicalCell: Int] = [.modePickerEntry: 0, .wandPlayPause: 1, PhysicalCell(rawValue: 6)!: 2,
-            PhysicalCell(rawValue: 1)!: 3, PhysicalCell(rawValue: 5)!: 4, PhysicalCell(rawValue: 8)!: 5,
+            .wandLevels: 3, .wandSelectAll: 4, .wandSpace: 5,
             PhysicalCell(rawValue: 7)!: 6, PhysicalCell(rawValue: 4)!: 7, .modeExit: 9, .keysModeEntry: 10,
             .frontmostAppModeSelector: 11]
         let layout = coordinator(.chrome).wandRadialLayout

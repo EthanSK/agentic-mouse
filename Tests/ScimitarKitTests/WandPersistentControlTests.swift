@@ -67,15 +67,15 @@ final class WandPersistentControlTests:XCTestCase {
         XCTAssertEqual(clicks,[.switchApp]);XCTAssertTrue(control.isOpen)
     }
     func testHoldWheelUsesSameControlAndRelease(){
-        select(PhysicalCell(rawValue:1)!) // home cell 1: horizontal scroll
-        XCTAssertEqual(control.focusedCell?.rawValue,1)
+        select(.clipboardWheelControl)
+        XCTAssertEqual(control.focusedCell,.clipboardWheelControl)
         control.handle(.init(.press,id:"operate-001"))
-        XCTAssertEqual(target.activeWheelControl,.horizontalScroll)
-        control.handle(.init(.motion,id:"operate-001",sequence:1,x:-12.5)) // Horizontal Scroll moves left/right on the wand
+        XCTAssertEqual(target.activeWheelControl,.clipboard)
+        control.handle(.init(.motion,id:"operate-001",sequence:1,y:-12.5))
         XCTAssertEqual(steps,[.down,.down])
         control.handle(.init(.release,id:"operate-001",sequence:2))
         XCTAssertNil(target.activeWheelControl);XCTAssertTrue(control.isOpen)
-        XCTAssertEqual(control.focusedCell?.rawValue,1)
+        XCTAssertEqual(control.focusedCell,.clipboardWheelControl)
     }
     func testHeldSwitchAppUsesHorizontalMotionAndPreservesRelease() {
         var switched:[WheelChordDirection]=[]
@@ -168,9 +168,9 @@ final class WandPersistentControlTests:XCTestCase {
         select(.youtubeScrubWheelControl)
         XCTAssertEqual(control.focusedCell,.youtubeScrubWheelControl)
         control.handle(.init(.press,id:"youtube-1"))
-        XCTAssertEqual(target.activeWheelControl,.youtubeScrub)
+        XCTAssertNil(target.activeWheelControl, "the wand never starts the physical scrub/boost chord")
         control.handle(.init(.release,id:"youtube-1",sequence:1))
-        XCTAssertEqual(released,[.youtubeScrub]);XCTAssertTrue(clicks.isEmpty)
+        XCTAssertTrue(released.isEmpty);XCTAssertEqual(clicks,[.youtubeScrubWheelControl])
         XCTAssertTrue(control.isOpen)
     }
     func testDismissAndLostHeldReleaseCloseWithoutClick(){
@@ -292,7 +292,7 @@ final class WandPersistentControlTests:XCTestCase {
         XCTAssertEqual(control.focusedCell?.rawValue,5,"the outline never jumps to whatever now sits there")
         XCTAssertEqual(target.wandRadialLayout.ring.count,12)
         XCTAssertEqual(Set(target.wandRadialLayout.outer.map(\.cell)),
-                       [.wandReviewChanges, .wandReviewFiles, .wandUndo, .wandSpace, .wandZoom])
+                       [.wandReviewChanges, .wandReviewFiles, .wandUndo, .wandNextTrack, .wandSpeed, .wandZoom])
         control.handle(.init(.park,id:id,sequence:3))
         XCTAssertTrue(clicks.isEmpty,"hover alone never acts")
     }
@@ -407,9 +407,9 @@ extension WandPersistentControlTests {
         XCTAssertEqual(control.focusedCell,.frontmostAppModeSelector)
         XCTAssertTrue(switched.isEmpty)
         control.handle(.init(.park,id:"nav-with-high",sequence:2))
-        select(PhysicalCell(rawValue:1)!)
+        select(.clipboardWheelControl)
         control.handle(.init(.press,id:"wheel-with-high"))
-        control.handle(.init(.motion,id:"wheel-with-high",sequence:1,x:-12.5,mouseX:100_000)) // left/right on the wand
+        control.handle(.init(.motion,id:"wheel-with-high",sequence:1,y:-12.5,mouseX:100_000))
         XCTAssertEqual(steps,[.down,.down])
         XCTAssertTrue(switched.isEmpty)
         control.handle(.init(.release,id:"wheel-with-high",sequence:2))

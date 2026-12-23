@@ -213,7 +213,103 @@ final class WandHoldToShowTests: XCTestCase {
         tick.fire()
     }
 
-    // MARK: Ordinary actions close
+    func testCloseFromOpeningHoldAndDelayedChoiceUseTheReleasedCardOnce() {
+        var uses: [PhysicalCell] = []
+        control.onUse = { cell, _ in uses.append(cell) }
+        for lostPark in [false, true] {
+            let id = holdFromClosed()
+            aim(id, at: .modeExit)
+            if !lostPark {
+                control.handle(.init(.park, id: id, sequence: 3))
+                hoverAim(at: .wandPlayPause)
+            }
+            let end = nextID("close")
+            control.handle(.init(.choose, id: end))
+            control.handle(.init(.choose, id: end))
+            XCTAssertFalse(control.isOpen)
+            XCTAssertTrue(homeActions.isEmpty)
+        }
+        XCTAssertEqual(uses, [.modeExit, .modeExit])
+    }
+
+    func testCentreUpCanStillReachCloseBeforeTheSwitcherOpens() {
+        releaseHold(holdFromClosed())
+        let id = hold()
+        control.handle(.init(.motion, id: id, sequence: 1, x: 0, y: -5))
+        control.handle(.init(.qualify, id: id, sequence: 2))
+        let goal = WandRadialNavigator.restingPosition(of: .modeExit, in: target.wandRadialLayout)
+        control.handle(.init(.motion, id: id, sequence: 3, x: goal.x, y: goal.y))
+        releaseHold(id)
+        XCTAssertFalse(control.isOpen)
+        XCTAssertTrue(buttonPhases.isEmpty)
+    }
+
+    func testMediaSpeedClickAndTemporaryBoostAreExclusive() {
+        var phases: [ModePickerCommand.Phase] = []
+        target.onAppSpecificInput = { _,app,cell,phase,_ in
+            XCTAssertEqual(app, .chrome)
+            XCTAssertEqual(cell, ChromeModeAction.holdYouTubeDoubleSpeed.cell)
+            phases.append(phase)
+            return true
+        }
+        let open = holdFromClosed()
+        control.handle(.init(.qualify, id: open, sequence: 1))
+        aim(open, at: .wandSpeed, sequence: 2)
+        releaseHold(open)
+        XCTAssertEqual(phases, [.press, .release])
+        XCTAssertTrue(homeActions.isEmpty)
+        tap(hold())
+        XCTAssertEqual(homeActions, [.wandSpeed])
+        XCTAssertEqual(phases.count, 2)
+    }
+
+    func testSeekAndArrowsAndLevelsReuseMotionWithoutAnExtraClick() {
+        var steps: [WandDirectionalStep] = []
+        control.onDirectionalStep = { steps.append($0);return true }
+        let id = holdFromClosed()
+        aim(id, at: .youtubeScrubWheelControl)
+        releaseHold(id)
+        let seek = hold()
+        control.handle(.init(.motion, id: seek, sequence: 1, x: -7))
+        control.handle(.init(.motion, id: seek, sequence: 2, x: 0))
+        releaseHold(seek)
+        XCTAssertEqual(steps, [.seek(false), .seek(true)])
+        XCTAssertEqual(homeActions, [.youtubeScrubWheelControl])
+        hoverAim(at: .wandLevels)
+        tap(hold())
+        XCTAssertEqual(control.armedCell, .wandLevels)
+        let volume = hold()
+        control.handle(.init(.motion, id: volume, sequence: 1, y: -7))
+        control.handle(.init(.motion, id: volume, sequence: 2, x: 14, y: -7))
+        releaseHold(volume)
+        XCTAssertEqual(steps.last, .volume(true))
+        let light = hold()
+        control.handle(.init(.motion, id: light, sequence: 1, x: -7))
+        releaseHold(light)
+        XCTAssertEqual(steps.last, .brightness(false))
+        tap(hold())
+        XCTAssertNil(control.armedCell)
+        control.handle(.init(.dismiss,id: nextID("dismiss")))
+        openKeys()
+        let arrows = hold()
+        aim(arrows, at: .wandArrows)
+        releaseHold(arrows)
+        let hover = nextID("passive")
+        control.handle(.init(.hover,id:hover))
+        control.handle(.init(.motion,id:hover,sequence:1,x:30))
+        XCTAssertEqual(control.focusedCell, .wandArrows)
+        let holdArrows = hold()
+        for (i, xy) in [(0,-7), (0,0), (-7,0), (0,0)].enumerated() {
+            control.handle(.init(.motion,id:holdArrows,sequence:i+1,x:Double(xy.0),y:Double(xy.1)))
+        }
+        releaseHold(holdArrows)
+        XCTAssertEqual(Array(steps.suffix(4)), [.key(.arrowUp),.key(.arrowDown),.key(.arrowLeft),.key(.arrowRight)])
+        XCTAssertTrue(control.isOpen)
+        XCTAssertTrue(control.repeatKeysHintVisible)
+        XCTAssertEqual(control.armedCell, .wandArrows)
+    }
+
+    // MARK: Ordinary actions
 
     func testATapFromClosedSwitchesAppOnceThenHidesTheHUD() {
         tap(holdFromClosed())
@@ -268,14 +364,14 @@ final class WandHoldToShowTests: XCTestCase {
         XCTAssertFalse(control.isOpen, "only the double click closes it")
     }
 
-    /// YouTube −5 sec's held scrub is mouse-wheel only, so a wand release
-    /// is just its click. (Screenshot was this case until it left the wand
-    /// home on 2026-10-31.)
+    /// A single click reuses the five-second shortcut. Only a separate
+    /// held scrub may send further seek steps.
     func testANonAdjustableWheelCardClicksOnceAndStaysOpen() {
         let id = holdFromClosed()
         aim(id, at: .youtubeScrubWheelControl)
         releaseHold(id)
-        XCTAssertEqual(wheelReleases, [.youtubeScrub], "YouTube keeps its click")
+        XCTAssertEqual(homeActions, [.youtubeScrubWheelControl])
+        XCTAssertTrue(wheelReleases.isEmpty)
         XCTAssertNil(control.armedCell)
         XCTAssertTrue(control.isOpen)
         XCTAssertTrue(target.acceptsDefaultInput, "the app's Default action guard must admit this wand-home release")
@@ -371,25 +467,25 @@ final class WandHoldToShowTests: XCTestCase {
         // Held-only rule (Ethan, 2026-10-29 amendment): a release selects the
         // card (dots) without pressing; HUD button up never adjusts; a hold does.
         let id = holdFromClosed()
-        let scroll = PhysicalCell(rawValue: 1)!
+        let scroll = PhysicalCell.clipboardWheelControl
         aim(id, at: scroll)
         releaseHold(id)
         XCTAssertTrue(control.isOpen)
         XCTAssertEqual(control.armedCell, scroll)
-        XCTAssertEqual(target.pointerFocus?.adjustment, ModeHUDWheelAdjustment(isHorizontal: true, isHeld: false), "dots, not listening")
+        XCTAssertEqual(target.pointerFocus?.adjustment, ModeHUDWheelAdjustment(isHorizontal: false, isHeld: false), "dots, not listening")
         XCTAssertNil(target.activeWheelControl, "selecting presses nothing")
         let unheld = nextID("hover")
         control.handle(.init(.hover, id: unheld))
-        control.handle(.init(.motion, id: unheld, sequence: 1, x: -12.5, y: 0))
+        control.handle(.init(.motion, id: unheld, sequence: 1, x: 0, y: -12.5))
         XCTAssertTrue(adjustSteps.isEmpty, "HUD button up never adjusts")
         control.handle(.init(.park, id: unheld, sequence: 2))
         XCTAssertEqual(control.armedCell, scroll, "still selected")
         let held = hold()
-        control.handle(.init(.motion, id: held, sequence: 1, x: -12.5, y: 0)) // Horizontal Scroll moves left/right on the wand
+        control.handle(.init(.motion, id: held, sequence: 1, x: 0, y: -12.5))
         XCTAssertEqual(adjustSteps, [.down, .down], "a hold adjusts")
         XCTAssertEqual(target.pointerFocus?.adjustment?.sentSteps, 2)
         releaseHold(held, sequence: 2)
-        XCTAssertEqual(wheelReleases, [.horizontalScroll], "release lets go once")
+        XCTAssertEqual(wheelReleases, [.clipboard], "release lets go once")
         XCTAssertEqual(control.armedCell, scroll, "and keeps it selected")
         tap(hold())
         XCTAssertNil(control.armedCell, "a tap deselects")
@@ -405,7 +501,7 @@ final class WandHoldToShowTests: XCTestCase {
         openKeys()
         tap(hold()) // Keys' centre goes back home, still open
         XCTAssertTrue(target.isWandHome)
-        let scroll = PhysicalCell(rawValue: 1)!
+        let scroll = PhysicalCell.clipboardWheelControl
         let aiming = nextID("hover")
         control.handle(.init(.hover, id: aiming))
         let layout = target.wandRadialLayout
@@ -422,7 +518,7 @@ final class WandHoldToShowTests: XCTestCase {
         control.handle(.init(.hover, id: resumed))
         control.handle(.init(.activate, id: nextID("activate")))
         XCTAssertEqual(control.armedCell, scroll, "a click on a wheel card selects it")
-        control.handle(.init(.motion, id: resumed, sequence: 1, x: -12.5, y: 0))
+        control.handle(.init(.motion, id: resumed, sequence: 1, x: 0, y: -12.5))
         XCTAssertTrue(adjustSteps.isEmpty, "the already-running unheld stream never adjusts")
         XCTAssertTrue(wheelChanges.compactMap { $0 }.isEmpty, "nothing pressed")
     }
@@ -475,15 +571,15 @@ final class WandHoldToShowTests: XCTestCase {
 
     func testASelectedWheelCardHoldsNothingButAHeldAdjustmentWithoutTelemetryEnds() {
         let id = holdFromClosed()
-        aim(id, at: PhysicalCell(rawValue: 1)!)
+        aim(id, at: PhysicalCell.clipboardWheelControl)
         releaseHold(id)
-        XCTAssertEqual(control.armedCell, PhysicalCell(rawValue: 1)!)
+        XCTAssertEqual(control.armedCell, PhysicalCell.clipboardWheelControl)
         clock.advance(by: 5)
         tick.fire()
         XCTAssertTrue(control.isOpen, "a selected card presses nothing, so time alone never ends it")
         let held = hold()
-        control.handle(.init(.motion, id: held, sequence: 1, x: -7, y: 0))
-        XCTAssertEqual(target.activeWheelControl, .horizontalScroll)
+        control.handle(.init(.motion, id: held, sequence: 1, x: 0, y: -7))
+        XCTAssertEqual(target.activeWheelControl, .clipboard)
         clock.advance(by: 1.1)
         tick.fire()
         XCTAssertFalse(target.isActive, "a held wheel press is never left down without telemetry")
@@ -538,7 +634,7 @@ final class WandHoldToShowTests: XCTestCase {
 
     func testLockAndLostTelemetryCloseEveryState() {
         let id = holdFromClosed()
-        aim(id, at: PhysicalCell(rawValue: 1)!)
+        aim(id, at: PhysicalCell.clipboardWheelControl)
         releaseHold(id)
         XCTAssertNotNil(control.armedCell)
         allowed = false
@@ -831,27 +927,27 @@ final class WandHoldToShowTests: XCTestCase {
                        [.arrowUp, .arrowDown, .arrowLeft, .arrowRight, .insertSpace, .pressBackspace])
     }
 
-    func testArrowTapsAndHeldReleasesRepeatOnTheSameCardWithoutClosing() {
+    func testBackspaceTapsAndHeldReleasesRepeatOnTheSameCardWithoutClosing() {
         openKeys()
         XCTAssertFalse(control.repeatKeysHintVisible, "no hint before a key repeats")
-        let up = PhysicalCell(rawValue: 5)!
+        let key = KeysModeAction.pressBackspace.cell
         let first = hold()
-        aim(first, at: up)
+        aim(first, at: key)
         tapAimed(first)
-        XCTAssertEqual(keysActions, [.arrowUp])
+        XCTAssertEqual(keysActions, [.pressBackspace])
         XCTAssertTrue(control.isOpen)
         XCTAssertFalse(control.isConcealed)
         XCTAssertEqual(target.page, .keys)
-        XCTAssertEqual(control.focusedCell, up, "the same card waits for the next click")
+        XCTAssertEqual(control.focusedCell, key, "the same card waits for the next click")
         XCTAssertTrue(control.repeatKeysHintVisible)
 
         tap(hold())
         tap(hold())
-        XCTAssertEqual(keysActions, [.arrowUp, .arrowUp, .arrowUp], "click, click, click")
+        XCTAssertEqual(keysActions, [.pressBackspace, .pressBackspace, .pressBackspace], "click, click, click")
         releaseHold(hold())
         XCTAssertEqual(keysActions.count, 4, "a held release repeats too")
         XCTAssertTrue(control.isOpen)
-        XCTAssertEqual(control.focusedCell, up)
+        XCTAssertEqual(control.focusedCell, key)
         XCTAssertTrue(hud.isVisible)
     }
 
@@ -873,7 +969,7 @@ final class WandHoldToShowTests: XCTestCase {
     func testDismissExitAndReopenNeverInheritTheHint() {
         openKeys()
         let left = hold()
-        aim(left, at: PhysicalCell(rawValue: 1)!)
+        aim(left, at: KeysModeAction.insertSpace.cell)
         tapAimed(left)
         XCTAssertTrue(control.repeatKeysHintVisible)
         control.handle(.init(.dismiss, id: nextID("dismiss")))
@@ -882,10 +978,10 @@ final class WandHoldToShowTests: XCTestCase {
         openKeys()
         XCTAssertFalse(control.repeatKeysHintVisible, "a reopened Keys page starts without the hint")
         let down = hold()
-        aim(down, at: PhysicalCell(rawValue: 4)!)
+        aim(down, at: KeysModeAction.pressBackspace.cell)
         tapAimed(down)
         XCTAssertTrue(control.repeatKeysHintVisible)
-        tap(hold()) // still on Down: repeats
+        tap(hold()) // Backspace repeats
         let exit = hold()
         aim(exit, at: .modeExit)
         tapAimed(exit)
@@ -1104,11 +1200,11 @@ final class WandHoldToShowTests: XCTestCase {
 
     func testOtherAdjustmentsAndChildPagesNeverAdvertiseSwitchApp() {
         let id = holdFromClosed()
-        aim(id, at: PhysicalCell(rawValue: 1)!)
+        aim(id, at: PhysicalCell.clipboardWheelControl)
         releaseHold(id)
-        XCTAssertEqual(control.armedCell, PhysicalCell(rawValue: 1)!)
+        XCTAssertEqual(control.armedCell, PhysicalCell.clipboardWheelControl)
         let scroll = hold()
-        control.handle(.init(.motion, id: scroll, sequence: 1, x: -12.5, y: 0)) // Horizontal Scroll moves left/right on the wand
+        control.handle(.init(.motion, id: scroll, sequence: 1, x: 0, y: -12.5))
         XCTAssertEqual(adjustSteps, [.down, .down])
         XCTAssertFalse(control.switchAppAdjusting, "a wheel card's adjustment is not Switch App")
         control.handle(.init(.dismiss, id: nextID("dismiss")))
@@ -1139,9 +1235,9 @@ final class WandHoldToShowTests: XCTestCase {
         control.handle(.init(.dismiss, id: nextID("dismiss")))
         openKeys()
         let lost = hold()
-        aim(lost, at: PhysicalCell(rawValue: 4)!)
+        aim(lost, at: KeysModeAction.pressBackspace.cell)
         let next = hold()
-        aim(next, at: PhysicalCell(rawValue: 4)!)
+        aim(next, at: KeysModeAction.pressBackspace.cell)
         XCTAssertEqual(target.page, .keys)
         releaseHold(next)
     }
@@ -1223,12 +1319,12 @@ final class WandHoldToShowTests: XCTestCase {
     func testAStaleAimOnAChildPageNeverResetsHomeOnTheNextPress() {
         openKeys()
         let lost = hold()
-        aim(lost, at: PhysicalCell(rawValue: 4)!)
+        aim(lost, at: KeysModeAction.pressBackspace.cell)
         // That hold's park and use were lost. The next physical press continues here.
         let next = hold()
         XCTAssertEqual(target.page, .keys, "the page Ethan was on stays")
         XCTAssertTrue(control.isOpen)
-        aim(next, at: PhysicalCell(rawValue: 4)!)
+        aim(next, at: KeysModeAction.pressBackspace.cell)
         tapAimed(next)
         XCTAssertEqual(keysActions.count, 1, "the new press acts once")
     }

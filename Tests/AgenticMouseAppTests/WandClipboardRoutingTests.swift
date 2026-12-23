@@ -145,9 +145,8 @@ final class WandClipboardRoutingTests: XCTestCase {
         XCTAssertTrue(persistent.isOpen)
     }
 
-    /// The wand's own Space card sits in the outer layer beyond Enter (Ethan,
-    /// 2026-10-30) and types one Space through the wand home route.
-    func testOuterSpaceCardTypesOneSpace() {
+    /// A single wedge types one Space through the shared action.
+    func testHomeSpaceCardTypesOneSpace() {
         let clock=ManualClock(now:100)
         let target=ModePickerCoordinator(lease:WandModeLease(),hud:RecordingModeHUDPresenter(),
             scheduler:ManualTickScheduler(),log:Log(category:"test",sink:NullLogSink()))
@@ -156,7 +155,7 @@ final class WandClipboardRoutingTests: XCTestCase {
         let persistent=WandPersistentController(target:target,scheduler:ManualTickScheduler(),clock:clock)
         persistent.handle(.init(.open,id:"outer-open"))
         let layout=target.wandRadialLayout
-        XCTAssertEqual(layout.outer.first { $0.cell == .wandSpace }?.parent,PhysicalCell(rawValue:7)!)
+        XCTAssertEqual(layout.ringIndex(of: .wandSpace), 5)
         let goal=WandRadialNavigator.restingPosition(of:.wandSpace,in:layout)
         persistent.handle(.init(.navigate,id:"outer-aim"))
         var sequence=0

@@ -590,7 +590,7 @@ extension WheelChordControl {
     public var isWandSwipeAction: Bool { supportsWandAdjustment && dispatchPolicy == .oncePerHold }
     /// The wand home page's held-wheel cards (the coordinator routes these).
     public static func wandHomeControl(for cell: PhysicalCell) -> WheelChordControl? {
-        [1: .horizontalScroll, 3: .screenshotPaste, 4: .clipboard, 6: .youtubeScrub,
+        [3: .screenshotPaste, 4: .clipboard,
          PhysicalCell.wandZoom.rawValue: .zoom, PhysicalCell.wandBrightness.rawValue: .brightness][cell.rawValue]
     }
 }
@@ -1255,6 +1255,56 @@ public final class WandSelectionController {
             if now - card.since > policy.armedIdleTimeout { close(reason: .userRequested) }
         case .lingering(let deadline):
             if now >= deadline { close(reason: .userRequested) }
+        }
+    }
+}
+
+/// The same angular steps drive arrows, display and sound levels, and
+/// seeking. No guessed wheel events or synthetic button holds are needed.
+public enum WandDirectionalStep: Equatable, Sendable {
+    case key(KeysModeAction), brightness(Bool), volume(Bool), seek(Bool)
+
+    var positive: Bool {
+        switch self {
+        case .key(let key): return key == .arrowDown || key == .arrowRight
+        case .brightness(let up), .seek(let up): return up
+        case .volume(let up): return !up
+        }
+    }
+}
+
+struct WandDirectionalAdjustment {
+    let cell: PhysicalCell
+    private var axis: WandAdjustAxis?
+    private var horizontal = WandAdjustDetentTracker()
+    private var vertical = WandAdjustDetentTracker()
+    private(set) var isHorizontal = false
+    var progress: Double { isHorizontal ? horizontal.progress : vertical.progress }
+
+    init?(cell: PhysicalCell, home: Bool, page: ModePickerPage) {
+        guard home ? (cell == .wandLevels || cell == .youtubeScrubWheelControl)
+                   : (page == .keys && cell == .wandArrows) else { return nil }
+        self.cell = cell
+        if cell == .youtubeScrubWheelControl { axis = .horizontal }
+    }
+
+    mutating func move(dx: Double, dy: Double) -> [WandDirectionalStep] {
+        guard dx.isFinite, dy.isFinite else { return [] }
+        // Commit the levels slider to the first full step, so slanted travel
+        // never changes both settings. Arrows can change axis mid-hold.
+        let x = axis == .vertical ? [] : horizontal.apply(deltaY: dx)
+        let y = axis == .horizontal ? [] : vertical.apply(deltaY: dy)
+        isHorizontal = axis.map { $0 == .horizontal } ??
+            (x.isEmpty == y.isEmpty ? abs(dx) > abs(dy) : !x.isEmpty)
+        let steps = isHorizontal ? x : y
+        guard !steps.isEmpty else { return [] }
+        if cell == .wandLevels { axis = isHorizontal ? .horizontal : .vertical }
+        if isHorizontal { vertical = .init() } else { horizontal = .init() }
+        return steps.map {
+            let positive = $0 == .physicalDown
+            if cell == .wandLevels { return isHorizontal ? .brightness(positive) : .volume(!positive) }
+            if cell == .youtubeScrubWheelControl { return .seek(positive) }
+            return .key(isHorizontal ? (positive ? .arrowRight : .arrowLeft) : (positive ? .arrowDown : .arrowUp))
         }
     }
 }

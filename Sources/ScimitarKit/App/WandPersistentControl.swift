@@ -111,6 +111,11 @@ public final class WandPersistentController {
     public var onAdjustStep: ((WheelChordDirection)->Bool)?
     /// Lets a held one-action wheel control act again after a fresh swipe.
     public var onAdjustRearm: (()->Void)?
+    public var onDirectionalStep: ((WandDirectionalStep)->Bool)?
+    public var onUse: ((PhysicalCell, Bool)->Void)?
+    // The outline under the button at release owns this action. Motion
+    // from the next free hover must not redirect a delayed tap or Close.
+    private var releaseTarget: (cell:PhysicalCell,generation:UInt64)?
     public var onSwitchAppStep: ((WheelChordDirection)->Bool)?
     public var onContext: ((Bool)->Void)?
     private let target: WandModeControlling
@@ -125,6 +130,8 @@ public final class WandPersistentController {
         var navigation:WandRadialNavigator?
         var passiveNavigation=false
         var overMomentaryCard=false
+        var qualified=false
+        var directional:WandDirectionalAdjustment?
         let cell:PhysicalCell
         let pageGeneration:UInt64
         /// A held adjustment (wheel card) or the held Switch App chooser.
@@ -148,11 +155,16 @@ public final class WandPersistentController {
         var switchMetric:SwitchMetric?
         var lastMouseX:Double?
         var held:Bool { !passiveNavigation }
+        var aimEscapeAxis: WandAdjustAxis? {
+            if adjusting { return control?.wandAxis ?? .horizontal }
+            return directional?.cell == .youtubeScrubWheelControl ? .horizontal : nil
+        }
     }
     /// The selected (dotted) card. Nothing is pressed while it waits.
     private struct ArmedCard: Equatable {
         let cell:PhysicalCell
-        // nil marks the opening centre, ready for the next real press.
+        // The centre and directional controls don't have a mouse wheel.
+        var locksAim: Bool { control != nil || cell == .wandLevels || cell == .wandArrows }
         let control:WheelChordControl?
         let pageGeneration:UInt64
     }
@@ -226,7 +238,7 @@ public final class WandPersistentController {
     }
     private func clearGesture() {
         if hold?.overMomentaryCard == true {target.setWandHeldCard(nil,at:clock.now)}
-        hold=nil;armed=nil;pending=nil;consumeNextTerminal=false;openingPress=false;gestureOpenedHUD=false;tapOnlyReopened=false
+        releaseTarget=nil;hold=nil;armed=nil;pending=nil;consumeNextTerminal=false;openingPress=false;gestureOpenedHUD=false;tapOnlyReopened=false
     }
     public func reset(reason:ModePickerExitReason = .shuttingDown) {
         pinnedReviewCell=nil;target.setWandReviewSelection(nil)
@@ -284,9 +296,15 @@ public final class WandPersistentController {
             // onto a neighbouring card, but the receiver's classified tap
             // still means Switch App. Do not delay aiming to hide the jolt:
             // a genuine hold's `choose` still uses its immediately live card.
+            // A fresh hover can start while the release is in transit. Discard
+            // that old navigator as well as using the item at button-up.
+            if hold?.passiveNavigation == true { hold=nil }
+            let released=releaseTarget
+            releaseTarget=nil
+            if let released, released.generation != target.pageGeneration { return }
             if command.phase == .activate, gestureOpenedHUD, target.isWandHome {
                 consumeNextTerminal=false
-                activate(.switchApp)
+                use(.switchApp,tap:true)
                 return
             }
             // Ethan (2026-11-01): "if I'm holding it, it shouldn't" unlock.
@@ -297,13 +315,14 @@ public final class WandPersistentController {
             // A plain tap still "delocks" the selected wedge. It also works
             // when its earlier navigation packet was lost, without pressing
             // the card again. This supersedes unlocking after a used step.
-            if command.phase == .activate, let card=liveArmedCard(), card.control != nil {
+            if command.phase == .activate, let card=liveArmedCard(), card.locksAim {
                 armed=nil;pending=nil;consumeNextTerminal=false;hold=nil
                 keepOutline(after:card.cell,generation:card.pageGeneration)
                 return
             }
             if let ended=pending {pending=nil;finishPending(ended,tap:command.phase == .activate);return}
-            let cell=target.pointerFocus?.cell ?? selected
+            let cell=released?.cell ?? target.pointerFocus?.cell ?? selected
+            guard target.wandRadialLayout.contains(cell) else { return }
             if target.isWandHome,cell.wandReviewMode != nil,target.wandReviewAvailable {
                 pinnedReviewCell = pinnedReviewCell == cell ? nil : cell
                 target.setWandReviewSelection(pinnedReviewCell)
@@ -316,7 +335,7 @@ public final class WandPersistentController {
                 tapOnlyReopened=false
                 if command.phase == .activate {return}
             }
-            if command.phase == .choose {choose(cell)} else {activate(cell)}
+            use(cell, tap:command.phase == .activate)
             return
         }
         if command.phase == .appSpecific {
@@ -351,7 +370,7 @@ public final class WandPersistentController {
                 endHold(current)
                 guard isOpen else { break }
             }
-            if let card=liveArmedCard(), card.control != nil {hold=nil;showDotted(card);break}
+            if let card=liveArmedCard(), card.locksAim {hold=nil;showDotted(card);break}
             selected=target.pointerFocus?.cell ?? selected
             hold=Hold(id:command.id,sequence:command.sequence,last:command.offset,received:clock.now,
                       navigation:WandRadialNavigator(layout:target.wandRadialLayout,start:selected),
@@ -360,7 +379,7 @@ public final class WandPersistentController {
             guard command.id != lastFinished else {return}
             if hold?.id == command.id {return}
             // An earlier gesture whose terminal never arrived does nothing more.
-            pending=nil;consumeNextTerminal=false
+            releaseTarget=nil;pending=nil;consumeNextTerminal=false
             let opening=openingPress;openingPress=false
             gestureOpenedHUD=opening
             if !opening {tapOnlyReopened=false}
@@ -406,6 +425,15 @@ public final class WandPersistentController {
                 beginAdjust(command,cell:card.cell,control:control,fromDotted:true)
                 break
             }
+            if !opening, let adjustment=WandDirectionalAdjustment(cell:selected,home:target.isWandHome,page:target.page) {
+                var current=Hold(id:command.id,sequence:command.sequence,received:clock.now,
+                                 navigation:nil,cell:selected,pageGeneration:target.pageGeneration)
+                current.fromDotted=liveArmedCard()?.locksAim == true
+                current.directional=adjustment
+                hold=current
+                target.setPointerFocus(.init(cell:selected,isArmed:true))
+                break
+            }
             // Ethan: on an already open home HUD, a fresh hold on Switch App
             // chooses apps, also after aiming away and back or Back. The hold
             // that opened the HUD from closed only aims.
@@ -425,11 +453,15 @@ public final class WandPersistentController {
             var aiming=Hold(id:command.id,sequence:command.sequence,received:clock.now,
                             navigation:WandRadialNavigator(layout:target.wandRadialLayout,start:selected),
                             cell:selected,pageGeneration:target.pageGeneration)
-            aiming.overMomentaryCard=target.setWandHeldCard(selected,at:clock.now)
+            if selected != .wandSpeed {aiming.overMomentaryCard=target.setWandHeldCard(selected,at:clock.now)}
             hold=aiming
         case .qualify:
             guard var current=hold, current.held, current.id == command.id, command.sequence > current.sequence else { return }
             current.sequence=command.sequence;current.received=clock.now
+            current.qualified=true
+            if selected == .wandSpeed, current.navigation != nil {
+                current.overMomentaryCard=target.setWandHeldCard(selected,at:clock.now)
+            }
             // A held Switch App chooser opens the system switcher once the
             // hold qualifies; an aiming hold just keeps its heartbeat.
             if current.adjusting, current.control == nil, !current.pressed, target.isWandHome,
@@ -445,6 +477,38 @@ public final class WandPersistentController {
             }
             let dx=command.offset.x-current.last.x,dy=command.offset.y-current.last.y
             current.sequence=command.sequence;current.last=command.offset;current.received=clock.now
+            // If the system switcher hasn't started, a predominantly vertical
+            // stroke can still aim out of the centre. Never cancel an active
+            // switch or steal an already committed slider/seek step.
+            if current.navigation == nil, !current.legacy, !current.pressed, !current.fromDotted,
+               current.sentSteps == 0, let axis = current.aimEscapeAxis {
+                let along = axis == .horizontal ? command.offset.x : command.offset.y
+                let across = axis == .horizontal ? command.offset.y : command.offset.x
+                if abs(across) >= WandSwipeDetector.swipeDegrees,
+                   abs(across) > 2 * abs(along), abs(along) < WandSwipeDetector.swipeDegrees {
+                    current.navigation=WandRadialNavigator(layout:target.wandRadialLayout,start:current.cell)
+                    current.adjusting=false;current.control=nil;current.directional=nil
+                }
+            }
+            if var direction=current.directional {
+                guard target.pageGeneration == current.pageGeneration else {hold=nil;return}
+                let steps=direction.move(dx:dx,dy:dy)
+                current.directional=direction
+                for step in steps {
+                    // A failed action must not be reinterpreted as a rewind.
+                    current.sentSteps += 1
+                    current.netSteps += step.positive ? 1 : -1
+                    current.lastStepWasUp = !step.positive
+                    if onDirectionalStep?(step) == true, current.cell == .wandArrows {
+                        repeatKeysGeneration=current.pageGeneration
+                    }
+                }
+                target.setPointerFocus(.init(cell:current.cell,adjustment:.init(pull:direction.progress,
+                    netSteps:current.netSteps,sentSteps:current.sentSteps,lastStepWasUp:current.lastStepWasUp,
+                    isHorizontal:direction.isHorizontal,isHeld:true)))
+                hold=current
+                return
+            }
             if var nav=current.navigation {
                 // The wheel can change under a live hold (VS Code review cards
                 // appear or disappear). Re-seat on the same card, never jump.
@@ -453,9 +517,11 @@ public final class WandPersistentController {
                     layout:layout,start:layout.contains(selected) ? selected : layout.center ?? .switchApp) {
                     nav=reseated
                 }
-                nav.apply(deltaX:dx,deltaY:dy);current.navigation=nav;selected=nav.focusedCell
+                let redirected = hold?.navigation == nil
+                nav.apply(deltaX:redirected ? command.offset.x:dx,deltaY:redirected ? command.offset.y:dy)
+                current.navigation=nav;selected=nav.focusedCell
                 if current.held {
-                    current.overMomentaryCard=target.setWandHeldCard(selected,at:clock.now)
+                    current.overMomentaryCard=target.setWandHeldCard(selected == .wandSpeed && !current.qualified ? nil : selected,at:clock.now)
                 }
                 target.setPointerFocus(armedPresentation(nav.pointerFocus))
             } else if current.adjusting, current.control == nil {
@@ -559,6 +625,14 @@ public final class WandPersistentController {
 
     /// A gesture's stream ended (its park, or proof that it was lost).
     private func endHold(_ current:Hold) {
+        if current.directional != nil {
+            guard current.pageGeneration == target.pageGeneration else {consumeNextTerminal=true;return}
+            consumeNextTerminal=current.sentSteps>0
+            if !consumeNextTerminal {releaseTarget=(current.cell,current.pageGeneration)}
+            if let card=liveArmedCard(), card.locksAim { showDotted(card) }
+            else { keepOutline(after:current.cell,generation:current.pageGeneration) }
+            return
+        }
         if current.overMomentaryCard {
             consumeNextTerminal=true
             target.setWandHeldCard(nil,at:clock.now)
@@ -611,7 +685,10 @@ public final class WandPersistentController {
            target.pageGeneration == current.pageGeneration, target.isActive {
             target.handle(.init(action:.select,source:.wand,physicalCell:current.cell,phase:.release),inputTime:clock.now)
         }
-        if let focused=current.navigation?.focusedCell {selected=focused}
+        if let focused=current.navigation?.focusedCell {
+            selected=focused
+            if !current.legacy { releaseTarget=(focused,current.pageGeneration) }
+        }
         keepOutline(after:current.navigation?.focusedCell ?? current.cell,generation:current.pageGeneration)
     }
 
@@ -620,7 +697,7 @@ public final class WandPersistentController {
         guard target.isActive, target.pageGeneration == ended.card.pageGeneration else {return}
         guard let control=ended.card.control else {
             // Switch App: a tap switches once; a still held release arms it.
-            if tap {activate(.switchApp)} else {choose(.switchApp)}
+            use(.switchApp,tap:tap)
             return
         }
         guard target.wandAdjustableControl(for:ended.card.cell) == control else {return}
@@ -630,7 +707,7 @@ public final class WandPersistentController {
             else {armed=ended.card;showDotted(ended.card)}
             return
         }
-        if tap {activate(ended.card.cell)} else {choose(ended.card.cell)}
+        use(ended.card.cell,tap:tap)
     }
 
     // MARK: Review lane
@@ -654,38 +731,31 @@ public final class WandPersistentController {
     /// A click: the card's ordinary press and release. An adjustable card
     /// without its own click action is selected (dots) instead; Switch App
     /// switches once.
-    private func activate(_ cell:PhysicalCell) {
-        armed=nil;pending=nil
-        let generation=target.pageGeneration
-        if !(target.isWandHome && cell == .switchApp), let control=target.wandAdjustableControl(for:cell), !control.hasWandClickAction {
-            select(ArmedCard(cell:cell,control:control,pageGeneration:generation))
-            return
-        }
-        target.handle(.init(action:.select,source:.wand,physicalCell:cell,phase:.press),inputTime:clock.now)
-        if target.isActive, target.pageGeneration == generation {
-            target.handle(.init(action:.select,source:.wand,physicalCell:cell,phase:.release),inputTime:clock.now)
-        }
-        finishAction(cell,generation:generation)
-    }
-
-    /// A held release: the same one-press action, except an adjustable card
-    /// is selected (dots) and home Switch App is armed.
-    private func choose(_ cell:PhysicalCell) {
+    // Ethan: a single-click card does the same thing on tap and on
+    // hold → aim → release. Close is just such a card. Use the same pair
+    // once, and never send its up into a newly opened page.
+    private func use(_ cell:PhysicalCell,tap:Bool) {
         let generation=target.pageGeneration
         armed=nil;pending=nil
-        if isOpeningCentre(cell), target.isWandHome || gestureOpenedHUD {
+        onUse?(cell,tap)
+        if !tap, isOpeningCentre(cell), target.isWandHome || gestureOpenedHUD {
             armed=ArmedCard(cell:cell,control:nil,pageGeneration:generation)
             hold=nil
-            // Marching dashes: armed for the next real hold. Nothing is held.
             target.setPointerFocus(.init(cell:cell,isArmed:true))
             return
         }
-        if let control=target.wandAdjustableControl(for:cell) {
+        if cell == .wandLevels || cell == .wandArrows {
+            let card=ArmedCard(cell:cell,control:nil,pageGeneration:generation)
+            armed=card
+            showDotted(card)
+            return
+        }
+        if let control=target.wandAdjustableControl(for:cell), !control.hasWandClickAction {
             select(ArmedCard(cell:cell,control:control,pageGeneration:generation))
             return
         }
         target.handle(.init(action:.select,source:.wand,physicalCell:cell,phase:.press),inputTime:clock.now)
-        guard target.isActive else {return}
+        guard target.isActive else { return }
         if target.pageGeneration == generation {
             target.handle(.init(action:.select,source:.wand,physicalCell:cell,phase:.release),inputTime:clock.now)
         }
@@ -704,8 +774,7 @@ public final class WandPersistentController {
     /// keeps the HUD open on the same card; a page change stays open on its
     /// new page. Only a double click (or Close, lock, teardown) closes it.
     /// A quick tap from closed on home Switch App stays the fast app switch
-    /// and parks the HUD. (Home Screenshot used to park it too; it left the
-    /// wand home on 2026-10-30, and the mouse button triple-click owns screenshots.)
+    /// and parks the HUD. Screenshots have a dedicated physical key.
     private func finishAction(_ cell:PhysicalCell,generation:UInt64) {
         guard target.isActive else {return}
         if target.pageGeneration != generation {
@@ -734,7 +803,7 @@ public final class WandPersistentController {
         guard let card=armed else {return nil}
         // A page change or frontmost-app retarget clears the selection.
         guard target.pageGeneration == card.pageGeneration,
-              card.control == nil ? isOpeningCentre(card.cell)
+              card.control == nil ? (isOpeningCentre(card.cell) || (card.locksAim && target.wandRadialLayout.contains(card.cell)))
                                   : target.wandAdjustableControl(for:card.cell) == card.control else {
             armed=nil
             return nil

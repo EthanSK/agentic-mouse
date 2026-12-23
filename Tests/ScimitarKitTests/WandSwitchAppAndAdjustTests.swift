@@ -135,7 +135,7 @@ final class WandSwitchAppAndAdjustTests: XCTestCase {
         select(10) // back to Default on the Keys card
         hold()
         walk(to: 11)
-        walk(to: 8)
+        walk(to: 7) // Enter is still an ordinary home wedge
         walk(to: 11) // off and back again
         release()
         XCTAssertEqual(homeActions, [.switchApp])

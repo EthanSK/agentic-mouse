@@ -4,6 +4,30 @@ import XCTest
 
 @MainActor
 final class ChromeYouTubeSpeedHoldControllerTests: XCTestCase {
+    func testWandTemporaryAndLatchedRatesShareOneLease() {
+        let scheduler = ManualTickScheduler()
+        var events: [(Notification.Name, Double?)] = []
+        let speed = ChromeYouTubeSpeedHoldController(
+            scheduler: scheduler,
+            notify: { name, _, rate in events.append((name, rate)); return true }
+        )
+        XCTAssertTrue(speed.beginMomentaryHold(source: .wand))
+        speed.release(source: .wand)
+        XCTAssertFalse(scheduler.isRunning)
+        XCTAssertNil(events.last?.1, "a temporary hold releases to the prior rate")
+        XCTAssertTrue(speed.toggleLock(source: .wand))
+        XCTAssertTrue(speed.beginMomentaryHold(source: .wand))
+        speed.release(source: .wand)
+        XCTAssertTrue(speed.isStickyLocked)
+        XCTAssertTrue(scheduler.isRunning)
+        XCTAssertEqual(events.count, 3)
+        XCTAssertTrue(speed.toggleLock(source: .wand))
+        XCTAssertEqual(events.last?.1, 1)
+        XCTAssertFalse(scheduler.isRunning)
+        XCTAssertFalse(speed.isStickyLocked)
+        XCTAssertEqual(events.count, 4)
+    }
+
     func testFirstPressBeginsAndRenewsUntilLastExactMouseReleases() {
         let scheduler = ManualTickScheduler()
         var events: [(Notification.Name, String, Double?)] = []

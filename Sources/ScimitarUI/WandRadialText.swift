@@ -211,6 +211,8 @@ enum WandCardTypography {
 
     /// A secondary line under a title (the wand home's "Double click to
     /// close"): smaller than titles but read from the same lounging distance.
+    static let iconWidth: CGFloat = 31
+    static let iconHeight: CGFloat = 18
     static let captionSize: CGFloat = 15
     static let captionRow: CGFloat = captionSize * 1.25
 
@@ -220,7 +222,7 @@ enum WandCardTypography {
     }
 
     static func labelFont(_ style: WandCardText.LabelStyle) -> NSFont { style == .caption ? captionFont() : labelFont() }
-    static func labelRow(_ style: WandCardText.LabelStyle) -> CGFloat { style == .caption ? captionRow : labelRow }
+    static func labelRow(_ style: WandCardText.LabelStyle) -> CGFloat { style == .symbol ? iconHeight : (style == .caption ? captionRow : labelRow) }
 
     static func width(_ text: String, font: NSFont) -> CGFloat {
         (text as NSString).size(withAttributes: [.font: font]).width * measurementMargin
@@ -262,7 +264,7 @@ struct WandCardText: Equatable {
     /// this much and drawn turned by it, about the wheel centre.
     var rotation: Double = 0
     /// The line under the title: a printed mouse label or a readable caption.
-    enum LabelStyle: Hashable { case printed, caption }
+    enum LabelStyle: Hashable { case printed, caption, symbol }
     var labelStyle: LabelStyle = .printed
 
     /// A laid-out point as drawn, relative to the wheel centre.
@@ -338,7 +340,7 @@ final class WandCardTextLayout {
         words = tokens.map(\.text)
         attached = tokens.map(\.attached)
         self.labelStyle = labelStyle
-        labelWidth = WandCardTypography.width(label, font: WandCardTypography.labelFont(labelStyle))
+        labelWidth = labelStyle == .symbol ? WandCardTypography.iconWidth : WandCardTypography.width(label, font: WandCardTypography.labelFont(labelStyle))
     }
 
     /// Wrapping points for a title: every space (see `breakableWords`), and
@@ -517,7 +519,7 @@ final class WandCardTextLayout {
         y += WandCardTypography.spacing
         let labelRoom = room.width(column: anchor.x, top: y, bottom: y + labelRow)
         // A caption is read, not glanced at: it never shrinks to fit.
-        let labelScale = labelStyle == .caption ? 1 : WandCardTypography.labelMinimumScale
+        let labelScale = labelStyle != .printed ? 1 : WandCardTypography.labelMinimumScale
         guard labelWidth * labelScale <= labelRoom else { return nil }
         let label = WandCardText.Line(text: self.label, center: CGPoint(x: anchor.x, y: y + labelRow / 2),
                                       room: labelRoom, measured: min(labelWidth, labelRoom))
@@ -557,6 +559,9 @@ final class WandCardTextLayout {
         let floor = max(minimum, (threshold / WandCardTypography.step).rounded(.down) * WandCardTypography.step)
         for rows in 1..<used {
             guard let size = largestSize(maximum: overall, minimum: min(overall, floor), rows: rows) else { continue }
+            // A key symbol can make the only short fit hug the outer arc.
+            // If the centred plan still uses both rows, shrinking saved no line.
+            if labelStyle == .symbol, (layout(size: size)?.lines.count ?? used) >= used { continue }
             if !WandCardTypography.extraRowsEarnSpace(more: overall, fewer: size) { return size }
         }
         return overall
@@ -613,7 +618,7 @@ struct WandWheelPlan: Equatable {
         let layout = geometry.layout
         let key = layout.cells.map { cell -> String in
             let entry = cards[cell]
-            return "\(cell.rawValue)\u{1F}\(entry?.title ?? "")\u{1F}\(entry?.label ?? "")\u{1F}\(entry?.labelStyle == .caption)\u{1F}\(entry?.reservesArrows == true)\u{1F}\(cell == locked)"
+            return "\(cell.rawValue)\u{1F}\(entry?.title ?? "")\u{1F}\(entry?.label ?? "")\u{1F}\(entry?.labelStyle ?? .printed)\u{1F}\(entry?.reservesArrows == true)\u{1F}\(cell == locked)"
         }.joined(separator: "\u{1E}") + "#\(layout.center?.rawValue ?? 0)#\(layout.ring.count)#\(policy.rawValue)"
             + "#" + layout.outer.map { "\($0.cell.rawValue)>\($0.parent.rawValue)\($0.height == .large ? "L" : "T")\($0.layer)" }
             .joined(separator: ",")
@@ -636,7 +641,7 @@ struct WandWheelPlan: Equatable {
             return WandCardTextLayout(title: entry.title, label: entry.label, lock: layout.ring[index] == locked,
                                       room: WandCardRoom(shape: .wedge(geometry.wedge(at: index))),
                                       anchors: geometry.textAnchors(at: index),
-                                      center: geometry.textCenter(for: geometry.wedge(at: index)))
+                                      center: geometry.textCenter(for: geometry.wedge(at: index)), labelStyle: entry.labelStyle)
         }
         let tilted: [[WandCardTextLayout]] = layout.ring.indices.map { index in
             guard policy == .whenLarger, let entry = cards[layout.ring[index]] else { return [] }
@@ -645,7 +650,7 @@ struct WandWheelPlan: Equatable {
                 return WandCardTextLayout(title: entry.title, label: entry.label, lock: layout.ring[index] == locked,
                                           room: WandCardRoom(shape: .wedge(local)),
                                           anchors: geometry.textAnchors(for: local), rotation: tilt,
-                                          center: geometry.textCenter(for: local))
+                                          center: geometry.textCenter(for: local), labelStyle: entry.labelStyle)
             }
         }
         let maximum = WandCardTypography.maximumRingSize
