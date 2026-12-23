@@ -295,17 +295,17 @@ final class WandPersistentControlTests:XCTestCase {
     }
     func testWheelChangingUnderALiveHoldKeepsTheSameCard() {
         let id="live-reseat-1"
-        let toward=offset(to:PhysicalCell(rawValue:5)!)
+        let toward=offset(to:.wandHandwriting)
         control.handle(.init(.navigate,id:id))
         control.handle(.init(.motion,id:id,sequence:1,x:toward.x,y:toward.y))
-        XCTAssertEqual(control.focusedCell?.rawValue,5)
+        XCTAssertEqual(control.focusedCell,.wandHandwriting)
         // VS Code comes to the front mid-hold: two review cards join the wheel.
         target.resolveFrontmostApp={FrontmostAppModeContext(target:.vsCode,displayName:"VS Code",bundleIdentifier:"com.microsoft.VSCode")}
         control.handle(.init(.motion,id:id,sequence:2,x:toward.x+0.2,y:toward.y))
-        XCTAssertEqual(control.focusedCell?.rawValue,5,"the outline never jumps to whatever now sits there")
+        XCTAssertEqual(control.focusedCell,.wandHandwriting,"the outline never jumps to whatever now sits there")
         XCTAssertEqual(target.wandRadialLayout.ring.count,12)
         XCTAssertEqual(Set(target.wandRadialLayout.outer.map(\.cell)),
-                       [.wandReviewChanges, .wandReviewFiles, .wandHandwriting, .wandUndo, .wandNextTrack, .wandSpeed, .wandZoom])
+                       [.wandReviewChanges, .wandReviewFiles, .wandUndo, .wandNextTrack, .wandSpeed, .wandZoom])
         control.handle(.init(.park,id:id,sequence:3))
         XCTAssertTrue(clicks.isEmpty,"hover alone never acts")
     }

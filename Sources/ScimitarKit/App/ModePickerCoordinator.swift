@@ -1231,7 +1231,6 @@ public final class ModePickerCoordinator {
             ModeHUDLegendItem(cell: .youtubeScrubWheelControl, actionTitle: "YouTube −5s ↔", accent: ModeHUDActionFamilyPalette.media),
             ModeHUDLegendItem(cell: .wandSpeed, actionTitle: "2×", accent: ModeHUDActionFamilyPalette.media),
             ModeHUDLegendItem(cell: .wandLevels, actionTitle: "Volume ↕ Brightness ↔", accent: WheelChordControl.brightness.hudAccent),
-            ModeHUDLegendItem(cell: .wandSelectAll, actionTitle: ModeUtilityAction.selectAll.actionTitle, accent: ModeHUDActionFamilyPalette.clipboard),
             ModeHUDLegendItem(cell: .wandHandwriting, actionTitle: "Draw to Text", accent: ModeHUDActionFamilyPalette.clipboard),
             ModeHUDLegendItem(cell: .wandUndo, actionTitle: "Undo", accent: KeysModeAction.undo.hudAccent),
             ModeHUDLegendItem(cell: .wandSpace, actionTitle: "Space", accent: KeysModeAction.insertSpace.hudAccent),

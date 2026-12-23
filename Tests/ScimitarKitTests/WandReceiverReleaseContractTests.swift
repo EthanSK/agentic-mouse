@@ -5,7 +5,7 @@ import XCTest
 /// Test those real wire phases, including Utility (home and Utility share .modes).
 final class WandReceiverReleaseContractTests: XCTestCase {
     func testHeldReleaseUsesEveryOrdinaryHomeActionOnce() throws {
-        for cell in [PhysicalCell.wandPlayPause, PhysicalCell(rawValue: 5)!,
+        for cell in [PhysicalCell.wandPlayPause,
                      PhysicalCell(rawValue: 7)!, .wandSpace, .wandHandwriting, .wandNextTrack, .youtubeScrubWheelControl, .wandUndo, .wandCodexNewChat] {
             let fixture = Fixture()
             fixture.select(cell)

@@ -204,7 +204,7 @@ final class WandBackNavigationTests: XCTestCase {
 
     func testAppChildAndItsWebsitesPageStepBackOneLevelAtATime() {
         hold()
-        walk(to: 5)
+        walk(to: 7) // An ordinary Home action away from the app card.
         walk(to: 2) // leave and return to the app card to enter it
         release()
         XCTAssertEqual(coordinator.page, .appSpecific)

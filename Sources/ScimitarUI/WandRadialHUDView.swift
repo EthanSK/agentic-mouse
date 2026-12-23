@@ -168,7 +168,7 @@ struct WandRadialWheel: View {
             icons = [WandCardIcon(symbol: "speaker.wave.2.fill", motion: motions[0]),
                      WandCardIcon(symbol: "sun.max.fill", motion: motions[1])]
         } else if let symbol = titleSymbols[name.lowercased()] ?? motifSymbols[WandMotif.card(for: item)] {
-            icons = [WandCardIcon(symbol: symbol, style: keyCaps.contains(symbol) ? .key : .glyph, motion: motions.first)]
+            icons = [WandCardIcon(symbol: symbol, motion: motions.first)]
         }
         // An older macOS without a symbol keeps the words, never a hole.
         if !icons.allSatisfy({ NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) != nil }) { icons = [] }
@@ -187,7 +187,7 @@ struct WandRadialWheel: View {
     /// sizes, and need no licence or bundled files. A second library such as
     /// Material would sit beside them in a different drawing style.
     private static let titleSymbols: [String: String] = [
-        // Keys the wand types. `keyCaps` draws the thin marks on a key.
+        // Ethan wants the native Space and Return marks on their own, with no keycap.
         "enter": "return", "return": "return", "space": "space", "hold shift": "shift.fill", "tab": "arrow.right.to.line",
         // Home and Utility.
         "play/pause": "playpause.fill", "youtube −5s": "gobackward.5", "2×": "forward.fill",
@@ -196,14 +196,14 @@ struct WandRadialWheel: View {
         "draw to text": "hand.draw.fill", "copy": "doc.on.doc.fill", "screenshot": "camera.viewfinder",
         "utility modes": "wrench.and.screwdriver.fill", "extra utilities": "ellipsis.circle.fill",
         "choose app specific": "square.grid.2x2.fill", "keypad": "square.grid.3x3.fill",
-        "app exposé": "macwindow.on.rectangle", "width": "arrow.left.and.right.square.fill",
-        "height": "arrow.up.and.down.square.fill",
+        "app exposé": "macwindow.on.rectangle", "width": "arrow.left.and.right",
+        "height": "arrow.up.and.down",
         // Chats, tabs and history.
         "open side chat": "sidebar.right", "chats selection": "bubble.left.and.bubble.right.fill",
         "tab history": "clock.arrow.circlepath", "cursor history": "clock.arrow.circlepath",
-        "new tab": "plus.square.fill", "new window": "plus.square.fill", "new page": "plus.square.fill",
-        "close tab": "xmark.square.fill", "close current tab": "xmark.square.fill", "close window": "xmark.square.fill",
-        "close pane": "xmark.square.fill", "minimise": "minus.circle.fill",
+        "new tab": "plus", "new window": "plus", "new page": "plus",
+        "close tab": "xmark", "close current tab": "xmark", "close window": "xmark",
+        "close pane": "xmark", "minimise": "minus",
         // Web and app pages.
         "open website": "globe", "youtube": "play.rectangle.fill", "x": "globe", "facebook": "globe",
         "github": "globe", "linkedin": "globe", "home": "house.fill", "reload": "arrow.clockwise",
@@ -220,11 +220,11 @@ struct WandRadialWheel: View {
     private static let motifSymbols: [WandMotif: String] = [
         .dial: "gearshape.fill", .equalizer: "music.note", .rewind: "arrow.left.circle.fill",
         .advance: "arrow.right.circle.fill", .speed: "bolt.fill", .volume: "speaker.wave.2.fill",
-        .brightness: "sun.max.fill", .marquee: "square.dashed.inset.filled", .clipboard: "doc.on.clipboard.fill",
+        .brightness: "sun.max.fill", .marquee: "square.dashed.inset.filled", .clipboard: "doc.on.clipboard",
         .create: "plus.bubble.fill", .close: "xmark.circle.fill", .keys: "keyboard.fill",
         .apps: "square.grid.2x2.fill", .zoom: "plus.magnifyingglass", .undo: "arrow.uturn.backward",
         .review: "eye.fill", .stage: "tray.and.arrow.down.fill", .arrows: "dpad.fill",
-        .backspace: "delete.left.fill", .shift: "arrow.up.circle.fill", .shiftDown: "arrow.down.circle.fill",
+        .backspace: "delete.left.fill", .shift: "arrow.up", .shiftDown: "arrow.down",
         .save: "square.and.arrow.down.fill", .panels: "rectangle.split.3x1.fill",
         .overview: "rectangle.3.group.fill", .snap: "rectangle.split.2x1.fill", .voice: "waveform",
         .spark: "sparkles", .search: "magnifyingglass", .pin: "pin.fill", .terminal: "terminal.fill",
@@ -232,8 +232,6 @@ struct WandRadialWheel: View {
         // `secure` keeps only its words: a lock would say what "PP" holds.
         // `pulse` is an action nobody has described yet, so it gets no guess.
     ]
-
-    private static let keyCaps: Set<String> = ["return", "space", "shift.fill", "arrow.right.to.line"]
 
     /// Every macOS symbol the wheel can draw, so one test can prove they exist.
     static let symbols: [String: String] = {
@@ -524,16 +522,6 @@ private struct WandCardIconRow: View {
                 .interpolation(.high)
                 .scaledToFit()
                 .frame(width: height * 1.22, height: height * 1.22)
-        } else if icon.style == .key {
-            // The mark is cut out of a solid key, so the card shows through.
-            ZStack {
-                RoundedRectangle(cornerRadius: height * 0.24, style: .continuous)
-                    .frame(width: WandCardIcon.boxWidth(height: height) * 0.96, height: height * 0.92)
-                Image(systemName: icon.symbol)
-                    .font(.system(size: height * 0.6, weight: .bold))
-                    .blendMode(.destinationOut)
-            }
-            .compositingGroup()
         } else {
             Image(systemName: icon.symbol)
                 .font(.system(size: height * 0.86, weight: .semibold))

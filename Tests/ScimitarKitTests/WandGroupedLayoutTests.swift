@@ -38,7 +38,7 @@ final class WandGroupedLayoutTests: XCTestCase {
             XCTAssertTrue(clockwiseNeighbours(layout, .frontmostAppModeSelector, .modePickerEntry), "Utility beside it")
             XCTAssertTrue(clockwiseNeighbours(layout, .modePickerEntry, .wandPlayPause), "Play/Pause immediately right of Utility")
             XCTAssertEqual(layout.ringIndex(of: .wandSpace), 5)
-            XCTAssertEqual(layout.ringIndex(of: .wandSelectAll), 4)
+            XCTAssertEqual(layout.ringIndex(of: .wandHandwriting), 4)
             XCTAssertEqual(layout.ringIndex(of: .wandLevels), 3)
             XCTAssertFalse(layout.contains(PhysicalCell(rawValue: 8)!))
         }
@@ -47,7 +47,8 @@ final class WandGroupedLayoutTests: XCTestCase {
     func testOuterCardsFollowTheirSemanticParents() {
         let layout = coordinator(.vsCode).wandRadialLayout
         let parent = { (cell: PhysicalCell) in layout.outer.first { $0.cell == cell }?.parent }
-        XCTAssertEqual(parent(.wandHandwriting), .modeExit)
+        XCTAssertNil(parent(.wandHandwriting))
+        XCTAssertFalse(layout.contains(.wandSelectAll))
         XCTAssertEqual(layout.ringIndex(of: .modeExit), 9)
         XCTAssertNil(PhysicalCell(rawValue: PhysicalCell.wandHandwriting.rawValue))
         XCTAssertEqual(parent(.wandUndo), .keysModeEntry)
@@ -204,7 +205,7 @@ final class WandGroupedLayoutTests: XCTestCase {
         }
         // Every other card keeps its clock position.
         let expected: [PhysicalCell: Int] = [.modePickerEntry: 0, .wandPlayPause: 1, PhysicalCell(rawValue: 6)!: 2,
-            .wandLevels: 3, .wandSelectAll: 4, .wandSpace: 5,
+            .wandLevels: 3, .wandHandwriting: 4, .wandSpace: 5,
             PhysicalCell(rawValue: 7)!: 6, PhysicalCell(rawValue: 4)!: 7, .modeExit: 9, .keysModeEntry: 10,
             .frontmostAppModeSelector: 11]
         let layout = coordinator(.chrome).wandRadialLayout

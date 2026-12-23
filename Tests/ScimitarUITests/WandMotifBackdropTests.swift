@@ -134,7 +134,7 @@ final class WandMotifBackdropTests: XCTestCase {
         XCTAssertEqual(try motif(.wandUndo, home), .undo)
         XCTAssertEqual(try motif(.clipboardWheelControl, home), .clipboard)
         XCTAssertEqual(try motif(.modeExit, home), .close)
-        XCTAssertEqual(try motif(.wandSelectAll, home), .marquee)
+        XCTAssertEqual(try motif(.wandHandwriting, home), .create)
         XCTAssertEqual(try motif(.youtubeScrubWheelControl, home), .rewind)
         XCTAssertEqual(try motif(.keysModeEntry, home), .keys)
         // Exercise the real legends. A cell can change purpose with the app.

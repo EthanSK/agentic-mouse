@@ -264,9 +264,6 @@ enum WandCardTypography {
 struct WandCardIcon: Hashable {
     enum Style: Hashable {
         case glyph
-        /// Types a key, so it is drawn as a key cap. `return` and `space` are
-        /// thin marks on their own, exactly the look Ethan disliked.
-        case key
         /// The app's own icon. `symbol` stands in until macOS supplies it.
         case app
     }
