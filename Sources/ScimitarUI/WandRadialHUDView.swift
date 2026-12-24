@@ -667,7 +667,7 @@ private struct WandCardIconRow: View {
                         // Smaller than its picture: it says how to move, once
                         // the picture has said what moves.
                         Image(systemName: WandCardIcon.symbol(for: motion))
-                            .font(.system(size: height * 0.5, weight: .heavy))
+                            .font(.system(size: height * WandCardIcon.motionScale, weight: .heavy))
                             .frame(width: icon.motionWidth(height: height), height: height)
                     }
                 }

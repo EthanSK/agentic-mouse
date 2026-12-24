@@ -36,8 +36,15 @@ enum WandCardLift {
             let middle = (WandWheelMetrics.innerRadius + WandWheelMetrics.outerRadius) / 2
             let anchor = UnitPoint(x: (geometry.center.x + direction.x * middle) / size,
                                    y: (geometry.center.y + direction.y * middle) / size)
-            let offset = lifted ? CGSize(width: direction.x * rise, height: direction.y * rise) : .zero
-            return Pose(scale: lifted ? scale : 1, anchor: anchor, offset: offset)
+            // A full lift crosses the 9 pt gutter and covers the bottom of
+            // Zoom when Utility opens. Leave room for both painted strokes
+            // wherever a parent reveals a fan. The outline and glass use
+            // this same pose. Navigation still uses the resting wheel.
+            let hasFan = geometry.layout.outer.contains { $0.parent == geometry.layout.ring[index] }
+            let lift = hasFan ? WandWheelMetrics.gap / 6 : rise
+            let growth = hasFan ? 1 + lift / (WandWheelMetrics.outerRadius - middle) : scale
+            let offset = lifted ? CGSize(width: direction.x * lift, height: direction.y * lift) : .zero
+            return Pose(scale: lifted ? growth : 1, anchor: anchor, offset: offset)
         case .outer(let index):
             // Outer cards grow about their own band and rise a little less,
             // so a lifted large card stays inside the fixed wheel frame.

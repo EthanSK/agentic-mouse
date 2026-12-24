@@ -73,6 +73,22 @@ final class WandRadialHUDTests: XCTestCase {
 
     // MARK: Layout contract
 
+    func testExpandedHomeActionsClearTheHighlightedParent() throws {
+        let layout = try XCTUnwrap(homeSnapshot(frontmost: .vsCode).wandRadialLayout)
+        let geometry = WandWheelGeometry(layout: layout)
+        for card in layout.outer {
+            let i = try XCTUnwrap(layout.ringIndex(of: card.parent))
+            let pose = WandCardLift.pose(for: .ring(i), lifted: true, in: geometry)
+            let transform = WandCardLift.transform(pose, size: geometry.size)
+            let edge = geometry.wedge(at: i).outline().map { point in
+                let p = CGPoint(x: point.x + geometry.center.x, y: point.y + geometry.center.y).applying(transform)
+                return hypot(p.x - geometry.center.x, p.y - geometry.center.y)
+            }
+            XCTAssertLessThanOrEqual(try XCTUnwrap(edge.max()), WandWheelMetrics.outerLayerInner - 5, "gutter below \(card.cell)")
+        }
+        XCTAssertGreaterThanOrEqual(WandCardIcon.motionScale, 0.75)
+    }
+
     func testHomeZoomReusesUtilityGestureAndAccent() throws {
         let home = try homeSnapshot(frontmost: .chrome)
         let item = try XCTUnwrap(home.legend.first { $0.cell == .wandZoom })
@@ -95,7 +111,7 @@ final class WandRadialHUDTests: XCTestCase {
         }
         let layout = try XCTUnwrap(home.wandRadialLayout)
         XCTAssertEqual(layout.center, .switchApp)
-        let others = home.legend.map(\.cell).filter { $0 != .switchApp && !WandOuterLayer.cells.contains($0) }
+        let others = home.legend.map(\.cell).filter { $0 != .switchApp && layout.outerIndex(of: $0) == nil }
         XCTAssertEqual(Set(layout.ring), Set(others), "every other home card, once")
         XCTAssertEqual(layout.ring.count, others.count)
         // Ethan's grouped order (2026-10-30), from one definition.
@@ -103,7 +119,7 @@ final class WandRadialHUDTests: XCTestCase {
         XCTAssertEqual(layout.ring.last, .frontmostAppModeSelector, "the app card at 12 o'clock")
         XCTAssertEqual(layout.ring.firstIndex(of: .wandPlayPause), layout.ring.firstIndex(of: .modePickerEntry).map { $0 + 1 },
                        "Play/Pause stays immediately after Utility, clockwise")
-        XCTAssertEqual(layout.outer.map(\.cell), [.wandZoom, .wandNextTrack, .wandSpeed, .wandYouTubePlayPause, .wandUndo],
+        XCTAssertEqual(layout.outer.map(\.cell), [.wandZoom, .wandNextTrack, .wandSpeed, .wandYouTubePlayPause, .wandSelectAll, .wandUndo],
                        "outer cards follow their parents clockwise, nearest first")
         XCTAssertEqual(layout.ringIndex(of: .wandCodexNewChat), 8, "New Codex chat in Screenshot's old ring slot")
 
@@ -115,7 +131,7 @@ final class WandRadialHUDTests: XCTestCase {
             XCTAssertEqual(vsCode.angle(at: index), layout.angle(at: index), accuracy: 1e-12)
         }
         XCTAssertEqual(Set(vsCode.outer.map(\.cell)), [.wandReviewChanges, .wandReviewFiles, .wandSpeed, .wandYouTubePlayPause,
-                                                         .wandNextTrack, .wandUndo, .wandZoom])
+                                                         .wandNextTrack, .wandSelectAll, .wandUndo, .wandZoom])
         let app = try XCTUnwrap(vsCode.ringIndex(of: .frontmostAppModeSelector))
         let review = try XCTUnwrap(vsCode.outerIndex(of: .wandReviewChanges))
         let stage = try XCTUnwrap(vsCode.outerIndex(of: .wandReviewFiles))
@@ -139,8 +155,9 @@ final class WandRadialHUDTests: XCTestCase {
         XCTAssertEqual(home.legend.first { $0.cell == .wandSpace }?.actionTitle, "Space")
         XCTAssertEqual(home.legend.first { $0.cell == .wandHandwriting }?.actionTitle, "Draw to Text")
         XCTAssertEqual(home.legend.first { $0.cell == .wandUndo }?.actionTitle, "Undo")
-        // The 5 + 6 volume chord is physical only.
-        XCTAssertNil(home.legend.first { $0.cell == YouTubeVolumeModifierCommand.triggerCell })
+        // Cell 5 belongs to Select All here. The 5 + 6 mouse volume chord
+        // must never replace its label or show up as another action.
+        XCTAssertEqual(home.legend.filter { $0.cell == YouTubeVolumeModifierCommand.triggerCell }.map(\.actionTitle), ["Select All"])
         let layout = try XCTUnwrap(home.wandRadialLayout)
         XCTAssertEqual(layout.ringIndex(of: .wandHandwriting), 4)
         XCTAssertEqual(WandRadialWheel.symbols["space"], "space")
@@ -498,6 +515,15 @@ final class WandRadialHUDTests: XCTestCase {
         var chromeHome = home
         chromeHome.pointerFocus = ModeHUDPointerFocus(cell: .frontmostAppModeSelector)
         states.append(("home-app-artwork", chromeHome))
+
+        // Check the label and arrows in the expanded card while its parent
+        // is still selected, as well as when pointing at the outer action.
+        for (name, cell) in [("zoom-parent", PhysicalCell.modePickerEntry), ("levels", .wandLevels),
+                             ("space-parent", .wandSpace), ("select-all", .wandSelectAll)] {
+            var expanded = home
+            expanded.pointerFocus = ModeHUDPointerFocus(cell: cell)
+            states.append(("home-" + name, expanded))
+        }
 
         // Zoom is the sole outer card one reach beyond home Utility.
         var zoomAimed = home

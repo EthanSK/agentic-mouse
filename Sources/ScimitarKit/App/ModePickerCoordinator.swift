@@ -1243,6 +1243,7 @@ public final class ModePickerCoordinator {
             ModeHUDLegendItem(cell: .wandLevels, actionTitle: "Volume ↕ Brightness ↔", accent: WheelChordControl.brightness.hudAccent),
             ModeHUDLegendItem(cell: .wandHandwriting, actionTitle: "Draw to Text", accent: ModeHUDActionFamilyPalette.clipboard),
             ModeHUDLegendItem(cell: .wandUndo, actionTitle: "Undo", accent: KeysModeAction.undo.hudAccent),
+            ModeHUDLegendItem(cell: .wandSelectAll, actionTitle: "Select All", accent: ModeHUDActionFamilyPalette.clipboard),
             ModeHUDLegendItem(cell: .wandSpace, actionTitle: "Space", accent: KeysModeAction.insertSpace.hudAccent),
             ModeHUDLegendItem(cell: .wandCodexNewChat, actionTitle: "New Codex chat", accent: CodexMode.accent),
             ModeHUDLegendItem(cell: .wandZoom, gesture: WheelChordControl.zoom.hudGesture, accent: WheelChordControl.zoom.hudAccent)

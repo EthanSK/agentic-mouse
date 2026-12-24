@@ -167,7 +167,9 @@ final class WandFanOutTests: XCTestCase {
         }
         XCTAssertEqual(open(.wandUndo), .keysModeEntry)
         XCTAssertNil(open(.switchApp), "the centre only aims")
-        XCTAssertNil(open(.wandSpace), "a card without outer actions")
+        XCTAssertEqual(open(.wandSpace), .wandSpace)
+        XCTAssertEqual(open(.wandSelectAll), .wandSpace)
+        XCTAssertNil(open(.wandHandwriting), "a card without outer actions")
         XCTAssertNil(open(nil))
         XCTAssertNil(open(.wandSpeed, isActive: false))
     }

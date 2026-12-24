@@ -48,7 +48,8 @@ final class WandGroupedLayoutTests: XCTestCase {
         let layout = coordinator(.vsCode).wandRadialLayout
         let parent = { (cell: PhysicalCell) in layout.outer.first { $0.cell == cell }?.parent }
         XCTAssertNil(parent(.wandHandwriting))
-        XCTAssertFalse(layout.contains(.wandSelectAll))
+        XCTAssertEqual(parent(.wandSelectAll), .wandSpace)
+        XCTAssertNil(layout.ringIndex(of: .wandSelectAll))
         XCTAssertEqual(layout.ringIndex(of: .modeExit), 9)
         XCTAssertNil(PhysicalCell(rawValue: PhysicalCell.wandHandwriting.rawValue))
         XCTAssertEqual(parent(.wandUndo), .keysModeEntry)

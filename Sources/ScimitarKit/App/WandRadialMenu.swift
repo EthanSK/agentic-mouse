@@ -181,6 +181,9 @@ public struct WandOuterCard: Equatable, Sendable {
 /// The physical mice have no outer layer.
 public enum WandOuterLayer {
     public static let home: [WandOuterCard] = [
+        // Reach past Space to select the whole field. Moving back in lets
+        // the next press replace it with a space without changing pages.
+        WandOuterCard(cell: .wandSelectAll, parent: .wandSpace, height: .thin),
         // Ethan: "a very thin thing just outside of keys mode always".
         WandOuterCard(cell: .wandUndo, parent: .keysModeEntry, height: .thin),
         // Ethan wants a second reach for the related media action, not a
@@ -223,9 +226,6 @@ public enum WandOuterLayer {
         default: return []
         }
     }
-
-    /// Cells that live only in the outer layer and never take a ring slot.
-    public static let cells: Set<PhysicalCell> = Set((home + utility + chrome).map(\.cell))
 }
 
 public extension WandRadialLayout {
@@ -267,9 +267,12 @@ public extension WandRadialLayout {
         order: [PhysicalCell]? = nil
     ) -> WandRadialLayout {
         let centre = center.flatMap { cell in legend.contains { $0.cell == cell } ? cell : nil }
+        // Outer membership belongs to this page. Select All still has a
+        // normal ring slot (and its own outer cards) in Utility.
+        let outerCells = Set(outer.map(\.cell))
         var ring = legend
             .filter { $0.cell != centre && !omitted.contains($0.cell) && !$0.isUnassignedSpare
-                && !WandOuterLayer.cells.contains($0.cell) }
+                && !outerCells.contains($0.cell) }
             .map(\.cell)
         if let order {
             // The page's grouped order first; anything it does not name keeps

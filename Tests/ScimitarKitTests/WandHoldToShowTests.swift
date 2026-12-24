@@ -374,6 +374,16 @@ final class WandHoldToShowTests: XCTestCase {
 
     /// Letting go on the centre first is how Ethan asks for repeats: "you can
     /// keep clicking again and then double click to end".
+    func testSelectAllThenMoveBackToSpaceWithoutLeavingHome() {
+        releaseHold(holdFromClosed())
+        hoverAim(at: .wandSelectAll)
+        tap(hold())
+        hoverAim(at: .wandSpace)
+        tap(hold())
+        XCTAssertEqual(homeActions, [.wandSelectAll, .wandSpace])
+        XCTAssertTrue(control.isOpen)
+    }
+
     func testANeutralOpeningReleaseKeepsOneShotsRepeatable() {
         releaseHold(holdFromClosed())
         XCTAssertTrue(control.isOpen)

@@ -274,7 +274,10 @@ struct WandCardIcon: Hashable {
     var motion: ModeHUDGesture.Motion? = nil
 
     // Shares of the icon's height, so a row scales as one piece.
-    static let motionGap: CGFloat = 0.1
+    // A direction is part of the instruction, even on the smaller HUD.
+    // Reserve its actual width in the same plan that fits the label.
+    static let motionScale: CGFloat = 0.78
+    static let motionGap: CGFloat = 0.14
     static let rowGap: CGFloat = 0.32
 
     static func symbol(for motion: ModeHUDGesture.Motion) -> String {
@@ -292,7 +295,7 @@ struct WandCardIcon: Hashable {
 
     func motionWidth(height: CGFloat) -> CGFloat {
         guard let motion else { return 0 }
-        return height * (motion == .leftRight ? 0.64 : 0.42)
+        return height * Self.motionScale * (motion == .leftRight ? 1.32 : 0.85)
     }
 
     func width(height: CGFloat) -> CGFloat {
@@ -912,7 +915,8 @@ enum WandOuterCardText {
                            tilt policy: WandCardTypography.TiltPolicy = .whenLarger) -> Candidates {
         let side = WandCardRoom.outerSideMargin + (reservesArrows ? WandCardRoom.outerArrowRoom : 0)
         func room(_ wedge: WandWedge) -> WandCardRoom {
-            WandCardRoom(shape: .wedge(wedge), sideMargin: side, endMargin: WandCardRoom.outerEndMargin)
+            WandCardRoom(shape: .wedge(wedge), sideMargin: side,
+                         endMargin: reservesArrows ? WandCardRoom.verticalMargin + 1 : WandCardRoom.outerEndMargin)
         }
         var readings = [WandCardTextLayout(title: title, label: "", lock: false, room: room(wedge),
                                            anchors: WandWheelGeometry.outerTextAnchors(for: wedge),
