@@ -41,6 +41,7 @@ final class ModeHUDViewModel: ObservableObject {
     private(set) var wandOutlineIsFar = false
     /// Set by the presenter once the wand has been waiting for a touch.
     @Published var wandShowsTouchHint = false
+    @Published var wandShowingFollowUps = false
     private var appliedSnapshot: ModeHUDSnapshot?
     /// The centre's live pull has a radius even while its outline is still
     /// arriving. A changing preview during that inward motion must not rotate

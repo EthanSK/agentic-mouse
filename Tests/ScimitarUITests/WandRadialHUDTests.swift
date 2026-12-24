@@ -512,6 +512,10 @@ final class WandRadialHUDTests: XCTestCase {
             states.append((cell == .wandBackspace ? "utility-outer-backspace" : "utility-outer-copy", snapshot))
         }
 
+        var followUp = home
+        followUp.pointerFocus = ModeHUDPointerFocus(cell: .wandSelectAll)
+        states.append(("home-follow-up", followUp))
+        states.append(("home-follow-up-waiting", home))
         var chromeHome = home
         chromeHome.pointerFocus = ModeHUDPointerFocus(cell: .frontmostAppModeSelector)
         states.append(("home-app-artwork", chromeHome))
@@ -580,6 +584,7 @@ final class WandRadialHUDTests: XCTestCase {
                 let icons: ModeHUDAppIconProviding = name.contains("artwork") ? SystemIconProvider() : NoRadialIconProvider()
                 let model = ModeHUDViewModel(source: .wand, appIconProvider: icons)
                 model.apply(snapshot)
+                model.wandShowingFollowUps = name.hasPrefix("home-follow-up")
                 let content = WandRadialWheel(model: model, reduceMotion: false, usesNativeGlass: false)
                     .padding(WandWheelMetrics.panelPadding)
                     .padding(.horizontal, WandWheelMetrics.sideRoom)

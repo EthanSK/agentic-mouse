@@ -153,8 +153,29 @@ final class WandYouTubePlayPauseTests: XCTestCase {
 
 /// The Wand Receiver's Debug switch for the colours, on the existing channel.
 final class WandHUDAppearanceTests: XCTestCase {
+    func testOpeningFollowUpPolicyIsOptionalAndOnlyAcceptsBooleans() throws {
+        let prefix = #"{"command":"agentic_mouse_wand_control","version":1,"phase":"appearance","newColors":false,"keepFollowUpsOpen":"#
+        XCTAssertEqual(try decode(prefix + "true}"), .init(newColors: false, keepFollowUpsOpen: true))
+        XCTAssertEqual(try decode(prefix + "false,\"aimPercent\":125}"), .init(newColors: false, aimPercent: 125, keepFollowUpsOpen: false))
+        for invalid in ["1","0","null","\"true\""] {
+            XCTAssertThrowsError(try decode(prefix + invalid + "}"))
+        }
+    }
+
     private func decode(_ json: String) throws -> WandHUDAppearanceCommand? {
         try WandHUDAppearanceCommand.decodeIfPresent(Data(json.utf8))
+    }
+
+    func testTheAimSettingIsOptionalStrictAndIndependentFromColours() throws {
+        func packet(_ value:String) -> String {
+            #"{"command":"agentic_mouse_wand_control","version":1,"phase":"appearance","newColors":false,"aimPercent":\#(value)}"#
+        }
+        for value in [50,100,125,200] {
+            XCTAssertEqual(try decode(packet(String(value))), .init(newColors:false,aimPercent:value))
+        }
+        for value in ["true","null","49","201","125.5","1e30","\"125\""] {
+            XCTAssertThrowsError(try decode(packet(value)), value)
+        }
     }
 
     func testTheReceiverPacketTurnsTheNewColoursOnAndOff() throws {

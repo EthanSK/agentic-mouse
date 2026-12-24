@@ -2195,6 +2195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             if active && !showingWandHUD { showWandCursor() }
             showingWandHUD = active
+            self.modeHUDPresenters[.wand]?.setWandShowingFollowUps(active && persistent?.showingFollowUps == true)
             let selected = self.mouseCommandsAllowed ? persistent?.selectedReviewMode : nil
             self.wandReviewIndicator.update(mode:selected)
             // The Keys repeat hint is only true while the wand HUD is open,
@@ -3653,6 +3654,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     // this one is a setting that must not renew a held button.
                     if let command = try WandHUDAppearanceCommand.decodeIfPresent(data) {
                         self.setWandUsesNewColors(command.newColors)
+                        self.wandPersistentController?.setHUDAimPercent(command.aimPercent)
+                        self.wandPersistentController?.keepFollowUpsOpen = command.keepFollowUpsOpen
+                        self.modeHUDPresenters[.wand]?.setWandShowingFollowUps(self.wandPersistentController?.showingFollowUps == true)
                         return
                     }
                     if let command = try WandTouchHintCommand.decodeIfPresent(data) {

@@ -13,7 +13,15 @@ import Foundation
 public struct WandHUDAppearanceCommand: Equatable, Sendable {
     public let newColors: Bool
 
-    public init(newColors: Bool) { self.newColors = newColors }
+    // Receiver Settings owns HUD aim. A legacy Receiver still sends only
+    // colours, which means the original one-to-one angular movement.
+    public let aimPercent: Int
+    public let keepFollowUpsOpen: Bool
+    public init(newColors: Bool, aimPercent: Int = 100, keepFollowUpsOpen: Bool = false) {
+        self.keepFollowUpsOpen = keepFollowUpsOpen
+        self.newColors = newColors
+        self.aimPercent = aimPercent
+    }
 
     /// Nil when the packet is something else, so the gesture decoder still
     /// sees it. A malformed appearance packet throws instead of being guessed.
@@ -21,13 +29,20 @@ public struct WandHUDAppearanceCommand: Equatable, Sendable {
         guard let value = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               value["command"] as? String == "agentic_mouse_wand_control",
               value["phase"] as? String == "appearance" else { return nil }
-        guard data.count <= 512, Set(value.keys) == ["command", "version", "phase", "newColors"],
+        guard data.count <= 512, Set(value.keys).isSubset(of: ["command", "version", "phase", "newColors", "aimPercent", "keepFollowUpsOpen"]),
               let version = value["version"] as? NSNumber, CFGetTypeID(version) != CFBooleanGetTypeID(),
               version.doubleValue == 1,
               // JSON 0 and 1 also read as Bool, so ask for a real true or false.
               let flag = value["newColors"] as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID()
         else { throw WandSelectionCommandError.invalidField("appearance") }
-        return Self(newColors: flag.boolValue)
+        guard let keep = (value["keepFollowUpsOpen"] ?? false) as? NSNumber,
+              CFGetTypeID(keep) == CFBooleanGetTypeID()
+        else { throw WandSelectionCommandError.invalidField("keepFollowUpsOpen") }
+        let raw = value["aimPercent"] ?? 100
+        guard let n = raw as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(),
+              let percent = Int(exactly: n.doubleValue), (50...200).contains(percent)
+        else { throw WandSelectionCommandError.invalidField("aimPercent") }
+        return Self(newColors: flag.boolValue, aimPercent: percent, keepFollowUpsOpen: keep.boolValue)
     }
 }
 

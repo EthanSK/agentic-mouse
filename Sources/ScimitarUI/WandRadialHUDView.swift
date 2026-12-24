@@ -285,6 +285,26 @@ struct WandRadialWheel: View {
     }
 }
 
+/// Opus 5.6 design: the inner arc grows towards the centre's stay-open
+/// affordance. It neither moves the label nor adds another hit target.
+private struct WandFollowUpArc: Shape {
+    let wedge: WandWedge
+    var length: CGFloat
+    var animatableData: CGFloat {
+        get { length }
+        set { length = newValue }
+    }
+    func path(in rect: CGRect) -> Path {
+        let radius = wedge.inner + 4
+        let mid = wedge.centerAngle - Double.pi / 2
+        let half = Double(length / (2 * radius))
+        var arc = Path()
+        arc.addArc(center: .init(x: rect.midX, y: rect.midY), radius: radius,
+                   startAngle: .radians(mid - half), endAngle: .radians(mid + half), clockwise: false)
+        return arc
+    }
+}
+
 /// A wheel card's shape: the centre disc or one ring wedge.
 enum WandCardShape: InsettableShape {
     case disc(WandCenterDiscShape)
@@ -463,6 +483,15 @@ private struct WandRadialCard: View {
                 shape.strokeBorder(Color(wheel: item.accent), lineWidth: 5)
                     .shadow(color: Color(wheel: item.accent).opacity(0.6), radius: 6)
             }
+            if item.cell.wandAwaitsNextAction, case .wedge(let sector) = shape {
+                let visible = model.wandShowingFollowUps
+                WandFollowUpArc(wedge: sector.wedge, length: reduceMotion ? 18 : (!visible ? 32 : selected ? 24 : 12))
+                    .stroke(foreground, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .opacity(visible ? (selected ? 1 : 0.4) : 0)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: selected)
+                    .animation(visible ? nil : .easeOut(duration: reduceMotion ? 0.08 : 0.18), value: visible)
+                    .accessibilityHidden(true)
+            }
             label(foreground: foreground, reviewSelected: reviewSelected, foregroundIsDark: foregroundIsDark)
         }
         .allowsHitTesting(false)
@@ -527,6 +556,7 @@ private struct WandRadialCard: View {
         parts.append(WandRadialWheel.spokenTitle(for: item, on: model.source))
         // The way out stays spoken while the touch hint covers it.
         if text.labelStyle == .caption, text.label.text == ModeHUDCopy.wandDoubleClickCloseHint { parts.append(text.label.text) }
+        if model.wandShowingFollowUps && item.cell.wandAwaitsNextAction { parts.append("Keeps the HUD open") }
         if showsTouchHint { parts.append(ModeHUDCopy.wandTouchHint) }
         return parts.filter { !$0.isEmpty }.joined(separator: ". ")
     }

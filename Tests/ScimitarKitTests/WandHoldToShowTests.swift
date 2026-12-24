@@ -352,6 +352,7 @@ final class WandHoldToShowTests: XCTestCase {
     /// item you want to press, and then let go on it ... it should just
     /// dismiss the HUD afterwards instead of you having to double click."
     func testTheOpeningHoldUsesAOneShotOnceThenCloses() {
+        control.keepFollowUpsOpen = true
         for lostPark in [false, true] {
             homeActions.removeAll()
             let id = holdFromClosed()
@@ -374,6 +375,34 @@ final class WandHoldToShowTests: XCTestCase {
 
     /// Letting go on the centre first is how Ethan asks for repeats: "you can
     /// keep clicking again and then double click to end".
+    func testOpeningSelectAllCanKeepTheHUDOpenForSpace() {
+        control.keepFollowUpsOpen = true
+        let id = holdFromClosed()
+        aim(id, at: .wandSelectAll)
+        XCTAssertTrue(control.showingFollowUps)
+        releaseHold(id)
+        XCTAssertFalse(control.showingFollowUps)
+        XCTAssertEqual(homeActions, [.wandSelectAll])
+        XCTAssertTrue(control.isOpen)
+        XCTAssertEqual(control.focusedCell, .wandSelectAll)
+        hoverAim(at: .wandSpace)
+        tap(hold())
+        XCTAssertEqual(homeActions, [.wandSelectAll, .wandSpace])
+        XCTAssertTrue(control.isOpen)
+        control.handle(.init(.dismiss, id: nextID("dismiss")))
+        XCTAssertFalse(control.isOpen)
+    }
+
+    func testOpeningSelectAllWithoutFollowUpOverrideCloses() {
+        control.keepFollowUpsOpen = false
+        let id = holdFromClosed()
+        aim(id, at: .wandSelectAll)
+        XCTAssertFalse(control.showingFollowUps)
+        releaseHold(id)
+        XCTAssertEqual(homeActions, [.wandSelectAll])
+        XCTAssertFalse(control.isOpen)
+    }
+
     func testSelectAllThenMoveBackToSpaceWithoutLeavingHome() {
         releaseHold(holdFromClosed())
         hoverAim(at: .wandSelectAll)

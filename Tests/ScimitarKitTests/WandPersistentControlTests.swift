@@ -131,6 +131,33 @@ final class WandPersistentControlTests:XCTestCase {
         XCTAssertNil(control.releasedAdjustmentID)
         XCTAssertEqual(control.armedCell,.switchApp)
     }
+    func testHUDAimGainUsesOnlyNewMotionAndDoesNotMoveTheTargetOnChange() {
+        for phase in [WandPersistentCommand.Phase.navigate,.hover] {
+            let id = UUID().uuidString
+            control.setHUDAimPercent(125)
+            control.handle(.init(phase,id:id))
+            control.handle(.init(.motion,id:id,sequence:1,x:4.39))
+            XCTAssertEqual(control.focusedCell,.switchApp)
+            control.handle(.init(.motion,id:id,sequence:2,x:4.41))
+            XCTAssertNotEqual(control.focusedCell,.switchApp)
+            let picked=control.focusedCell
+            control.setHUDAimPercent(50)
+            control.handle(.init(.motion,id:id,sequence:3,x:4.41))
+            XCTAssertEqual(control.focusedCell,picked)
+            control.handle(.init(.motion,id:id,sequence:4,x:-5))
+            XCTAssertEqual(control.focusedCell,.switchApp)
+            control.handle(.init(.park,id:id,sequence:5))
+        }
+        XCTAssertTrue(clicks.isEmpty)
+    }
+    func testFasterAimLeavesAnAdjustmentAlone(){
+        select(.clipboardWheelControl)
+        control.setHUDAimPercent(200)
+        control.handle(.init(.press,id:"copy-press"))
+        control.handle(.init(.motion,id:"copy-press",sequence:1,y:-12.5))
+        XCTAssertEqual(steps,[.down,.down])
+        control.handle(.init(.release,id:"copy-press",sequence:2))
+    }
     func testHoldWheelUsesSameControlAndRelease(){
         select(.clipboardWheelControl)
         XCTAssertEqual(control.focusedCell,.clipboardWheelControl)

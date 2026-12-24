@@ -99,6 +99,11 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
         model.wandUsesNewColors = isOn
     }
 
+    public func setWandShowingFollowUps(_ show: Bool) {
+        guard source == .wand, model.wandShowingFollowUps != show else { return }
+        model.wandShowingFollowUps = show
+    }
+
     /// The Wand Receiver says whether the open HUD is waiting for a touch.
     public func setWandNeedsTouch(_ needed: Bool) {
         guard source == .wand else { return }

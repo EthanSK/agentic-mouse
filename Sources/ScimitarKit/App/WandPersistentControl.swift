@@ -121,6 +121,15 @@ public final class WandPersistentController {
     /// carry the receiver's live gain; this fixed 1.5x chooser boost keeps that
     /// single setting in charge without speeding up the pointer or HUD aiming.
     private static let switchAppSensitivity: Double = 1.5
+    /// Ethan wants shorter wrist travel between cards. Scale each new step
+    /// only while choosing. Scaling the absolute offset would jump on a settings
+    /// change and scaling every gesture would also speed up Zoom and Switch App.
+    private var aimScale = 1.0
+    public func setHUDAimPercent(_ percent: Int) {
+        guard (50...200).contains(percent) else { return }
+        aimScale = Double(percent) / 100
+    }
+
     public var onAdjustStep: ((WheelChordDirection)->Bool)?
     /// Lets a held one-action wheel control act again after a fresh swipe.
     public var onAdjustRearm: (()->Void)?
@@ -201,6 +210,11 @@ public final class WandPersistentController {
     /// The opening hold still owes its release. Its first terminal takes this,
     /// so a later release whose own press was lost can never close a HUD that
     /// Ethan deliberately left open.
+    /// Ethan usually follows Select All with Space. A released opening
+    /// hold should act once and leave him on the same card for that next step.
+    /// The same rule drives the tiny arc and the action, including Utility.
+    public var keepFollowUpsOpen = false
+    public var showingFollowUps: Bool { keepFollowUpsOpen && openingHoldUnfinished && isOpen }
     private var openingHoldUnfinished=false
     /// The opening press reopened a remembered submenu: its tap only showed
     /// it, so a double click from closed still dismisses without acting.
@@ -566,7 +580,8 @@ public final class WandPersistentController {
                     nav=reseated
                 }
                 let redirected = hold?.navigation == nil
-                nav.apply(deltaX:redirected ? command.offset.x:dx,deltaY:redirected ? command.offset.y:dy)
+                nav.apply(deltaX:(redirected ? command.offset.x:dx) * aimScale,
+                          deltaY:(redirected ? command.offset.y:dy) * aimScale)
                 current.navigation=nav;selected=nav.focusedCell
                 if current.held {
                     current.overMomentaryCard=target.setWandHeldCard(selected == .wandSpeed && !current.qualified ? nil : selected,at:clock.now)
@@ -850,7 +865,8 @@ public final class WandPersistentController {
         // as this mode, so closing here would switch it straight off again.
         // Draw to Text hands the pointer to the writing pad even on a
         // parked HUD. Never leave both surfaces listening for the next press.
-        if closesHUD || cell == .wandHandwriting, cell != .wandSpeed, target.wandAccepted(cell) {
+        let stayOpen = keepFollowUpsOpen && cell.wandAwaitsNextAction
+        if (closesHUD && !stayOpen) || cell == .wandHandwriting, cell != .wandSpeed, target.wandAccepted(cell) {
             conceal()
             // This closes like a double click, so the next open starts at home.
             journeyBookmark=nil
@@ -994,5 +1010,17 @@ public final class WandPersistentController {
             reset(reason:.deviceLost);return
         }
         onContext?(true)
+    }
+}
+
+
+extension PhysicalCell {
+    /// Opt in actions with an immediate follow-up here. Page transitions,
+    /// persistent modes and adjustments already own separate release rules.
+    public var wandAwaitsNextAction: Bool {
+        switch self {
+        case .wandSelectAll: return true
+        default: return false
+        }
     }
 }
