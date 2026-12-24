@@ -53,13 +53,13 @@ struct WandMotifMark {
     let delay: Double
     /// How many beats one cycle of `life` takes.
     let beats: Double
-    /// The front app's real icon is drawn here when macOS has supplied it.
-    /// The plain shape stands in otherwise.
-    var showsAppIcon = false
+    /// 0 is the front app. 1 and 2 are the previous regular apps.
+    /// Leave the tile plain if that much history isn't available.
+    var appSlot: Int? = nil
 
     func moved(by x: CGFloat) -> WandMotifMark {
         WandMotifMark(path: path, pivot: CGPoint(x: pivot.x + x, y: pivot.y), width: width, opacity: opacity,
-                      dash: dash, entrance: entrance, life: life, delay: delay, beats: beats, showsAppIcon: showsAppIcon)
+                      dash: dash, entrance: entrance, life: life, delay: delay, beats: beats, appSlot: appSlot)
     }
 }
 
@@ -197,15 +197,15 @@ enum WandMotif: String, CaseIterable {
             // thing that appears? Like the UI can be based around that ... just
             // like an app icon being switched back and forth". The same row, in
             // miniature under the card's words: the app you're in, then others,
-            // with the selection stepping across and back. Only the app you're
-            // in gets a real icon, because it is the only one known for certain.
+            // with the selection stepping across and back. The next two icons
+            // come from actual app activations, including before an update.
             let row = Switcher.self
             s.add(Draw.box(row.panel.width, row.panel.height, 0.12), at: CGPoint(x: 0, y: row.y), width: nil, opacity: 0.2, .grow(0.8))
             s.add(Draw.box(row.panel.width, row.panel.height, 0.12), at: CGPoint(x: 0, y: row.y), width: 0.012, opacity: 0.5, .grow(0.8))
             let tiles: [(opacity: Float, life: WandMotifMark.Life)] = [(1, .trade(0.86)), (0.6, .trade(1.14)), (0.35, .still)]
             for (step, tile) in tiles.enumerated() {
                 s.add(Draw.box(row.tile, row.tile, row.tile * 0.24), at: CGPoint(x: CGFloat(step - 1) * row.spacing, y: row.y), width: nil,
-                      opacity: tile.opacity, .grow(0.4), tile.life, showsAppIcon: step == 0)
+                      opacity: tile.opacity, .grow(0.4), tile.life, appSlot: step)
             }
             // No delays: the frame and the tiles it visits step together.
             s.add(Draw.box(row.frame, row.frame, row.frame * 0.26), at: CGPoint(x: -row.spacing, y: row.y), width: 0.032, opacity: 0.95,
@@ -554,9 +554,9 @@ private struct WandMotifSketch {
 
     mutating func add(_ path: CGPath, at pivot: CGPoint = .zero, width: CGFloat? = 0.055, opacity: Float, dash: [CGFloat] = [],
                       _ entrance: WandMotifMark.Entrance = .fade, _ life: WandMotifMark.Life = .still,
-                      delay: Double = 0, beats: Double = 1, showsAppIcon: Bool = false) {
+                      delay: Double = 0, beats: Double = 1, appSlot: Int? = nil) {
         marks.append(WandMotifMark(path: path, pivot: pivot, width: width, opacity: opacity, dash: dash,
-                                   entrance: entrance, life: life, delay: delay, beats: beats, showsAppIcon: showsAppIcon))
+                                   entrance: entrance, life: life, delay: delay, beats: beats, appSlot: appSlot))
     }
 }
 

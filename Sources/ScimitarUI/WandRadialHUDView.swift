@@ -488,7 +488,8 @@ private struct WandRadialCard: View {
                 WandMotifBackdrop(content: .card(.card(for: item), shape: resting, frame: artworkFrame, wheelCenter: wheelCenter,
                                                  textRotation: CGFloat(text?.rotation ?? 0), ink: ink,
                                                  // Already loaded for the app's own card, so nothing is looked up.
-                                                 appIcon: model.appIcons[.frontmostAppModeSelector]), live: liveMotif)
+                                                 appIcon: model.appIcons[.frontmostAppModeSelector],
+                                                 previousAppIcons: model.previousAppIcons), live: liveMotif)
                     .frame(width: artworkFrame.width, height: artworkFrame.height)
                     .position(x: artworkFrame.midX, y: artworkFrame.midY)
                     .transition(.opacity)

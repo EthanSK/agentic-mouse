@@ -900,7 +900,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func installWorkspaceObservers() {
         let center = NSWorkspace.shared.notificationCenter
-        center.addObserver(self, selector: #selector(refreshKeyboardScroll),
+        appIconProvider.rememberForSwitcher(NSWorkspace.shared.frontmostApplication)
+        center.addObserver(self, selector: #selector(workspaceAppActivated(_:)),
                            name: NSWorkspace.didActivateApplicationNotification, object: nil)
         center.addObserver(
             self,
@@ -4079,6 +4080,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // MARK: - Status
+
+    @objc private func workspaceAppActivated(_ notification: Notification) {
+        // As in Menu Bar Dock, use the activation itself. Reading frontmost
+        // again at this point can still return the app we just left.
+        appIconProvider.rememberForSwitcher(notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)
+        refreshKeyboardScroll()
+    }
 
     @objc private func refreshKeyboardScroll() {
         keyboardScroll.update(allowed: mouseCommandsAllowed && !isQuitInProgress

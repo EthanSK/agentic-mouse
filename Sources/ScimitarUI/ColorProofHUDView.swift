@@ -21,6 +21,7 @@ final class ModeHUDViewModel: ObservableObject {
     @Published var problem: String?
     @Published var feedback: ModeHUDFeedback?
     @Published var presentationStyle: ModeHUDPresentationStyle = .neutral
+    @Published var previousAppIcons: [NSImage] = []
     @Published var appIcons: [PhysicalCell: NSImage] = [:]
     @Published var wandRadialLayout: WandRadialLayout?
     /// Set by the presenter from the Wand Receiver's switch, not by a snapshot,
@@ -81,6 +82,11 @@ final class ModeHUDViewModel: ObservableObject {
                 resolvedIcons[item.cell] = icon
             }
         }
+        // Resolve once for this page, never while the pointer moves or an
+        // icon animates. The hardware app switcher still uses macOS.
+        let recent = snapshot.source == .wand && snapshot.isActive && snapshot.legend.contains { $0.cell == .switchApp }
+            ? appIconProvider.recentIcons(excluding: snapshot.legend.first { $0.cell == .frontmostAppModeSelector }?.appBackdrop)
+            : []
         // A page or content change is a cut, not a motion: the outline lands
         // on its new card in the same frame instead of springing across a
         // half-swapped grid while AppKit remeasures the panel. Only
@@ -112,6 +118,7 @@ final class ModeHUDViewModel: ObservableObject {
             problem = snapshot.problem
             presentationStyle = snapshot.presentationStyle
             appIcons = resolvedIcons
+            previousAppIcons = recent
             wandRadialLayout = snapshot.wandRadialLayout
         }
         return false
@@ -183,6 +190,38 @@ final class ModeHUDViewModel: ObservableObject {
 
 protocol ModeHUDAppIconProviding {
     func icon(for backdrop: ModeHUDAppBackdrop) -> NSImage?
+    func recentIcons(excluding current: ModeHUDAppBackdrop?) -> [NSImage]
+}
+
+extension ModeHUDAppIconProviding {
+    func recentIcons(excluding current: ModeHUDAppBackdrop?) -> [NSImage] { [] }
+}
+
+/// A short, Mac-local history for the three tiles under Switch App. Keep a
+/// few spare entries in case one of the last two apps quits. Never infer
+/// recency from the order of runningApplications, or store paths or titles.
+struct WandRecentApplications {
+    static let key = "wand.switchApp.recentBundleIDs"
+    private(set) var identifiers: [String] = []
+
+    init(saved: [String]) {
+        for id in saved where !id.isEmpty && !identifiers.contains(id) {
+            identifiers.append(id)
+            if identifiers.count == 8 { break }
+        }
+    }
+
+    mutating func record(_ id: String, running: Set<String>) -> Bool {
+        guard !id.isEmpty, running.contains(id) else { return false }
+        let updated = [id] + identifiers.filter { $0 != id && running.contains($0) }.prefix(7)
+        guard identifiers != updated else { return false }
+        identifiers = updated
+        return true
+    }
+
+    func previous(excluding current: String?, running: Set<String>) -> [String] {
+        Array(identifiers.lazy.filter { $0 != current && running.contains($0) }.prefix(2))
+    }
 }
 
 /// Resolves the real installed app icon without persisting artwork or copying
@@ -192,6 +231,37 @@ protocol ModeHUDAppIconProviding {
 /// icon and its representative accent stay in memory only, so repeated HUD
 /// refreshes and focus changes do no file lookup or image analysis.
 public final class WorkspaceModeHUDAppIconProvider: ModeHUDAppIconProviding {
+    private var workspace: NSWorkspace?
+    private var history = WandRecentApplications(saved: [])
+
+    private func regularApps() -> [String: ModeHUDAppBackdrop] {
+        var running: [String: ModeHUDAppBackdrop] = [:]
+        for app in workspace?.runningApplications ?? [] {
+            guard !app.isTerminated, app.activationPolicy == .regular,
+                  app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+                  let id = app.bundleIdentifier, running[id] == nil else { continue }
+            running[id] = ModeHUDAppBackdrop(bundleIdentifier: id, applicationPath: app.bundleURL?.path)
+        }
+        return running
+    }
+
+    public func rememberForSwitcher(_ app: NSRunningApplication?) {
+        guard workspace != nil, let app, !app.isTerminated, app.activationPolicy == .regular,
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+              let id = app.bundleIdentifier else { return }
+        if history.record(id, running: Set(regularApps().keys)) {
+            UserDefaults.standard.set(history.identifiers, forKey: WandRecentApplications.key)
+        }
+    }
+
+    func recentIcons(excluding current: ModeHUDAppBackdrop?) -> [NSImage] {
+        let running = regularApps()
+        let front = current?.bundleIdentifier ?? workspace?.frontmostApplication?.bundleIdentifier
+        return history.previous(excluding: front, running: Set(running.keys)).compactMap { id in
+            running[id].flatMap { icon(for: $0) }
+        }
+    }
+
     private struct CachedStyle {
         let icon: NSImage
         let accent: ScimitarKit.RGBColor?
@@ -207,6 +277,8 @@ public final class WorkspaceModeHUDAppIconProvider: ModeHUDAppIconProviding {
         workspace: NSWorkspace = .shared,
         fileManager: FileManager = .default
     ) {
+        self.workspace = workspace
+        history = WandRecentApplications(saved: UserDefaults.standard.stringArray(forKey: WandRecentApplications.key) ?? [])
         fileExists = fileManager.fileExists(atPath:)
         applicationURLForBundleIdentifier = workspace.urlForApplication(withBundleIdentifier:)
         iconForFile = workspace.icon(forFile:)

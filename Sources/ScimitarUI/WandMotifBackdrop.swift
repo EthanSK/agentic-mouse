@@ -84,11 +84,19 @@ struct WandMotifContent: Equatable {
     /// icon provider keeps one image per app, so comparing it is only an
     /// identity check and a new app is the only thing that redraws it.
     var appIcon: NSImage? = nil
+    var previousAppIcons: [NSImage] = []
+
+    func icon(for mark: WandMotifMark) -> NSImage? {
+        guard let slot = mark.appSlot else { return nil }
+        if slot == 0 { return appIcon }
+        return previousAppIcons.indices.contains(slot - 1) ? previousAppIcons[slot - 1] : nil
+    }
 
     static let beat: TimeInterval = 2.4
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.appIcon === rhs.appIcon && lhs.motif == rhs.motif && lhs.ink == rhs.ink && lhs.clip == rhs.clip
+        lhs.appIcon === rhs.appIcon && lhs.previousAppIcons.elementsEqual(rhs.previousAppIcons, by: { $0 === $1 })
+            && lhs.motif == rhs.motif && lhs.ink == rhs.ink && lhs.clip == rhs.clip
             && lhs.place == rhs.place && lhs.quiet == rhs.quiet && lhs.beats == rhs.beats
     }
 
@@ -112,7 +120,7 @@ struct WandMotifContent: Equatable {
 
     /// A wheel card. `frame` is the card's bounds in the wheel's own points.
     static func card(_ motif: WandMotif, shape: WandCardShape, frame: CGRect, wheelCenter: CGPoint,
-                     textRotation: CGFloat, ink: WandMotifInk, appIcon: NSImage? = nil) -> Self {
+                     textRotation: CGFloat, ink: WandMotifInk, appIcon: NSImage? = nil, previousAppIcons: [NSImage] = []) -> Self {
         let wheel = CGPoint(x: wheelCenter.x - frame.minX, y: wheelCenter.y - frame.minY)
         switch shape {
         case .disc(let disc):
@@ -120,7 +128,8 @@ struct WandMotifContent: Equatable {
             // The app row already sits clear of the words. Dimming the middle
             // for them would only wash out the icon.
             return WandMotifContent(motif: motif, ink: ink, clip: .disc(radius: disc.radius), place: place,
-                                    quiet: motif == .switcher ? 1 : 0.3, beats: 6, appIcon: motif == .switcher ? appIcon : nil)
+                                    quiet: motif == .switcher ? 1 : 0.3, beats: 6, appIcon: motif == .switcher ? appIcon : nil,
+                                    previousAppIcons: motif == .switcher ? previousAppIcons : [])
         case .wedge(let card):
             let wedge = card.wedge
             let middle = (wedge.inner + wedge.outer) / 2, half = (wedge.outer - wedge.inner) / 2
@@ -288,7 +297,7 @@ final class WandMotifView: NSView {
             shape.lineJoin = .round
             if !mark.dash.isEmpty { shape.lineDashPattern = mark.dash.map { NSNumber(value: Double($0 * unit)) } }
             shape.opacity = mark.opacity
-            if mark.showsAppIcon, let icon = content.appIcon { addIcon(icon, to: shape, box: shape.path?.boundingBoxOfPath ?? .zero) }
+            if let icon = content.icon(for: mark) { addIcon(icon, to: shape, box: shape.path?.boundingBoxOfPath ?? .zero) }
             canvas.addSublayer(shape)
             return shape
         }
@@ -440,7 +449,7 @@ struct WandMotifStill: View {
                     .scaledBy(x: place.unit, y: place.unit)
                 let path = Path(mark.path).applying(shift)
                 let shading = GraphicsContext.Shading.color(content.ink.color.opacity(Double(mark.opacity)))
-                if mark.showsAppIcon, let icon = content.appIcon {
+                if let icon = content.icon(for: mark) {
                     let box = path.boundingRect, side = box.width * Self.iconScale
                     context.draw(Image(nsImage: icon), in: CGRect(x: box.midX - side / 2, y: box.midY - side / 2, width: side, height: side))
                 } else if mark.width == nil {

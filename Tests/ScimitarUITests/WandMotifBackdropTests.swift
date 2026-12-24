@@ -187,7 +187,7 @@ final class WandMotifBackdropTests: XCTestCase {
         let content = switcher(icon()), side = WandWheelMetrics.centerRadius * 2
         let view = made(content, size: CGSize(width: side, height: side))
         let pictures = view.shapes.flatMap { $0.sublayers ?? [] }
-        XCTAssertEqual(pictures.count, 1, "only the app in front is known, so only it has an icon")
+        XCTAssertEqual(pictures.count, 1, "without history, only the current app gets an icon")
         XCTAssertNotNil(pictures.first?.contents)
         XCTAssertEqual(pictures.first?.transform.m22, -1, "upright on the turned-over stage")
         let frame = try XCTUnwrap(view.shapes.last?.animation(forKey: "life.transform.translation.x") as? CAKeyframeAnimation)
@@ -203,6 +203,43 @@ final class WandMotifBackdropTests: XCTestCase {
         // Reduce Motion keeps the finished row still.
         let still = made(content, size: CGSize(width: side, height: side), animates: false)
         XCTAssertTrue(still.shapes.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
+    }
+
+    func testLastTwoRunningAppsKeepTheirOrderAcrossRestart() {
+        let alive: Set<String> = ["A", "B", "C", "D"]
+        var recent = WandRecentApplications(saved: ["A", "B", "A", "C", "D", ""])
+        XCTAssertEqual(recent.previous(excluding: "A", running: alive), ["B", "C"])
+        XCTAssertFalse(recent.record("A", running: alive))
+        XCTAssertFalse(recent.record("unavailable", running: alive))
+        XCTAssertTrue(recent.record("C", running: alive))
+        let restored = WandRecentApplications(saved: recent.identifiers)
+        XCTAssertEqual(restored.previous(excluding: "C", running: alive), ["A", "B"])
+        XCTAssertEqual(restored.previous(excluding: "C", running: ["B", "C", "D"]), ["B", "D"])
+        XCTAssertEqual(restored.previous(excluding: "C", running: ["C"]), [])
+        XCTAssertEqual(WandRecentApplications(saved: []).previous(excluding: nil, running: alive), [])
+    }
+
+    func testSwitchAppRendersThreeRealIconsWithoutRebuildingOnAim() {
+        let icons = [icon(), icon(), icon()]
+        var content = switcher(icons[0])
+        content.previousAppIcons = [icons[1], icons[2]]
+        let marks = content.motif.marks(reach: 1).filter { $0.appSlot != nil }
+        XCTAssertEqual(marks.map(\.appSlot), [0, 1, 2])
+        for (index, mark) in marks.enumerated() { XCTAssertTrue(content.icon(for: mark) === icons[index]) }
+        let side = WandWheelMetrics.centerRadius * 2
+        for animates in [false, true] {
+            let view = made(content, size: CGSize(width: side, height: side), animates: animates)
+            let pictures = view.shapes.flatMap { $0.sublayers ?? [] }
+            XCTAssertEqual(pictures.filter { $0.contents != nil }.count, 3)
+            view.show(content, animates: animates)
+            view.refresh()
+            XCTAssertEqual(view.builds, 1)
+            var other = content
+            other.previousAppIcons.reverse()
+            view.show(other, animates: animates)
+            view.refresh()
+            XCTAssertEqual(view.builds, 2)
+        }
     }
 
     func testOnlyADifferentAppRedrawsTheSwitcher() {
