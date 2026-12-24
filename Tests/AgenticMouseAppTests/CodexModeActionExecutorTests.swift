@@ -65,7 +65,19 @@ final class CodexModeActionExecutorTests: XCTestCase {
             XCTAssertEqual(commands.count, before + 1)
         }
         XCTAssertEqual(commands, [.cycleSpeed, .cycleSpeed])
-        XCTAssertNil(executor.performResponseSpeedClick(.init(source: .wand, control: .codexResponseSpeed, didObserveWheelInput: false)))
+        let wand = WandVirtualWheel()
+        wand.setActive(.codexResponseSpeed)
+        guard let click = wand.release(.codexResponseSpeed),
+              case .success? = executor.performResponseSpeedClick(click)
+        else { return XCTFail("Wand click must cycle speed") }
+        XCTAssertNil(wand.release(.codexResponseSpeed))
+        wand.setActive(.codexResponseSpeed)
+        XCTAssertNotNil(wand.step(.up))
+        XCTAssertNil(executor.performResponseSpeedClick(wand.release(.codexResponseSpeed)!))
+        XCTAssertEqual(commands, [.cycleSpeed, .cycleSpeed, .cycleSpeed])
+        wand.setActive(.codexResponseSpeed)
+        wand.clear()
+        XCTAssertNil(wand.release(.codexResponseSpeed))
     }
 
     func testSpeedClickRetainsInputAndAccessibilityGates() {

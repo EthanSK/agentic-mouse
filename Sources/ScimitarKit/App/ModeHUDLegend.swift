@@ -463,6 +463,9 @@ public enum ModeHUDCopy {
     /// Ethan's exact words (2026-10-30), under the wand home's centre Switch
     /// App: clicks no longer hide the HUD, so this says how to close it.
     public static let wandDoubleClickCloseHint = "Double click to close"
+    /// Takes that caption's place for a few seconds when the open HUD has been
+    /// waiting for a touch (2026-12-24).
+    public static let wandTouchHint = "Touch pad to move"
 
     public static func screenshotActionTitle(
         state: ScreenshotActionPresentationState

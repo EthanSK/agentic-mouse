@@ -108,8 +108,14 @@ final class WandHoldToShowTests: XCTestCase {
         let speed = PhysicalCell.all.first { WheelChordControl.appSpecificControl(for: .codex, cell: $0) == .codexResponseSpeed }!
         aim(next, at: speed)
         releaseHold(next)
+        XCTAssertEqual(wheelReleases, [.codexResponseSpeed], "the opening hold cycles once")
+        XCTAssertFalse(control.isOpen)
+        let chat = holdCurrentApp()
+        aim(chat, at: CodexMode.chatHistoryWheelCell)
+        releaseHold(chat)
         XCTAssertEqual(target.pointerFocus?.adjustment?.isHeld, false)
-        XCTAssertTrue(wheelChanges.compactMap { $0 }.isEmpty)
+        XCTAssertEqual(target.pointerFocus?.adjustment?.isHorizontal, false)
+        XCTAssertEqual(wheelChanges.compactMap { $0 }, [.codexResponseSpeed])
     }
 
     func testChromeTwoTimesFollowsTheHeldOutlineAndReleasesOnce() {
@@ -910,28 +916,20 @@ final class WandHoldToShowTests: XCTestCase {
         XCTAssertTrue(control.isOpen)
     }
 
-    func testBriefAdjustmentKeepsCodexSpeedLocked() throws {
+    func testCodexSpeedClickCyclesAndCanRepeatWithoutArming() throws {
         frontmost = .codex
         let opening = holdFromClosed()
         aim(opening, at: .frontmostAppModeSelector)
         releaseHold(opening)
-        let speed = try XCTUnwrap(PhysicalCell.all.first {
-            WheelChordControl.appSpecificControl(for: .codex, cell: $0) == .codexResponseSpeed
-        })
-        hoverAim(at: speed)
-        tap(hold())
-        XCTAssertEqual(control.armedCell, speed)
-        let adjustment = hold()
-        control.handle(.init(.motion, id: adjustment, sequence: 1, y: -7))
-        control.handle(.init(.park, id: adjustment, sequence: 2))
-        control.handle(.init(.activate, id: nextID("activate")))
-        XCTAssertEqual(adjustSteps.count, 1)
-        XCTAssertEqual(control.armedCell, speed, "the short adjustment keeps Codex Speed selected")
-        XCTAssertEqual(target.pointerFocus?.adjustment?.isHeld, false)
-        XCTAssertNil(target.activeWheelControl)
-        tap(hold())
-        XCTAssertNil(control.armedCell, "a plain tap still unlocks")
-        XCTAssertEqual(adjustSteps.count, 1, "unlocking never changes the value")
+        hoverAim(at: CodexMode.responseSpeedWheelCell)
+        for count in 1...2 {
+            tap(hold())
+            XCTAssertEqual(wheelReleases, Array(repeating: .codexResponseSpeed, count: count))
+            XCTAssertTrue(control.isOpen)
+            XCTAssertNil(control.armedCell)
+            XCTAssertNil(target.activeWheelControl)
+            XCTAssertTrue(adjustSteps.isEmpty)
+        }
     }
 
     func testTerminalOnlyClickUnlocksDottedCardAfterItsNavigationPacketWasLost() {
@@ -1542,7 +1540,7 @@ final class WandHoldToShowTests: XCTestCase {
     }
 
     func testWandAxesFollowEachActionsOwnDirection() {
-        for control in [WheelChordControl.zoom, .brightness, .spotifyVolume, .codexResponseSpeed, .codexReasoningEffort, .clipboard, .systemOverview] {
+        for control in [WheelChordControl.zoom, .brightness, .spotifyVolume, .codexResponseSpeed, .codexChatHistory, .codexReasoningEffort, .clipboard, .systemOverview] {
             XCTAssertEqual(control.wandAxis, .vertical, "\(control) changes a value or is a vertical gesture")
         }
         XCTAssertEqual(WheelChordControl.spaces.utilityAction(for: WheelChordControl.spaces.wandDirection(positive: true)), .moveToSpaceLeft)
@@ -1552,7 +1550,7 @@ final class WandHoldToShowTests: XCTestCase {
         XCTAssertEqual(WheelChordControl.vsCodeCursorHistory.vsCodeCursorHistoryCommand(for: WheelChordControl.vsCodeCursorHistory.wandDirection(positive: true)), .navigateForward)
         XCTAssertEqual(WheelChordControl.codexChatHistory.codexChatHistoryAction(for: WheelChordControl.codexChatHistory.wandDirection(positive: true)), .forward)
         XCTAssertEqual(WheelChordControl.horizontalScroll.wandDirection(positive: true).horizontalWheelDelta, -1, "right scrolls the way the wheel's right ratchet does")
-        for control in [WheelChordControl.spaces, .horizontalScroll, .chromeTabs, .claudeTabs, .codexChatHistory, .vsCodeCursorHistory, .mediaTracks, .magnetWindow] {
+        for control in [WheelChordControl.spaces, .horizontalScroll, .chromeTabs, .claudeTabs, .vsCodeCursorHistory, .mediaTracks, .magnetWindow] {
             XCTAssertEqual(control.wandAxis, .horizontal, "\(control) moves left/right")
         }
         XCTAssertTrue(WheelChordControl.systemOverview.isWandSwipeAction)

@@ -16,16 +16,20 @@ public struct WandPersistentCommand: Equatable {
     public let offset: WandAngularOffset
     /// Cumulative normal HIGH mouse output for this held gesture. Only Switch App uses it.
     public let mouseX: Double?
+    /// Acknowledges exactly the adjustable card the user just let go of.
+    /// Old Receivers and the off trial keep the original dotted lock.
+    public let resumeAdjustment: String?
     public static let maximumMouseX: Double = 7_200_000
-    public init(_ phase: Phase, id: String, sequence: Int = 0, x: Double = 0, y: Double = 0, mouseX: Double? = nil) {
+    public init(_ phase: Phase, id: String, sequence: Int = 0, x: Double = 0, y: Double = 0, mouseX: Double? = nil, resumeAdjustment:String? = nil) {
         self.phase = phase; self.id = id; self.sequence = sequence
         self.offset = .init(x:x,y:y)
         self.mouseX = mouseX
+        self.resumeAdjustment = resumeAdjustment
     }
     public static func decodeIfPresent(_ data: Data) throws -> Self? {
         guard let value = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
               value["command"] as? String == "agentic_mouse_wand_control" else { return nil }
-        guard data.count <= 512, Set(value.keys).isSubset(of:["command","version","phase","id","seq","x","y","mouseX"]),
+        guard data.count <= 512, Set(value.keys).isSubset(of:["command","version","phase","id","seq","x","y","mouseX","resumeAdjustment"]),
               let v = value["version"] as? NSNumber, CFGetTypeID(v) != CFBooleanGetTypeID(), v.doubleValue == 1,
               let phase = Phase(rawValue:value["phase"] as? String ?? ""),
               let id = value["id"] as? String, WandSelectionCommand.isValidGestureIdentifier(id),
@@ -45,7 +49,12 @@ public struct WandPersistentCommand: Equatable {
             else { throw WandSelectionCommandError.invalidField("mouseX") }
             mouseX=n.doubleValue
         }
-        return try .init(phase,id:id,sequence:seq.intValue,x:number("x"),y:number("y"),mouseX:mouseX)
+        let resume=value["resumeAdjustment"] as? String
+        if value["resumeAdjustment"] != nil {
+            guard phase == .hover,let resume,WandSelectionCommand.isValidGestureIdentifier(resume)
+            else {throw WandSelectionCommandError.invalidField("resumeAdjustment")}
+        }
+        return try .init(phase,id:id,sequence:seq.intValue,x:number("x"),y:number("y"),mouseX:mouseX,resumeAdjustment:resume)
     }
 }
 
@@ -220,6 +229,8 @@ public final class WandPersistentController {
     public func clearReviewSelection() { pinnedReviewCell=nil;target.setWandReviewSelection(nil);if !isOpen && concealedUntil == nil {scheduler.stop()};onContext?(isOpen) }
     public var isOpen:Bool { ownsHUD && target.isActive }
     /// The selected (dotted) card, or armed Switch App.
+    public private(set) var releasedAdjustmentID:String?
+    private var adjustedOnHold=false
     public var armedCell:PhysicalCell? { isOpen ? armed?.cell : nil }
     /// True while a completed action's HUD is hidden and its mode lingers.
     public var isConcealed:Bool { concealedUntil != nil }
@@ -245,6 +256,7 @@ public final class WandPersistentController {
         self.target=target;self.scheduler=scheduler;self.clock=clock;self.allowed=allowed
     }
     private func clearGesture() {
+        adjustedOnHold=false;releasedAdjustmentID=nil
         if hold?.overMomentaryCard == true {target.setWandHeldCard(nil,at:clock.now)}
         releaseTarget=nil;hold=nil;armed=nil;pending=nil;consumeNextTerminal=false;openingPress=false;gestureOpenedHUD=false;openingHoldUnfinished=false;tapOnlyReopened=false
     }
@@ -258,6 +270,9 @@ public final class WandPersistentController {
         guard allowed() else {reset(reason:.systemSleep);return}
         if ownsHUD && !target.isActive {ownsHUD=false;clearGesture();if pinnedReviewCell == nil && !screenshotInteractionActive {scheduler.stop()}}
         defer {onContext?(isOpen)}
+        if [.open,.appSpecific,.navigate,.press,.dismiss].contains(command.phase) {
+            adjustedOnHold=false;releasedAdjustmentID=nil
+        }
         // Ethan's double click while in review mode: switch to the other mode.
         if command.phase == .toggleReview {
             toggleReview(id:command.id)
@@ -297,6 +312,19 @@ public final class WandPersistentController {
         if command.phase == .activate || command.phase == .choose {
             guard isOpen, command.id != lastFinished else {return}
             lastFinished=command.id
+            // Ethan wants to move on from Copy / Paste without a separate
+            // unlock. The HUD, not the Receiver, knows which control was used.
+            // Tapping in the stay-open HUD and letting go after a hold both
+            // finish a selection. Neither should trap the next touch.
+            let page=target.pageGeneration
+            releasedAdjustmentID=nil
+            defer {
+                if isOpen, page==target.pageGeneration,
+                   adjustedOnHold || liveArmedCard()?.locksAim == true {
+                    releasedAdjustmentID=command.id
+                }
+                adjustedOnHold=false
+            }
             // Only a held release closes; a tap keeps its own existing rules.
             let closesAfterUse=command.phase == .choose && openingHoldUnfinished
             openingHoldUnfinished=false
@@ -380,6 +408,14 @@ public final class WandPersistentController {
                 hold=nil;lastFinished=current.id
                 endHold(current)
                 guard isOpen else { break }
+            }
+            if let resume=command.resumeAdjustment, resume==releasedAdjustmentID {
+                // Return to passive aiming. This must never itself perform an
+                // action, re-send a wheel step or select a neighbouring card.
+                releasedAdjustmentID=nil
+                if let card=liveArmedCard(),card.locksAim {
+                    armed=nil;keepOutline(after:card.cell,generation:card.pageGeneration)
+                }
             }
             if let card=liveArmedCard(), card.locksAim {hold=nil;showDotted(card);break}
             selected=target.pointerFocus?.cell ?? selected
@@ -637,6 +673,8 @@ public final class WandPersistentController {
 
     /// A gesture's stream ended (its park, or proof that it was lost).
     private func endHold(_ current:Hold) {
+        if current.held && !current.legacy && current.sentSteps>0 &&
+            (current.directional != nil || current.control != nil) {adjustedOnHold=true}
         if current.directional != nil {
             guard current.pageGeneration == target.pageGeneration else {consumeNextTerminal=true;return}
             consumeNextTerminal=current.sentSteps>0

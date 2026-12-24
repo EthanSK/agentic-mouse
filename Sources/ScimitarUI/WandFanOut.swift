@@ -75,11 +75,19 @@ struct WandFanOut: Equatable {
         return layout.outer.contains { $0.parent == focus } ? focus : nil
     }
 
-    /// Soft and springy, over in about a third of a second. Nothing waits for
-    /// it: a second change of mind simply turns it round where it is.
-    static func animation(reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : .interactiveSpring(response: 0.34, dampingFraction: 0.7, blendDuration: 0)
+    /// Opening is soft and springy, over in about a third of a second. Closing
+    /// is calmer. Ethan (2026-12-24): "when it goes from an outer widget back
+    /// to the center, it just like jumps ... on the way out it seems to be more
+    /// smooth. Well something just disappears". The words fade early in the
+    /// fold, so the opening spring wiped them in about three frames. Nothing
+    /// waits for either: a second change of mind turns it round where it is.
+    static func animation(opening: Bool, reduceMotion: Bool) -> Animation? {
+        let spring = opening ? opens : closes
+        return reduceMotion ? nil : .interactiveSpring(response: spring.response, dampingFraction: spring.damping, blendDuration: 0)
     }
+
+    static let opens = (response: 0.34, damping: 0.7)
+    static let closes = (response: 0.5, damping: 0.95)
 }
 
 extension WandWheelGeometry {

@@ -17,7 +17,9 @@ final class WandPreviewMotionTests: XCTestCase {
     }
 
     private func checkPreview(reduceMotion: Bool) throws {
+        // The plain default legend has no outer cards, so add home's Undo.
         let legend = DefaultMapLegend.snapshot(source: .wand).legend
+            + [.init(cell: .wandUndo, actionTitle: "Undo", accent: .init(red: 65, green: 201, blue: 122))]
         let layout = WandRadialLayout.wandMenu(legend: legend, page: .modes, isHome: true)
         let center = try XCTUnwrap(layout.center)
         var navigator = try XCTUnwrap(WandRadialNavigator(layout: layout, start: center))
@@ -79,6 +81,31 @@ final class WandPreviewMotionTests: XCTestCase {
         check(0, reach: 1.1, changesTarget: true)
         check(last, reach: 1.1, changesTarget: true)
         check(last, reach: 0.2, changesTarget: true)
+
+        func put(_ focus: ModeHUDPointerFocus, glides: Bool, line: UInt = #line) {
+            snapshot.pointerFocus = focus
+            model.apply(snapshot)
+            XCTAssertEqual(try observe(model.pointerFocus, line: line), glides && !reduceMotion, line: line)
+        }
+        // A movement ends while the outline leans: it glides to rest on the
+        // same card. Tiny live changes around rest never restart its spring.
+        let card = layout.ring[2]
+        put(.init(cell: card, pullX: 0.9), glides: true)
+        put(.init(cell: card), glides: true)
+        put(.init(cell: card, pullX: 0.08), glides: false)
+        put(.init(cell: card), glides: false)
+
+        // Straight home from an outer card, even if a footer word changes in
+        // the same update. A different page is still a cut.
+        let outer = try XCTUnwrap(layout.outer.first).cell
+        put(.init(cell: outer), glides: true)
+        XCTAssertFalse(model.wandOutlineIsFar)
+        snapshot.footerHint = "changed"
+        put(.init(cell: center), glides: true)
+        XCTAssertTrue(model.wandOutlineIsFar)
+        snapshot.modeTitle = "Another page"
+        put(.init(cell: card), glides: false)
+        XCTAssertFalse(model.wandOutlineIsFar)
     }
 }
 
@@ -110,7 +137,7 @@ private struct PreviewProbe: View {
                                    discRadius: WandWheelMetrics.centerRadius + WandWheelMetrics.focusOutset)
                 .stroke(Color.white)
                 .transaction { trace.record(focus, animated: $0.animation != nil) }
-                .wandNavigationMotion(focus: focus, reduceMotion: reduceMotion)
+                .wandNavigationMotion(focus: focus, rests: model.wandOutlineRests, far: model.wandOutlineIsFar, reduceMotion: reduceMotion)
         }
     }
 }

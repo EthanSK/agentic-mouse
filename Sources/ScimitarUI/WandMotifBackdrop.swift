@@ -80,8 +80,17 @@ struct WandMotifContent: Equatable {
     /// Beats of life before the motif rests. Always finite: a reminder can
     /// stay up for an hour and must not keep the display busy that long.
     var beats: Int
+    /// The front app's real icon, only for a motif that shows one. The HUD's
+    /// icon provider keeps one image per app, so comparing it is only an
+    /// identity check and a new app is the only thing that redraws it.
+    var appIcon: NSImage? = nil
 
     static let beat: TimeInterval = 2.4
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.appIcon === rhs.appIcon && lhs.motif == rhs.motif && lhs.ink == rhs.ink && lhs.clip == rhs.clip
+            && lhs.place == rhs.place && lhs.quiet == rhs.quiet && lhs.beats == rhs.beats
+    }
 
     func resolved(in size: CGSize) -> Place {
         if let place { return place }
@@ -103,12 +112,15 @@ struct WandMotifContent: Equatable {
 
     /// A wheel card. `frame` is the card's bounds in the wheel's own points.
     static func card(_ motif: WandMotif, shape: WandCardShape, frame: CGRect, wheelCenter: CGPoint,
-                     textRotation: CGFloat, ink: WandMotifInk) -> Self {
+                     textRotation: CGFloat, ink: WandMotifInk, appIcon: NSImage? = nil) -> Self {
         let wheel = CGPoint(x: wheelCenter.x - frame.minX, y: wheelCenter.y - frame.minY)
         switch shape {
         case .disc(let disc):
             let place = Place(centre: CGPoint(x: frame.width / 2, y: frame.height / 2), unit: disc.radius)
-            return WandMotifContent(motif: motif, ink: ink, clip: .disc(radius: disc.radius), place: place, quiet: 0.3, beats: 6)
+            // The app row already sits clear of the words. Dimming the middle
+            // for them would only wash out the icon.
+            return WandMotifContent(motif: motif, ink: ink, clip: .disc(radius: disc.radius), place: place,
+                                    quiet: motif == .switcher ? 1 : 0.3, beats: 6, appIcon: motif == .switcher ? appIcon : nil)
         case .wedge(let card):
             let wedge = card.wedge
             let middle = (wedge.inner + wedge.outer) / 2, half = (wedge.outer - wedge.inner) / 2
@@ -276,9 +288,29 @@ final class WandMotifView: NSView {
             shape.lineJoin = .round
             if !mark.dash.isEmpty { shape.lineDashPattern = mark.dash.map { NSNumber(value: Double($0 * unit)) } }
             shape.opacity = mark.opacity
+            if mark.showsAppIcon, let icon = content.appIcon { addIcon(icon, to: shape, box: shape.path?.boundingBoxOfPath ?? .zero) }
             canvas.addSublayer(shape)
             return shape
         }
+    }
+
+    /// The app's own icon rides on its tile, so it moves with the tile's
+    /// existing motion. Decoded once here, at the size it is shown.
+    private func addIcon(_ icon: NSImage, to tile: CAShapeLayer, box: CGRect) {
+        let side = box.width * WandMotifStill.iconScale
+        // Enough pixels for a Retina screen with the HUD enlarged.
+        var wanted = CGRect(x: 0, y: 0, width: side * 3, height: side * 3)
+        guard side > 0, let image = icon.cgImage(forProposedRect: &wanted, context: nil, hints: nil) else { return }
+        let picture = CALayer()
+        picture.contents = image
+        picture.contentsGravity = .resizeAspect
+        picture.minificationFilter = .trilinear
+        picture.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        picture.position = CGPoint(x: box.midX, y: box.midY)
+        // The stage is turned over to draw with y down. Turn the image back.
+        picture.transform = CATransform3DMakeScale(1, -1, 1)
+        tile.fillColor = nil
+        tile.addSublayer(picture)
     }
 
     func stop() {
@@ -334,6 +366,8 @@ final class WandMotifView: NSView {
         }
         // Out, unseen while it changes sides, and back in from the other side.
         let passage: [Double] = [0, 0.44, 0.56, 1]
+        // Rest, a quick step, rest, a quick step back: a key press, not a drift.
+        let steps: [Double] = [0, 0.38, 0.5, 0.88, 1]
         switch mark.life {
         case .still: break
         case .stream(let x, let y):
@@ -346,6 +380,10 @@ final class WandMotifView: NSView {
         case .sway(let x, let y):
             if x != 0 { cycle("transform.translation.x", [0, x * unit, 0]) }
             if y != 0 { cycle("transform.translation.y", [0, y * unit, 0]) }
+        case .hop(let x, let y):
+            if x != 0 { cycle("transform.translation.x", [0, 0, x * unit, x * unit, 0], times: steps) }
+            if y != 0 { cycle("transform.translation.y", [0, 0, y * unit, y * unit, 0], times: steps) }
+        case .trade(let size): cycle("transform.scale", [1, 1, size, size, 1], times: steps)
         case .ripple(let size):
             cycle("transform.scale", [1, size, 1 / size, 1], times: passage, .linear)
             cycle("opacity", [rest, 0, 0, rest], times: passage, .linear)
@@ -381,6 +419,10 @@ final class WandMotifView: NSView {
 struct WandMotifStill: View {
     let content: WandMotifContent
 
+    /// macOS app icons carry a clear margin, so draw them a little larger and
+    /// the artwork itself fills the tile.
+    static let iconScale: CGFloat = 1.22
+
     static func lineWidth(_ mark: WandMotifMark, unit: CGFloat) -> CGFloat {
         // Never thinner than a point, so small pills keep crisp lines.
         mark.width.map { max(1, $0 * unit) } ?? 0
@@ -398,7 +440,10 @@ struct WandMotifStill: View {
                     .scaledBy(x: place.unit, y: place.unit)
                 let path = Path(mark.path).applying(shift)
                 let shading = GraphicsContext.Shading.color(content.ink.color.opacity(Double(mark.opacity)))
-                if mark.width == nil {
+                if mark.showsAppIcon, let icon = content.appIcon {
+                    let box = path.boundingRect, side = box.width * Self.iconScale
+                    context.draw(Image(nsImage: icon), in: CGRect(x: box.midX - side / 2, y: box.midY - side / 2, width: side, height: side))
+                } else if mark.width == nil {
                     context.fill(path, with: shading)
                 } else {
                     context.stroke(path, with: shading, style: StrokeStyle(

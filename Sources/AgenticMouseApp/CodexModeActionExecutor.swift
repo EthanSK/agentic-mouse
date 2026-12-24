@@ -231,9 +231,9 @@ final class CodexModeActionExecutor {
 
     /// Ethan: "just click the speed button". Use the existing completed-hold
     /// record: any wheel input suppresses the click, including consumed input.
-    /// Teardown never produces a release, and the wand keeps its existing path.
+    /// A Wand tilt counts too. Teardown clears the wheel without a click.
     func performResponseSpeedClick(_ release: WheelChordStateMachine.Release) -> Result<Void, ActionError>? {
-        guard release.control == .codexResponseSpeed, release.source != .wand,
+        guard release.control == .codexResponseSpeed,
               !release.didObserveWheelInput else { return nil }
         return performResponseSpeed(.increase) // Both directions already mean one native forward cycle.
     }

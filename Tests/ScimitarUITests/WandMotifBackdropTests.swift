@@ -127,7 +127,7 @@ final class WandMotifBackdropTests: XCTestCase {
             .card(for: try XCTUnwrap(snapshot.legend.first { $0.cell == cell }))
         }
         let home = try page(nil), utility = try page(nil, open: [12])
-        XCTAssertEqual(try motif(.switchApp, home), .orbit)
+        XCTAssertEqual(try motif(.switchApp, home), .switcher)
         XCTAssertEqual(try motif(.zoomWheelControl, utility), .zoom, "the same cell 11 zooms in Utility")
         XCTAssertEqual(try motif(.modePickerEntry, home), .dial)
         XCTAssertEqual(try motif(.wandPlayPause, home), .equalizer)
@@ -166,6 +166,66 @@ final class WandMotifBackdropTests: XCTestCase {
                                          frame: geometry.outerBounds(at: undo), wheelCenter: geometry.center, textRotation: 0.3, ink: .white)
         XCTAssertGreaterThan(try XCTUnwrap(band.place).reach, 1.6)
         XCTAssertEqual(band.quiet, 1)
+    }
+
+    // MARK: Switch App
+
+    private func switcher(_ icon: NSImage?) -> WandMotifContent {
+        let radius = WandWheelMetrics.centerRadius
+        return .card(.switcher, shape: .disc(WandCenterDiscShape(radius: radius)),
+                     frame: CGRect(x: 0, y: 0, width: radius * 2, height: radius * 2),
+                     wheelCenter: CGPoint(x: radius, y: radius), textRotation: 0, ink: .white, appIcon: icon)
+    }
+
+    private func icon() -> NSImage {
+        NSImage(size: NSSize(width: 64, height: 64), flipped: false) { NSColor.red.setFill(); $0.fill(); return true }
+    }
+
+    /// Ethan (2026-12-24): "just like an app icon being switched back and
+    /// forth", like the row Command-Tab shows.
+    func testSwitchAppStepsBetweenTheRealAppAndTheNextOne() throws {
+        let content = switcher(icon()), side = WandWheelMetrics.centerRadius * 2
+        let view = made(content, size: CGSize(width: side, height: side))
+        let pictures = view.shapes.flatMap { $0.sublayers ?? [] }
+        XCTAssertEqual(pictures.count, 1, "only the app in front is known, so only it has an icon")
+        XCTAssertNotNil(pictures.first?.contents)
+        XCTAssertEqual(pictures.first?.transform.m22, -1, "upright on the turned-over stage")
+        let frame = try XCTUnwrap(view.shapes.last?.animation(forKey: "life.transform.translation.x") as? CAKeyframeAnimation)
+        let places = try XCTUnwrap(frame.values as? [CGFloat])
+        XCTAssertEqual(places.first, 0)
+        XCTAssertEqual(places.last, 0)
+        XCTAssertEqual(try XCTUnwrap(places.max()), WandMotif.Switcher.spacing * WandWheelMetrics.centerRadius, accuracy: 0.01,
+                       "it lands exactly on the next app")
+        // Without an icon the same tile is drawn plainly, never left empty.
+        let plain = made(switcher(nil), size: CGSize(width: side, height: side))
+        XCTAssertEqual(plain.shapes.count, view.shapes.count)
+        XCTAssertTrue(plain.shapes.allSatisfy { ($0.sublayers ?? []).isEmpty && ($0.fillColor != nil || $0.strokeColor != nil) })
+        // Reduce Motion keeps the finished row still.
+        let still = made(content, size: CGSize(width: side, height: side), animates: false)
+        XCTAssertTrue(still.shapes.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
+    }
+
+    func testOnlyADifferentAppRedrawsTheSwitcher() {
+        let first = icon(), side = WandWheelMetrics.centerRadius * 2
+        let view = made(switcher(first), size: CGSize(width: side, height: side))
+        for _ in 0..<20 { view.show(switcher(first), animates: true); view.refresh() }
+        XCTAssertEqual(view.builds, 1, "aiming never decodes or restarts it")
+        view.show(switcher(icon()), animates: true)
+        view.refresh()
+        XCTAssertEqual(view.builds, 2)
+        XCTAssertNil(WandMotifContent.card(.zoom, shape: .disc(WandCenterDiscShape(radius: 100)), frame: CGRect(x: 0, y: 0, width: 200, height: 200),
+                                           wheelCenter: CGPoint(x: 100, y: 100), textRotation: 0, ink: .white, appIcon: first).appIcon)
+    }
+
+    func testTheAppRowStaysInsideTheCentreAndClearOfItsWords() throws {
+        let row = WandMotif.Switcher.self, radius = WandWheelMetrics.centerRadius
+        XCTAssertLessThan(hypot(row.panel.width / 2, row.y + row.panel.height / 2), 1, "every corner is on the disc")
+        XCTAssertGreaterThan(row.spacing - row.frame / 2, row.tile / 2, "the frame never touches the next app")
+        let home = try page(.chrome), layout = try XCTUnwrap(home.wandRadialLayout)
+        let cards = Dictionary(home.legend.map { ($0.cell, WandRadialWheel.entry(for: $0, in: layout)) }, uniquingKeysWith: { a, _ in a })
+        let words = try XCTUnwrap(WandWheelPlan.plan(for: WandWheelGeometry(layout: layout), cards: cards).center?.text)
+        let lowest = try XCTUnwrap(words.rows.map(\.maxY).max())
+        XCTAssertLessThan(lowest, (row.y - row.panel.height / 2) * radius, "the row starts below the last word")
     }
 
     func testInkStaysOnTheReadableSideOfTheWords() {

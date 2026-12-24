@@ -112,9 +112,10 @@ public enum CodexMode {
                     accent: control.hudAccent,
                     controlStatus: control.hudControlStatus
                 )
-                // The new wheel-free click belongs to the physical mice only.
-                return control == .codexResponseSpeed
-                    ? item.withWandTitle("\(control.hudHoldTitle) \(control.wandHUDMotion.glyph)") : item
+                if control == .codexResponseSpeed, let cycle = control.hudClickTitle {
+                    return item.withWandTitle(cycle)
+                }
+                return item
             }
             if let action = CodexModeAction.action(for: cell) {
                 let item = ModeHUDLegendItem(

@@ -242,7 +242,7 @@ struct WandLiquidGlassCards: View, Equatable {
             ZStack {
                 ForEach(cards) { card in
                     WandGlassPiece(card: card, wheelSize: size)
-                        .animation(WandFanOut.animation(reduceMotion: reduceMotion), value: card.isOpen)
+                        .animation(WandFanOut.animation(opening: card.isOpen, reduceMotion: reduceMotion), value: card.isOpen)
                         .wandCardLift(card.pose, reduceMotion: reduceMotion)
                 }
             }

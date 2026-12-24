@@ -70,7 +70,10 @@ struct WandRadialWheel: View {
                     usesNativeGlass: usesNativeGlass,
                     reduceMotion: reduceMotion
                 )
-                .animation(WandFanOut.animation(reduceMotion: reduceMotion), value: open)
+                // One spring moves every group here. Straight from one group to
+                // another it follows the one opening; the solid cards on top
+                // cover the other's slightly earlier fold.
+                .animation(WandFanOut.animation(opening: open != nil, reduceMotion: reduceMotion), value: open)
             }
             if let center = geometry.layout.center, let item = item(for: center), let card = plan.center {
                 WandRadialCard(model: model, item: item,
@@ -104,7 +107,7 @@ struct WandRadialWheel: View {
                                 text: index < plan.outer.count ? plan.outer[index].text : nil,
                                 wheelCenter: geometry.center, artworkFrame: geometry.outerBounds(at: index),
                                 reduceMotion: reduceMotion, liveMotif: usesNativeGlass, isGlass: glass)
-                        .animation(WandFanOut.animation(reduceMotion: reduceMotion), value: card.parent == open)
+                        .animation(WandFanOut.animation(opening: card.parent == open, reduceMotion: reduceMotion), value: card.parent == open)
                         .wandCardLift(WandCardLift.pose(for: .outer(index), lifted: lifted == .outer(index), in: geometry),
                                       reduceMotion: reduceMotion)
                         .zIndex(lifted == .outer(index) ? 1 : 0)
@@ -483,7 +486,9 @@ private struct WandRadialCard: View {
         return ZStack {
             if hovered {
                 WandMotifBackdrop(content: .card(.card(for: item), shape: resting, frame: artworkFrame, wheelCenter: wheelCenter,
-                                                 textRotation: CGFloat(text?.rotation ?? 0), ink: ink), live: liveMotif)
+                                                 textRotation: CGFloat(text?.rotation ?? 0), ink: ink,
+                                                 // Already loaded for the app's own card, so nothing is looked up.
+                                                 appIcon: model.appIcons[.frontmostAppModeSelector]), live: liveMotif)
                     .frame(width: artworkFrame.width, height: artworkFrame.height)
                     .position(x: artworkFrame.midX, y: artworkFrame.midY)
                     .transition(.opacity)
@@ -511,9 +516,18 @@ private struct WandRadialCard: View {
             }
             // Outside the fades, so VoiceOver reads a folded action in full.
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text([header ?? "", WandRadialWheel.spokenTitle(for: item, on: model.source), text.labelStyle == .caption && text.label.text == ModeHUDCopy.wandDoubleClickCloseHint ? text.label.text : ""]
-                .filter { !$0.isEmpty }.joined(separator: ". ")))
+            .accessibilityLabel(Text(spokenLabel(text)))
         }
+    }
+
+    private func spokenLabel(_ text: WandCardText) -> String {
+        var parts: [String] = []
+        if let header, !header.isEmpty { parts.append(header) }
+        parts.append(WandRadialWheel.spokenTitle(for: item, on: model.source))
+        // The way out stays spoken while the touch hint covers it.
+        if text.labelStyle == .caption, text.label.text == ModeHUDCopy.wandDoubleClickCloseHint { parts.append(text.label.text) }
+        if showsTouchHint { parts.append(ModeHUDCopy.wandTouchHint) }
+        return parts.filter { !$0.isEmpty }.joined(separator: ". ")
     }
 
     /// The folded piece's own picture, upright and small. As the card fans out
@@ -594,10 +608,24 @@ private struct WandRadialCard: View {
             .frame(width: text.label.room)
             .foregroundStyle(foreground.opacity(text.labelStyle == .caption ? 0.82 : 1))
             .modifier(WandCardTextHalo(foregroundIsDark: foregroundIsDark))
+            .opacity(showsTouchHint ? 0 : 1)
             .rotationEffect(.radians(text.rotation))
             .position(drawn(text.label.center, in: text))
+            if showsTouchHint {
+                // Ethan wants this noticeable but not in his face: it borrows
+                // the caption's place, so nothing on the card moves.
+                WandTouchHintLabel(darkInk: foregroundIsDark ? foreground : nil)
+                    .frame(maxWidth: text.label.room)
+                    .position(drawn(text.label.center, in: text))
+                    .transition(.opacity)
+            }
         }
+        // It arrives gently and leaves promptly once he does something.
+        .animation(reduceMotion ? nil : .easeOut(duration: showsTouchHint ? 0.3 : 0.12), value: showsTouchHint)
     }
+
+    /// Only the centre has the caption this replaces.
+    private var showsTouchHint: Bool { model.wandShowsTouchHint && text?.labelStyle == .caption }
 
     /// A planned point as drawn in the wheel frame, including any tilt.
     private func drawn(_ point: CGPoint, in text: WandCardText) -> CGPoint {
@@ -684,14 +712,13 @@ private struct WandRadialFocusLayer: View {
                 TimelineView(WandArmedOutlineStyle.schedule(for: focus, reduceMotion: reduceMotion)) { timeline in
                     WandRadialFocusOutline(
                         focus: focus,
+                        rests: model.wandOutlineRests,
+                        isFar: model.wandOutlineIsFar,
                         onCenter: slot == .center,
                         wedge: geometry.focusWedge(for: slot, angle: model.wandFocusAngle),
                         accent: accent(for: focus.cell),
                         reduceMotion: reduceMotion,
-                        arrows: focus.adjustment.flatMap {
-                            WandAdjustArrowPlacement.points(for: slot, horizontal: $0.isHorizontal, in: geometry,
-                                                            avoiding: plan.text(for: slot))
-                        },
+                        arrows: arrowPairs(for: focus, slot: slot),
                         armedDashPhase: WandArmedOutlineStyle.dashPhase(at: timeline.date, reduceMotion: reduceMotion)
                     )
                 }
@@ -704,6 +731,13 @@ private struct WandRadialFocusLayer: View {
         .allowsHitTesting(false)
     }
 
+    private func arrowPairs(for focus: ModeHUDPointerFocus, slot: WandWheelGeometry.Slot) -> [WandAdjustArrowPlacement.Points] {
+        guard let adjustment = focus.adjustment else { return [] }
+        return WandAdjustArrowPlacement.axes(for: focus.cell, horizontal: adjustment.isHorizontal).compactMap {
+            WandAdjustArrowPlacement.points(for: slot, horizontal: $0, in: geometry, avoiding: plan.text(for: slot))
+        }
+    }
+
     private func accent(for cell: PhysicalCell) -> Color {
         Color(wheel: model.legend.first { $0.cell == cell }?.accent ?? model.accent)
     }
@@ -712,24 +746,37 @@ private struct WandRadialFocusLayer: View {
 /// Animation choices for the wheel cursor, pure so reduce motion stays testable.
 enum WandRadialFocusStyle {
     /// Card-to-card travel, including the centre-to-ring morph.
-    static func slideAnimation(reduceMotion: Bool) -> Animation? {
-        WandCardLift.animation(reduceMotion: reduceMotion)
+    ///
+    /// A quick flick can go straight between an outer card and the centre,
+    /// about twice as far. In the same time that is only a few widely spaced
+    /// frames, which Ethan saw as "it just like jumps instead of transitions".
+    /// Only the outline takes a little longer; the choice itself is instant.
+    static func slideAnimation(reduceMotion: Bool, far: Bool = false) -> Animation? {
+        guard far, !reduceMotion else { return WandCardLift.animation(reduceMotion: reduceMotion) }
+        return .interactiveSpring(response: farResponse, dampingFraction: WandCardLift.damping, blendDuration: 0)
     }
+
+    static let farResponse = 0.32
 }
 
 /// Ethan’s “jelly selector” can preview another wedge while the centre
 /// stays selected. Retarget the same spring on either change so a reversal
 /// starts from the displayed pose. Leave live pull out of the trigger:
 /// small changes in reach must not restart the spring on every packet.
+///
+/// `rests` is the exception. When a movement ends, a leaning outline goes
+/// straight back to rest on the same card. That is one big step, not a live
+/// packet, so it glides too instead of snapping. — Claude Opus 5.6
 private struct WandNavigationTarget: Equatable {
     let cell: PhysicalCell
     let aim: PhysicalCell?
+    let rests: Int
 }
 
 extension View {
-    func wandNavigationMotion(focus: ModeHUDPointerFocus, reduceMotion: Bool) -> some View {
-        animation(WandRadialFocusStyle.slideAnimation(reduceMotion: reduceMotion),
-                  value: WandNavigationTarget(cell: focus.cell, aim: focus.aim))
+    func wandNavigationMotion(focus: ModeHUDPointerFocus, rests: Int = 0, far: Bool = false, reduceMotion: Bool) -> some View {
+        animation(WandRadialFocusStyle.slideAnimation(reduceMotion: reduceMotion, far: far),
+                  value: WandNavigationTarget(cell: focus.cell, aim: focus.aim, rests: rests))
     }
 }
 
@@ -738,12 +785,17 @@ extension View {
 /// outline's meaning in the wheel's own shapes.
 private struct WandRadialFocusOutline: View {
     let focus: ModeHUDPointerFocus
+    /// How many times a leaning outline has come to rest in place.
+    let rests: Int
+    /// This move is straight between the centre and an outer card.
+    let isFar: Bool
     let onCenter: Bool
     let wedge: WandWedge
     let accent: Color
     let reduceMotion: Bool
-    /// Where the locked adjustment's two arrows sit, in the wheel frame.
-    var arrows: WandAdjustArrowPlacement.Points? = nil
+    /// Where the locked adjustment's two arrows sit, in the wheel frame: one
+    /// pair for each axis the card can use.
+    var arrows: [WandAdjustArrowPlacement.Points] = []
     let armedDashPhase: CGFloat
 
     var body: some View {
@@ -752,7 +804,7 @@ private struct WandRadialFocusOutline: View {
         } else {
             morph(pullX: focus.pullX, pullY: focus.pullY)
                 .stroke(navigationGradient, style: navigationStyle)
-                .wandNavigationMotion(focus: focus, reduceMotion: reduceMotion)
+                .wandNavigationMotion(focus: focus, rests: rests, far: isFar, reduceMotion: reduceMotion)
                 .shadow(color: Color.white.opacity(0.75), radius: 6)
         }
     }
@@ -812,7 +864,8 @@ private struct WandRadialFocusOutline: View {
     /// rather than have the same like liquid outline animation, which is
     /// confusing because it looks like it's going to move but it's actually
     /// latched on." The locked outline stays still at the card; only its
-    /// ratchet dashes notch per tick, and the arrows carry direction.
+    /// ratchet dashes notch per tick, and the arrows carry direction. How they
+    /// move is `WandAdjustArrowFlow`.
     private func adjustmentRing(_ adjustment: ModeHUDWheelAdjustment) -> some View {
         let gradient = LinearGradient(colors: [accent, .white, accent], startPoint: .top, endPoint: .bottom)
         return ZStack {
@@ -827,8 +880,12 @@ private struct WandRadialFocusOutline: View {
                 .stroke(gradient, style: ratchetStyle(adjustment))
                 .animation(WandAdjustRingStyle.notchAnimation(reduceMotion: reduceMotion), value: adjustment.netSteps)
                 .shadow(color: accent.opacity(adjustment.isHeld ? 0.9 : 0.5), radius: adjustment.isHeld ? 9 : 4)
-            if let arrows {
-                WandAdjustArrows(adjustment: adjustment, points: arrows, reduceMotion: reduceMotion)
+            ForEach(arrows, id: \.horizontal) { pair in
+                // Where a card has two axes, one pair fades into the other
+                // instead of hopping across the card.
+                WandAdjustArrows(adjustment: adjustment, points: pair, reduceMotion: reduceMotion)
+                    .opacity(pair.horizontal == adjustment.isHorizontal ? 1 : 0)
+                    .animation(reduceMotion ? nil : .easeOut(duration: WandAdjustArrowFlow.settle), value: adjustment.isHorizontal)
             }
         }
     }
@@ -1006,49 +1063,118 @@ enum WandAdjustArrowPlacement {
                    halfHeight: text.iconHeight / 2, rotation: text.rotation)
     }
 
-    /// Arrow brightness, 0.3 at rest: the side the wand is travelling toward
-    /// brightens with progress to the next tick.
-    static func opacity(positiveSide: Bool, pull: Double) -> Double {
-        let toward = positiveSide ? max(0, pull) : max(0, -pull)
-        return 0.3 + 0.7 * min(1, toward)
+    /// Volume and Brightness share a card, and so do the four arrow keys. Only
+    /// those can change axis under the wand; every other card has its own.
+    static func axes(for cell: PhysicalCell, horizontal: Bool) -> [Bool] {
+        cell == .wandLevels || cell == .wandArrows ? [false, true] : [horizontal]
     }
 }
 
-/// Two chevrons on the locked control's own axis. Each accepted tick flashes
-/// its arrow; Reduce Motion keeps the last tick's arrow bright instead.
+/// How the two arrows look at each moment of an adjustment.
+///
+/// Ethan (2026-12-24): "I don't like the arrow animation when I scroll up and
+/// down". Three things fought each other on every step. The arrow dropped from
+/// full to dim, an enlarged copy flashed over it, and the opposite arrow lit
+/// up. That last one was misleading: a step leaves some travel behind it, and
+/// the leftover was drawn as movement the other way.
+///
+/// Now the arrow simply follows the hand. It slides outward as the next step
+/// nears while another follows it in, and the new one lands in place exactly
+/// when the step is sent. The picture just before a step and just after it are
+/// the same, so any speed reads as one steady flow and nothing flashes. It is
+/// drawn straight from each movement, so it adds no delay and no timer.
+/// — Claude Opus 5.6
+enum WandAdjustArrowFlow {
+    struct Arrow: Equatable {
+        /// 0 is waiting, 1 is the way the wand is going.
+        var light: Double = 0
+        /// How far the next step has come in this direction, 0...1.
+        var travel: Double = 0
+    }
+
+    struct Glyph: Equatable {
+        /// Outward from the arrow's resting place, in points.
+        let offset: CGFloat
+        let opacity: Double
+        let scale: CGFloat
+    }
+
+    /// Small enough to stay on the card, and off its words while visible.
+    static let slide: CGFloat = 8
+    /// A landed arrow is this much larger, so each step has a soft beat.
+    static let landing: CGFloat = 0.1
+    /// Fades on taking hold, letting go or changing axis. Never on movement.
+    static let settle: TimeInterval = 0.18
+
+    /// The share of `pull` that still points backwards right after a step.
+    static let leftover: Double = {
+        let hysteresis = WandAdjustDetentTracker().hysteresis
+        return (0.5 - hysteresis) / (0.5 + hysteresis)
+    }()
+
+    static func arrows(for adjustment: ModeHUDWheelAdjustment) -> (negative: Arrow, positive: Arrow) {
+        guard adjustment.isHeld else { return (Arrow(), Arrow()) }
+        guard let wentNegative = adjustment.lastStepWasUp else {
+            func first(_ toward: Double) -> Arrow { Arrow(light: WandFanOut.ramp(toward, from: 0, to: 1), travel: max(0, toward)) }
+            return (first(-adjustment.pull), first(adjustment.pull))
+        }
+        let ahead = wentNegative ? -adjustment.pull : adjustment.pull
+        // Only travel beyond the leftover is really turning back.
+        let back = max(0, (-ahead - leftover) / (1 - leftover))
+        let turned = WandFanOut.ramp(back, from: 0, to: 1)
+        let last = Arrow(light: 1 - turned, travel: max(0, ahead)), other = Arrow(light: turned, travel: back)
+        return wentNegative ? (last, other) : (other, last)
+    }
+
+    /// The arrow leaving and the one taking its place. Under Reduce Motion the
+    /// arrow stays put and only its brightness says which way.
+    static func glyphs(_ arrow: Arrow, isHeld: Bool, increasedContrast: Bool, reduceMotion: Bool) -> [Glyph] {
+        let dim = isHeld ? (increasedContrast ? 0.5 : 0.3)
+            : (increasedContrast ? 0.45 : WandAdjustListeningStyle.waitingArrowOpacity)
+        let level = dim + (1 - dim) * arrow.light
+        let travel = reduceMotion ? 0 : min(1, max(0, arrow.travel))
+        // Shared so that the pair keeps one steady brightness as it hands over.
+        let turn = WandFanOut.ramp(travel, from: 0, to: 1) * .pi / 2
+        let landed = 1 - 4 * travel * (1 - travel)
+        let scale = reduceMotion ? 1 : 1 + landing * CGFloat(arrow.light * landed)
+        return [Glyph(offset: slide * CGFloat(travel), opacity: level * cos(turn), scale: scale),
+                Glyph(offset: slide * CGFloat(travel - 1), opacity: level * sin(turn), scale: scale)]
+    }
+}
+
+/// The two chevrons on the locked control's own axis.
 private struct WandAdjustArrows: View {
     let adjustment: ModeHUDWheelAdjustment
     let points: WandAdjustArrowPlacement.Points
     let reduceMotion: Bool
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        let arrows = WandAdjustArrowFlow.arrows(for: adjustment)
         ZStack {
-            arrow(positive: false)
-            arrow(positive: true)
-            // Pulse around the glyph, not the whole wheel. Scaling after
-            // .position displaced off-centre arrows by tens of points on a
-            // single tick. Found and fixed by GPT-6.3 Astra.
-            if adjustment.isHeld, let up = adjustment.lastStepWasUp, !reduceMotion {
-                glyph(positive: !up)
-                    .id(adjustment.sentSteps)
-                    .transition(.asymmetric(insertion: .modifier(active: WandArrowFlash(phase: 0), identity: WandArrowFlash(phase: 1)),
-                                            removal: .identity))
-                    .position(up ? points.negative : points.positive)
-            }
+            flow(arrows.negative, positive: false)
+            flow(arrows.positive, positive: true)
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: adjustment.sentSteps)
+        .animation(reduceMotion ? nil : .easeOut(duration: WandAdjustArrowFlow.settle), value: adjustment.isHeld)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    private func arrow(positive: Bool) -> some View {
-        let lit = reduceMotion && adjustment.lastStepWasUp.map { $0 != positive } == true
-        let resting = adjustment.isHeld ? WandAdjustArrowPlacement.opacity(positiveSide: positive, pull: adjustment.pull)
-            : WandAdjustListeningStyle.waitingArrowOpacity
-        return glyph(positive: positive)
-            .opacity(lit && adjustment.isHeld ? 1 : resting)
-            .animation(reduceMotion ? nil : .linear(duration: 0.05), value: adjustment.pull)
-            .position(positive ? points.positive : points.negative)
+    private func flow(_ arrow: WandAdjustArrowFlow.Arrow, positive: Bool) -> some View {
+        let glyphs = WandAdjustArrowFlow.glyphs(arrow, isHeld: adjustment.isHeld, increasedContrast: contrast == .increased,
+                                                reduceMotion: reduceMotion)
+        return ZStack {
+            ForEach(glyphs.indices, id: \.self) { index in
+                let shift = glyphs[index].offset * (positive ? 1 : -1)
+                // Move and grow around the glyph before placing it. Scaling
+                // after .position once threw off-centre arrows across the card.
+                glyph(positive: positive)
+                    .scaleEffect(glyphs[index].scale)
+                    .opacity(glyphs[index].opacity)
+                    .offset(x: points.horizontal ? shift : 0, y: points.horizontal ? 0 : shift)
+            }
+        }
+        .position(positive ? points.positive : points.negative)
     }
 
     private func glyph(positive: Bool) -> some View {
@@ -1057,14 +1183,6 @@ private struct WandAdjustArrows: View {
             .font(.system(size: WandAdjustArrowPlacement.glyphSize, weight: .heavy))
             .foregroundStyle(Color.white)
             .modifier(WandCardTextHalo(foregroundIsDark: false))
-    }
-}
-
-/// One accepted tick: the arrow starts fully bright and slightly larger, then fades.
-private struct WandArrowFlash: ViewModifier {
-    let phase: CGFloat
-    func body(content: Content) -> some View {
-        content.opacity(Double(1 - phase)).scaleEffect(1 + 0.25 * (1 - phase))
     }
 }
 

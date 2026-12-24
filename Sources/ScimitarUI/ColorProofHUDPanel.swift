@@ -99,8 +99,40 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
         model.wandUsesNewColors = isOn
     }
 
+    /// The Wand Receiver says whether the open HUD is waiting for a touch.
+    public func setWandNeedsTouch(_ needed: Bool) {
+        guard source == .wand else { return }
+        touchHint.setNeeded(needed)
+    }
+
+    /// Any wand action restarts the quiet wait and removes the words at once.
+    public func wandWasUsed() {
+        guard source == .wand else { return }
+        touchHint.somethingHappened()
+    }
+
+    private lazy var touchHint = WandTouchHint(
+        canShow: { [weak self] in
+            // Only where Ethan left it: open, with the selector still in the
+            // middle and nothing being adjusted or reported.
+            guard let self, self.isVisible, self.model.isActive, self.model.problem == nil,
+                  let focus = self.model.pointerFocus, focus.adjustment == nil else { return false }
+            return focus.cell == self.model.wandRadialLayout?.center
+        },
+        show: { [weak self] isOn in
+            guard let self, self.model.wandShowsTouchHint != isOn else { return }
+            self.model.wandShowsTouchHint = isOn
+            guard isOn, NSWorkspace.shared.isVoiceOverEnabled else { return }
+            NSAccessibility.post(element: NSApplication.shared, notification: .announcementRequested, userInfo: [
+                .announcement: ModeHUDCopy.wandTouchHint,
+                .priority: NSAccessibilityPriorityLevel.low.rawValue,
+            ])
+        }
+    )
+
     public func show(_ snapshot: ModeHUDSnapshot) {
         guard snapshot.source == source else { return }
+        if source == .wand { touchHint.somethingHappened() }
         model.apply(snapshot)
         displayScope = snapshot.showsOnAllDisplays ? .all : .target
         updatePanelAppearance(for: snapshot)
@@ -124,6 +156,7 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
         delayedScreenReconcileWorkItem?.cancel()
         delayedSpaceReattachWorkItem?.cancel()
         screenshotRecoveryWorkItem?.cancel()
+        if source == .wand { touchHint.clear() }
         model.resetAfterHide()
         discardPanels()
         displayScope = .target

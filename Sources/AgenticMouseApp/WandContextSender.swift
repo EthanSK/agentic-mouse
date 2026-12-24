@@ -10,12 +10,12 @@ enum WandContextSender {
     /// Older receivers ignore the extra key.
     // One release sends this request once. A context heartbeat never repeats it.
     @discardableResult
-    static func send(active:Bool,appMode:String?=nil,reviewMode:String?=nil,reviewSelection:String?=nil,screenshotActive:Bool=false,switchAppAdjusting:Bool=false,beginHandwriting:Bool=false) -> Bool {
+    static func send(active:Bool,releasedAdjustment:String?=nil,appMode:String?=nil,reviewMode:String?=nil,reviewSelection:String?=nil,screenshotActive:Bool=false,switchAppAdjusting:Bool=false,beginHandwriting:Bool=false) -> Bool {
         let path=FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/WandReceiver/context.sock").path
         var metadata=stat()
         guard lstat(path,&metadata)==0,metadata.st_uid==geteuid(),metadata.st_mode & S_IFMT == S_IFSOCK,
               metadata.st_mode & 0o077 == 0,
-              let data=try? JSONSerialization.data(withJSONObject:["version":1,"active":active,"beginHandwriting":beginHandwriting,"appMode":appMode ?? "","reviewMode":reviewMode ?? "","reviewSelection":reviewSelection ?? "","screenshotActive":screenshotActive,"switchAppAdjusting":active && switchAppAdjusting,"pid":getpid(),"sentAt":Date().timeIntervalSince1970]) else {return false}
+              let data=try? JSONSerialization.data(withJSONObject:["version":1,"active":active,"releasedAdjustment":releasedAdjustment ?? "","beginHandwriting":beginHandwriting,"appMode":appMode ?? "","reviewMode":reviewMode ?? "","reviewSelection":reviewSelection ?? "","screenshotActive":screenshotActive,"switchAppAdjusting":active && switchAppAdjusting,"pid":getpid(),"sentAt":Date().timeIntervalSince1970]) else {return false}
         let fd=socket(AF_UNIX,SOCK_DGRAM,0);guard fd>=0 else{return false};defer{close(fd)}
         _=fcntl(fd,F_SETFL,O_NONBLOCK)
         var address=sockaddr_un();address.sun_family=sa_family_t(AF_UNIX)

@@ -1089,9 +1089,9 @@ struct WandMorphReplay {
     static let radius = WandWheelMetrics.centerRadius + WandWheelMetrics.focusOutset
 
     /// Replay the exact response and damping used by the wheel. — GPT-6.3 Astra
-    static func spring(_ t: Double) -> Double {
+    static func spring(_ t: Double, response: Double = WandCardLift.response, damping zeta: Double = WandCardLift.damping) -> Double {
         guard t > 0 else { return 0 }
-        let omega = 2 * Double.pi / WandCardLift.response, zeta = WandCardLift.damping, damped = omega * (1 - zeta * zeta).squareRoot()
+        let omega = 2 * Double.pi / response, damped = omega * (1 - zeta * zeta).squareRoot()
         return 1 - exp(-zeta * omega * t) * (cos(damped * t) + zeta * omega / damped * sin(damped * t))
     }
 
@@ -1107,8 +1107,8 @@ struct WandMorphReplay {
     }
 
     /// The states at `step` intervals while one focus change springs from `a` to `b`.
-    static func run(_ a: State, _ b: State, seconds: Double = 0.45, step: Double) -> [State] {
-        stride(from: 0, through: seconds, by: step).map { mix(a, b, spring($0)) }
+    static func run(_ a: State, _ b: State, seconds: Double = 0.45, step: Double, response: Double = WandCardLift.response) -> [State] {
+        stride(from: 0, through: seconds, by: step).map { mix(a, b, spring($0, response: response)) }
     }
 
     static func outline(_ s: State) -> [CGPoint] {
@@ -1128,6 +1128,30 @@ struct WandMorphReplay {
             return best
         }
         return max(a.map { toPolygon($0, b) }.max() ?? 0, b.map { toPolygon($0, a) }.max() ?? 0)
+    }
+
+    /// Straight between an outer card and the centre, the long way Ethan saw
+    /// jump, with each direction also turned round halfway.
+    static func farJourneys(_ geometry: WandWheelGeometry) -> [(String, [State], [State])] {
+        let layout = geometry.layout, undo = layout.outerIndex(of: .wandUndo)!, angle = layout.outerAngle(at: undo)
+        let radial = WandWedge.radial(angle)
+        func at(_ slot: WandWheelGeometry.Slot, _ progress: Double, pull: CGFloat) -> State {
+            State(progress: progress, angle: angle, pull: CGPoint(x: radial.x * pull, y: radial.y * pull),
+                  wedge: geometry.focusWedge(for: slot, angle: angle).expanded(by: WandWheelMetrics.focusOutset))
+        }
+        let outer = at(.outer(undo), 1, pull: -0.5), centre = at(.center, 0, pull: 0.9)
+        let response = WandRadialFocusStyle.farResponse
+        func go(_ a: State, _ b: State, seconds: Double = 0.6) -> [State] { run(a, b, seconds: seconds, step: 0.001, response: response) }
+        func turned(_ a: State, _ b: State) -> [State] {
+            let half = go(a, b, seconds: 0.09)
+            return half + go(half.last!, a).dropFirst()
+        }
+        return [
+            ("outer-to-centre", [outer], go(outer, centre)),
+            ("centre-to-outer", [centre], go(centre, outer)),
+            ("outer-to-centre-and-back", [outer], turned(outer, centre)),
+            ("centre-to-outer-and-back", [centre], turned(centre, outer)),
+        ]
     }
 
     /// The five focus changes Ethan sees, on the real home layout.
@@ -1204,6 +1228,19 @@ final class WandSeamlessMorphTests: XCTestCase {
                               "\(name): it comes to rest")
         }
     }
+
+    /// Ethan (2026-12-24): "when it goes from an outer widget back to the
+    /// center, it just like jumps instead of transitions ... maybe both ways".
+    func testStraightBetweenAnOuterCardAndTheCentreIsContinuousBothWays() {
+        for (name, before, frames) in WandMorphReplay.farJourneys(geometry) {
+            let outlines = stride(from: 0, to: frames.count, by: 2).map { WandMorphReplay.outline(frames[$0]) }
+            XCTAssertLessThan(WandMorphReplay.gap(WandMorphReplay.outline(before[0]), WandMorphReplay.outline(frames[1])), 2.5,
+                              "\(name): nothing moves at the switch")
+            let steps = zip(outlines, outlines.dropFirst()).map { WandMorphReplay.gap($0, $1) }
+            XCTAssertLessThan(steps.max()!, 9, "\(name): the furthest it goes in 2 ms")
+            XCTAssertLessThan(steps.last!, 0.5, "\(name): it comes to rest")
+        }
+    }
 }
 
 final class WandMorphRenderTests: XCTestCase {
@@ -1249,7 +1286,7 @@ final class WandMorphRenderTests: XCTestCase {
         // Ethan's seamless blob: each focus change replayed through the focus
         // spring at 40 frames per second, saved as frames and a looping GIF.
         var journeys: [(String, [WandMorphReplay.State])] = []
-        for (name, before, states) in WandMorphReplay.journeys(geometry) {
+        for (name, before, states) in WandMorphReplay.journeys(geometry) + WandMorphReplay.farJourneys(geometry) {
             journeys.append((name, before + stride(from: 0, to: states.count, by: 25).map { states[$0] } + [states.last!]))
         }
         for (name, view) in frames {

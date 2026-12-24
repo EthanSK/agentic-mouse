@@ -186,8 +186,26 @@ final class WandFanOutTests: XCTestCase {
     }
 
     func testReduceMotionOpensAtOnce() {
-        XCTAssertNil(WandFanOut.animation(reduceMotion: true))
-        XCTAssertNotNil(WandFanOut.animation(reduceMotion: false))
+        for opening in [true, false] {
+            XCTAssertNil(WandFanOut.animation(opening: opening, reduceMotion: true))
+            XCTAssertNotNil(WandFanOut.animation(opening: opening, reduceMotion: false))
+        }
+    }
+
+    /// Ethan (2026-12-24): on the way back to the centre "something just
+    /// disappears". The words must take several frames to go, and the picture
+    /// must already be arriving, however the spring is tuned.
+    func testClosingFadesTheWordsOverSeveralFrames() {
+        let frame = 1.0 / 60
+        let closing = stride(from: 0, through: 0.7, by: frame).map {
+            1 - WandMorphReplay.spring($0, response: WandFanOut.closes.response, damping: WandFanOut.closes.damping)
+        }
+        let words = closing.map { WandFanOut.labelOpacity(at: $0) }
+        XCTAssertGreaterThanOrEqual(words.filter { $0 > 0.02 && $0 < 0.98 }.count, 3, "a fade, not a cut")
+        for (a, b) in zip(words, words.dropFirst()) { XCTAssertLessThan(a - b, 0.45, "no single frame wipes them") }
+        XCTAssertEqual(words.last!, 0)
+        XCTAssertEqual(closing.last!, 0, accuracy: 0.01, "and it is over soon")
+        XCTAssertLessThan(closing.map { -$0 }.max()!, 0.01, "no bounce into the ring")
     }
 
     // MARK: Drawn

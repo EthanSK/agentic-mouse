@@ -31,6 +31,15 @@ final class ModeHUDViewModel: ObservableObject {
     /// slides the short way round instead of unwinding the whole wheel. It is
     /// updated just before `pointerFocus`, whose publication redraws it.
     private(set) var wandFocusAngle: Double = 0
+    /// Counts a clearly leaning outline coming back to rest on the same card,
+    /// which happens when a movement ends or a fresh one begins. The outline
+    /// glides for it; ordinary movement never changes it.
+    private(set) var wandOutlineRests = 0
+    /// The outline's latest move went straight between the centre and an outer
+    /// card, without a stop on the ring.
+    private(set) var wandOutlineIsFar = false
+    /// Set by the presenter once the wand has been waiting for a touch.
+    @Published var wandShowsTouchHint = false
     private var appliedSnapshot: ModeHUDSnapshot?
     /// The centre's live pull has a radius even while its outline is still
     /// arriving. A changing preview during that inward motion must not rotate
@@ -76,8 +85,15 @@ final class ModeHUDViewModel: ObservableObject {
         // on its new card in the same frame instead of springing across a
         // half-swapped grid while AppKit remeasures the panel. Only
         // focus-only updates above keep the outline's spring and liquid pull.
+        //
+        // The same open wand page changing a word or a selection moves no
+        // card, so it isn't a cut. It used to stop an outline halfway home if
+        // both arrived together.
+        let samePage = isActive && snapshot.isActive && source == .wand && snapshot.source == .wand
+            && snapshot.wandRadialLayout != nil && wandRadialLayout == snapshot.wandRadialLayout
+            && modeTitle == snapshot.modeTitle
         var cut = Transaction()
-        cut.disablesAnimations = true
+        cut.disablesAnimations = !samePage
         updateWandFocusAngle(snapshot.pointerFocus, layout: snapshot.wandRadialLayout)
         withTransaction(cut) {
             isActive = snapshot.isActive
@@ -103,7 +119,15 @@ final class ModeHUDViewModel: ObservableObject {
 
     private func updateWandFocusAngle(_ focus: ModeHUDPointerFocus?, layout: WandRadialLayout?) {
         guard source == .wand, let focus else { return }
+        if let last = pointerFocus, last.cell == focus.cell, focus.pullX == 0, focus.pullY == 0,
+           hypot(last.pullX, last.pullY) > 0.15 {
+            wandOutlineRests += 1
+        }
         let resolved = layout ?? .inferred(legend: legend)
+        if let last = pointerFocus, last.cell != focus.cell {
+            wandOutlineIsFar = (last.cell == resolved.center && resolved.outerIndex(of: focus.cell) != nil)
+                || (focus.cell == resolved.center && resolved.outerIndex(of: last.cell) != nil)
+        }
         let onCenter = focus.cell == resolved.center
         let radius = onCenter ? hypot(focus.pullX, focus.pullY) : nil
         defer { wandCenterPullRadius = radius }
@@ -152,6 +176,7 @@ final class ModeHUDViewModel: ObservableObject {
         wandCenterPullRadius = nil
         isActive = false
         feedback = nil
+        if wandShowsTouchHint { wandShowsTouchHint = false }
         if pointerFocus != nil { pointerFocus = nil }
     }
 }

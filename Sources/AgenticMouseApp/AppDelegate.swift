@@ -2198,7 +2198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // and the open HUD's centre already says "Double click to close"
             // (2026-10-30). A second floating capsule over the HUD footer would
             // repeat it on top of the footer, so the open HUD owns it alone.
-            WandContextSender.send(active:active,appMode:active && coordinator?.page == .appSpecific ? coordinator?.appSpecificTarget?.rawValue : nil,reviewMode:active ? persistent?.reviewMode : nil,reviewSelection:selected,screenshotActive:self.mouseCommandsAllowed && self.selectedAreaScreenshotController.isCapturing,switchAppAdjusting:self.mouseCommandsAllowed && AXIsProcessTrusted() && self.wandHeldKeys.isSwitchAppHeld && persistent?.switchAppAdjusting == true)
+            WandContextSender.send(active:active,releasedAdjustment:active ? persistent?.releasedAdjustmentID:nil,appMode:active && coordinator?.page == .appSpecific ? coordinator?.appSpecificTarget?.rawValue : nil,reviewMode:active ? persistent?.reviewMode : nil,reviewSelection:selected,screenshotActive:self.mouseCommandsAllowed && self.selectedAreaScreenshotController.isCapturing,switchAppAdjusting:self.mouseCommandsAllowed && AXIsProcessTrusted() && self.wandHeldKeys.isSwitchAppHeld && persistent?.switchAppAdjusting == true)
         }
         wandPersistentController = persistent
     }
@@ -3644,8 +3644,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         self.setWandUsesNewColors(command.newColors)
                         return
                     }
+                    if let command = try WandTouchHintCommand.decodeIfPresent(data) {
+                        self.modeHUDPresenters[.wand]?.setWandNeedsTouch(command.needed)
+                        return
+                    }
                     if let command = try WandPersistentCommand.decodeIfPresent(data) {
                         self.wandPersistentController?.handle(command)
+                        // After the action itself, so the hint never delays it.
+                        self.modeHUDPresenters[.wand]?.wandWasUsed()
                         return
                     }
                     if let command = try WandSelectionCommand.decodeIfPresent(data) {

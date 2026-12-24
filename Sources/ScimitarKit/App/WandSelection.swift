@@ -539,7 +539,9 @@ extension WheelChordControl {
     /// click: Ethan separated Space into its own outer card (2026-10-29), so a
     /// Copy / Paste click enters dotted mode like any other wheel card. The
     /// physical mice keep their Copy / Paste click Space.
-    public var hasWandClickAction: Bool { self == .mediaTracks }
+    // Codex only offers Cycle speed. A click takes one step through
+    // the same release path as the mice. A tilt already consumed it.
+    public var hasWandClickAction: Bool { self == .mediaTracks || self == .codexResponseSpeed }
     /// Ethan: "where it makes sense to do left and right, we should actually
     /// do that in the HUD. For example, spaces switching should be like
     /// dragging it left and right with the wand." A mouse wheel only goes up
@@ -548,7 +550,9 @@ extension WheelChordControl {
     /// the physical wheels are unchanged.
     public var wandAxis: WandAdjustAxis {
         switch self {
-        case .horizontalScroll, .spaces, .magnetWindow, .chromeTabs, .claudeTabs, .codexChatHistory,
+        // Ethan reads the Codex chat list top to bottom. The arrows,
+        // adjustment and hit direction must agree, even on a parked HUD.
+        case .horizontalScroll, .spaces, .magnetWindow, .chromeTabs, .claudeTabs,
              .vsCodeCursorHistory, .mediaTracks, .youtubeScrub, .windowWidth:
             return .horizontal
         default:

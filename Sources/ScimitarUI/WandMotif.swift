@@ -25,6 +25,10 @@ struct WandMotifMark {
         /// Moves one whole period of a repeating pattern.
         case scroll(CGFloat, CGFloat)
         case sway(CGFloat, CGFloat)
+        /// Rests, steps across, rests there, then steps back.
+        case hop(CGFloat, CGFloat)
+        /// Changes size in step with a `hop`, so what it lands on can grow.
+        case trade(CGFloat)
         /// Grows (or, below 1, shrinks) away and is born again.
         case ripple(CGFloat)
         case breathe(CGFloat)
@@ -49,10 +53,13 @@ struct WandMotifMark {
     let delay: Double
     /// How many beats one cycle of `life` takes.
     let beats: Double
+    /// The front app's real icon is drawn here when macOS has supplied it.
+    /// The plain shape stands in otherwise.
+    var showsAppIcon = false
 
     func moved(by x: CGFloat) -> WandMotifMark {
         WandMotifMark(path: path, pivot: CGPoint(x: pivot.x + x, y: pivot.y), width: width, opacity: opacity,
-                      dash: dash, entrance: entrance, life: life, delay: delay, beats: beats)
+                      dash: dash, entrance: entrance, life: life, delay: delay, beats: beats, showsAppIcon: showsAppIcon)
     }
 }
 
@@ -65,7 +72,7 @@ struct WandMotifMark {
 /// — Claude Opus 5.6
 enum WandMotif: String, CaseIterable {
     // HUD cards.
-    case orbit, dial, equalizer, rewind, advance, speed, levels, volume, brightness, marquee, space, enter
+    case switcher, dial, equalizer, rewind, advance, speed, levels, volume, brightness, marquee, space, enter
     case clipboard, create, close, keys, apps, zoom, undo, review, stage, arrows, backspace, shift, save
     case panels, overview, snap, voice, spark, search, pin, secure, terminal, steps, profile, shiftDown, notifications, pulse
     // Notices: the bottom reminder's four contents, then the HUD's own messages.
@@ -131,7 +138,7 @@ enum WandMotif: String, CaseIterable {
     /// First match wins, so a narrower word sits above a wider one
     /// ("backspace" before "back", "close tab" before "tab").
     private static let words: [(needles: [String], motif: WandMotif)] = [
-        (["switch app"], .orbit),
+        (["switch app"], .switcher),
         // An app card whose app could not be identified still has its name.
         (["finder"], .apps),
         (["backspace"], .backspace),
@@ -185,16 +192,24 @@ enum WandMotif: String, CaseIterable {
     private func cardMarks() -> [WandMotifMark] {
         var s = WandMotifSketch()
         switch self {
-        case .orbit:
-            // Apps circle the one in front.
-            for (index, radius) in [CGFloat(0.9), 0.72].enumerated() {
-                s.add(Draw.ring(radius), opacity: 0.34, .grow(0.7), delay: 0.1 * Double(index))
-                for step in 0..<3 {
-                    let angle = CGFloat(step) * 2 * .pi / 3 + CGFloat(index)
-                    let dot = Draw.dot(index == 0 ? 0.075 : 0.05, at: Draw.polar(angle, radius))
-                    s.add(dot, width: nil, opacity: 0.9, .fade, .turn(index == 0 ? 2 * .pi : -2 * .pi), beats: 3)
-                }
+        case .switcher:
+            // Ethan (2026-12-24): "when I hold command tab and you know that
+            // thing that appears? Like the UI can be based around that ... just
+            // like an app icon being switched back and forth". The same row, in
+            // miniature under the card's words: the app you're in, then others,
+            // with the selection stepping across and back. Only the app you're
+            // in gets a real icon, because it is the only one known for certain.
+            let row = Switcher.self
+            s.add(Draw.box(row.panel.width, row.panel.height, 0.12), at: CGPoint(x: 0, y: row.y), width: nil, opacity: 0.2, .grow(0.8))
+            s.add(Draw.box(row.panel.width, row.panel.height, 0.12), at: CGPoint(x: 0, y: row.y), width: 0.012, opacity: 0.5, .grow(0.8))
+            let tiles: [(opacity: Float, life: WandMotifMark.Life)] = [(1, .trade(0.86)), (0.6, .trade(1.14)), (0.35, .still)]
+            for (step, tile) in tiles.enumerated() {
+                s.add(Draw.box(row.tile, row.tile, row.tile * 0.24), at: CGPoint(x: CGFloat(step - 1) * row.spacing, y: row.y), width: nil,
+                      opacity: tile.opacity, .grow(0.4), tile.life, showsAppIcon: step == 0)
             }
+            // No delays: the frame and the tiles it visits step together.
+            s.add(Draw.box(row.frame, row.frame, row.frame * 0.26), at: CGPoint(x: -row.spacing, y: row.y), width: 0.032, opacity: 0.95,
+                  .fade, .hop(row.spacing, 0))
         case .dial:
             // 24 ticks with eight-fold symmetry, so an eighth of a turn is seamless.
             let ticks = CGMutablePath()
@@ -477,6 +492,16 @@ enum WandMotif: String, CaseIterable {
         return s.marks
     }
 
+    /// The app row's sizes. It fits between the centre's last line of words
+    /// and the disc's lower edge, so it never needs dimming behind them.
+    enum Switcher {
+        static let y: CGFloat = 0.68
+        static let panel = CGSize(width: 0.94, height: 0.36)
+        static let tile: CGFloat = 0.23
+        static let frame: CGFloat = 0.30
+        static let spacing: CGFloat = 0.295
+    }
+
     // MARK: Shared pieces
 
     private static func chevrons(_ s: inout WandMotifSketch, way: CGFloat) {
@@ -529,9 +554,9 @@ private struct WandMotifSketch {
 
     mutating func add(_ path: CGPath, at pivot: CGPoint = .zero, width: CGFloat? = 0.055, opacity: Float, dash: [CGFloat] = [],
                       _ entrance: WandMotifMark.Entrance = .fade, _ life: WandMotifMark.Life = .still,
-                      delay: Double = 0, beats: Double = 1) {
+                      delay: Double = 0, beats: Double = 1, showsAppIcon: Bool = false) {
         marks.append(WandMotifMark(path: path, pivot: pivot, width: width, opacity: opacity, dash: dash,
-                                   entrance: entrance, life: life, delay: delay, beats: beats))
+                                   entrance: entrance, life: life, delay: delay, beats: beats, showsAppIcon: showsAppIcon))
     }
 }
 

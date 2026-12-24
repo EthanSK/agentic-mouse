@@ -59,13 +59,17 @@ final class ModeHUDGestureTests: XCTestCase {
 
     // MARK: Default and wand home
 
-    func testCodexSpeedNamesItsMouseClickWithoutChangingTheWand() {
+    func testCodexSpeedNamesItsClickOnEveryDevice() {
         let card = CodexMode.definition.legend.first { $0.cell == CodexMode.responseSpeedWheelCell }!
         for source in [MouseSource.corsair, .razer] {
             XCTAssertEqual(card.displayTitle(on: source), "Cycle speed · Speed ↕")
             XCTAssertEqual(card.accessibilityDescription(on: source), "Cycle speed. Hold and turn the wheel up or down for Speed")
         }
-        XCTAssertEqual(card.displayTitle(on: .wand), "Speed ↕")
+        XCTAssertEqual(card.displayTitle(on: .wand), "Cycle speed")
+        let chats = WheelChordControl.codexChatHistory
+        XCTAssertEqual(chats.wandHUDMotion, .upDown)
+        XCTAssertEqual(chats.wandTravel(dx: 35, dy: -6), -6)
+        XCTAssertEqual(chats.codexChatHistoryAction(for: chats.wandDirection(positive: false)), .back)
     }
 
     func testCopyPasteSaysSpaceForTheClickOnEverySource() {
