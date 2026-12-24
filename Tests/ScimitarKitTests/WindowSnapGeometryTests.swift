@@ -21,6 +21,29 @@ private enum Layout {
 }
 
 final class WindowSnapGeometryTests: XCTestCase {
+    func testVerticalHalvesShareOneEdgeAndDoNotHop() throws {
+        for display in Layout.all {
+            let full = display.visibleFrame
+            let top = WindowSnapGeometry.half(.top, of: display)
+            let bottom = WindowSnapGeometry.half(.bottom, of: display)
+            XCTAssertEqual(top.maxY, bottom.minY)
+            XCTAssertEqual(top.union(bottom), full)
+            XCTAssertEqual(top.maxY, full.midY.rounded())
+            for direction in [WindowSnapDirection.top, .bottom] {
+                let plan = try XCTUnwrap(WindowSnapGeometry.plan(direction, window: full, displays: Layout.all, memory: nil))
+                XCTAssertEqual(plan.frame, direction == .top ? top : bottom)
+                XCTAssertNil(WindowSnapGeometry.plan(direction, window: plan.frame, displays: Layout.all, memory: nil))
+                var clamped = plan.frame
+                clamped.size.height += 87
+                clamped.origin.y = full.minY + 15
+                let corrected = try XCTUnwrap(WindowSnapGeometry.correction(accepted: clamped, plan: plan))
+                XCTAssertTrue(full.contains(corrected))
+                XCTAssertEqual(direction == .top ? corrected.minY : corrected.maxY,
+                               direction == .top ? full.minY : full.maxY)
+            }
+        }
+    }
+
     func testFirstPressSnapsToTheHalfOfTheCurrentDisplay() {
         let plan = WindowSnapGeometry.plan(.left, window: CGRect(x: 900, y: 200, width: 800, height: 600),
                                            displays: Layout.all, memory: nil)

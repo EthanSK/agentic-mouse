@@ -67,6 +67,20 @@ final class WindowSnapControllerTests: XCTestCase {
         XCTAssertEqual(window.writes, writes)
     }
 
+    func testVoiceVerticalHalvesResolveViaTheSamePlacementAndWindowOwner() throws {
+        let window = FakeWindow(CGRect(x: 180, y: 300, width: 900, height: 650))
+        let controller = WindowSnapController(access: FakeAccess(window: window))
+        for (side, y) in [("top", 30.0), ("bottom", 735.0)] {
+            let request = VoiceSnapRequest(id: UUID(), pid: 1, bundle: "app.example", launched: 1100, side: side, sent: 10)
+            let placement = try XCTUnwrap(request.placement)
+            XCTAssertEqual(controller.snap(placement, pid: 1, displays: [ultrawide, macbook], named: true),
+                           .moved(CGRect(x: 0, y: y, width: 3440, height: 705)))
+            let count = window.writes.count
+            XCTAssertEqual(controller.snap(placement, pid: 1, displays: [ultrawide, macbook], named: true), .unchanged)
+            XCTAssertEqual(window.writes.count, count)
+        }
+    }
+
     func testVoiceOnlyTouchesNamedPIDAndStopsOnReplacement() {
         final class Apps: WindowSnapAccess {
             let a = FakeWindow(CGRect(x: 75, y: 75, width: 1100, height: 810))

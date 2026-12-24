@@ -207,6 +207,6 @@ In Agentic Mouse’s app window, the HUD section offers Position (Top or Bottom)
 
 ## Size a window with Hey Mac
 
-Run Agentic Mouse with Accessibility access and enable window sizing in Hey Mac. Say the name of a running app followed by **left half**, **right half**, **full**, **fullscreen** or **full screen**. Full fills the usable area on the same display. Repeat the same request to keep the window there. The mouse and wand still step to a neighbouring display on a repeated press.
+Run Agentic Mouse with Accessibility access and enable window sizing in Hey Mac. Say a running app’s name followed by **window left**, **window right**, **window top** or **window bottom**. For example, “Codex window right” puts Codex on the right half of its display. **Left half**, **right half**, **top half**, **bottom half**, **full**, **fullscreen** and **full screen** also work. Full fills the usable area on the same display. Repeat the same request to keep the window there. The mouse and wand still step to a neighbouring display on a repeated press.
 
 Hey Mac sends an exact process, bundle identity, launch time and placement to the running Agentic Mouse over a local socket. Only the signed app from the same user can request a placement. Agentic Mouse checks the unlocked session and the target again during the move. It reports when a window limits its size. Minimized, hidden and native full-screen windows need to be restored first.

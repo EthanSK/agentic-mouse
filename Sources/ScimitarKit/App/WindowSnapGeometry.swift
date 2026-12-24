@@ -37,6 +37,10 @@ public struct WindowSnapDisplay: Equatable, Sendable {
 public enum WindowSnapDirection: String, Sendable {
     case left
     case right
+    // “Codex window top/bottom” uses the same named-window controller and
+    // drag restoration as the side halves. Mouse and Wand mappings stay horizontal.
+    case top
+    case bottom
     case full
 }
 
@@ -74,11 +78,17 @@ public enum WindowSnapGeometry {
     /// their own increments; exact equality would block display hopping.
     public static let matchTolerance: CGFloat = 12
 
-    /// The left or right half of a display's usable area. Each edge is
+    /// A half of a display's usable area, in Accessibility coordinates. Each edge is
     /// rounded separately so two halves share an exact boundary.
     public static func half(_ side: WindowSnapDirection, of display: WindowSnapDisplay) -> CGRect {
         let v = display.visibleFrame
         if side == .full { return v }
+        if side == .top || side == .bottom {
+            let mid = v.midY.rounded()
+            let start = side == .top ? v.minY.rounded() : mid
+            let end = side == .top ? mid : v.maxY.rounded()
+            return CGRect(x: v.minX.rounded(), y: start, width: v.maxX.rounded() - v.minX.rounded(), height: end - start)
+        }
         let mid = (v.minX + v.width / 2).rounded()
         let minX = side == .left ? v.minX.rounded() : mid
         let maxX = side == .left ? mid : v.maxX.rounded()
@@ -104,7 +114,7 @@ public enum WindowSnapGeometry {
     /// counts as its western neighbour.
     public static func neighbor(of current: WindowSnapDisplay, toward side: WindowSnapDirection,
                                 in displays: [WindowSnapDisplay]) -> WindowSnapDisplay? {
-        guard side != .full else { return nil }
+        guard side == .left || side == .right else { return nil }
         let candidates = displays.filter { candidate in
             guard candidate != current else { return false }
             return side == .left
@@ -158,10 +168,16 @@ public enum WindowSnapGeometry {
     public static func correction(accepted: CGRect, plan: WindowSnapPlan) -> CGRect? {
         let v = plan.display.visibleFrame
         var frame = accepted
-        frame.origin.x = plan.side == .left ? plan.frame.minX : plan.frame.maxX - accepted.width
+        switch plan.side {
+        case .top, .bottom:
+            frame.origin.x = plan.frame.minX
+            frame.origin.y = plan.side == .top ? plan.frame.minY : plan.frame.maxY - accepted.height
+        case .left: frame.origin.x = plan.frame.minX
+        case .right, .full: frame.origin.x = plan.frame.maxX - accepted.width
+        }
         // Never push the window past either edge of the usable area.
         frame.origin.x = min(max(frame.minX, v.minX), max(v.minX, v.maxX - frame.width))
-        frame.origin.y = min(max(accepted.minY, v.minY), max(v.minY, v.maxY - frame.height))
+        frame.origin.y = min(max(frame.minY, v.minY), max(v.minY, v.maxY - frame.height))
         return approximatelyEqual(frame, accepted, tolerance: 1) ? nil : frame
     }
 
