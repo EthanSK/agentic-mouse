@@ -1,3 +1,13 @@
+## 2026-12-24 — Claude Desktop effort is a keyboard menu
+
+In Claude Desktop 20.1351.0 on the Code tab, Shift-Up and Shift-Down left
+High unchanged. Command-Shift-E opened the current selection. Down moved
+the highlight from High to Extra and Space committed it. Reopening showed
+Extra. The list wraps through a separate Ultracode toggle at both ends.
+The physical wheel therefore moves the highlight and release never confirms.
+Keep the character-aware opener for Dvorak, the original foreground PID,
+and a separate explicit selection. No element lookup is needed to scroll.
+
 ## 2026-12-22 — The website and app now share the mouse outline
 
 The earlier grid-only app icon has been retired. Edit `docs/agentic-mouse-mark.svg`

@@ -33,6 +33,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
     case codexPin
     case claudePin
     case claudeTabs
+    case claudeEffort
 
     public var actionTitle: String {
         switch self {
@@ -62,6 +63,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
         case .codexChatHistory: return "Chats Selection"
         case .codexPin: return "Pin/Unpin"
         case .claudePin: return "Pin/Unpin"
+        case .claudeEffort: return ClaudeModeAction.chooseEffort.title
         case .claudeTabs: return WheelChordControl.codexChatHistory.actionTitle
         }
     }
@@ -82,7 +84,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
         case .chromeTabs: return ModeHUDActionFamilyPalette.browserTabs
         case .spotifyVolume, .spotifyUtilityVolume: return ModeHUDActionFamilyPalette.media
         case .vsCodeCursorHistory, .vsCodeStageRange: return ModeHUDActionFamilyPalette.historyNavigation
-        case .codexReasoningEffort: return ModeHUDActionFamilyPalette.reasoningEffort
+        case .codexReasoningEffort, .claudeEffort: return ModeHUDActionFamilyPalette.reasoningEffort
         case .codexResponseSpeed: return CodexMode.accent
         case .codexChatHistory: return ModeHUDActionFamilyPalette.historyNavigation
         case .codexPin, .claudePin: return RGBColor(red: 255, green: 188, blue: 58)
@@ -111,7 +113,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
         case .magnetWindow: return .magnetWheelControl
         case .chromeVSCodeLayout, .windowWidth, .windowHeight, .screenshotPaste, .clipboard, .horizontalScroll, .youtubeScrub, .youtubeVolume, .mediaTracks, .chromeTabs, .spotifyVolume,
              .vsCodeCursorHistory, .vsCodeStageRange, .codexReasoningEffort, .codexResponseSpeed, .codexChatHistory, .codexPin,
-             .claudePin, .claudeTabs: return nil
+             .claudePin, .claudeTabs, .claudeEffort: return nil
         }
     }
 
@@ -131,7 +133,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
         case .chromeVSCodeLayout, .windowWidth, .windowHeight, .brightness, .zoom, .spaces, .systemOverview, .applicationWindows, .cycleWindows, .youtubeVolume, .spotifyUtilityVolume,
              .magnetWindow, .mediaTracks, .chromeTabs, .spotifyVolume,
              .vsCodeCursorHistory, .vsCodeStageRange, .codexReasoningEffort, .codexResponseSpeed, .codexChatHistory, .codexPin,
-             .claudePin, .claudeTabs: return nil
+             .claudePin, .claudeTabs, .claudeEffort: return nil
         }
     }
 
@@ -189,6 +191,8 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
             return .codexReasoningEffort
         case .codex where cell == CodexMode.chatHistoryWheelCell:
             return .codexChatHistory
+        case .claude where cell == ClaudeModeAction.chooseEffort.cell:
+            return .claudeEffort
         case .claude where cell == ClaudeMode.tabsWheelCell:
             return .claudeTabs
         case .chrome where ChromeModeAction.action(for: cell) == .cycleTabsWithWheel:
@@ -242,6 +246,8 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
             return CodexMode.responseSpeedWheelCell
         case .codexChatHistory:
             return CodexMode.chatHistoryWheelCell
+        case .claudeEffort:
+            return ClaudeModeAction.chooseEffort.cell
         case .claudeTabs:
             return ClaudeMode.tabsWheelCell
         case .mediaTracks:
@@ -278,7 +284,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
         case (.spaces, .down): return .moveToSpaceLeft
         case (.chromeVSCodeLayout, _), (.windowWidth, _), (.windowHeight, _), (.screenshotPaste, _), (.horizontalScroll, _), (.youtubeScrub, _), (.youtubeVolume, _), (.mediaTracks, _), (.chromeTabs, _), (.spotifyVolume, _), (.spotifyUtilityVolume, _),
              (.vsCodeCursorHistory, _), (.vsCodeStageRange, _), (.codexReasoningEffort, _), (.codexResponseSpeed, _),
-             (.codexChatHistory, _), (.codexPin, _), (.claudePin, _), (.claudeTabs, _): return nil
+             (.codexChatHistory, _), (.codexPin, _), (.claudePin, _), (.claudeTabs, _), (.claudeEffort, _): return nil
         }
     }
 
@@ -437,6 +443,8 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
             return codexChatHistoryAction(for: direction) == .forward
                 ? "Chat Forward"
                 : "Chat Back"
+        case .claudeEffort:
+            return direction == physicalUpDirection ? "Next option" : "Previous option"
         case .claudeTabs:
             return direction == .up ? "Chat Forward" : "Chat Back"
         case .applicationWindows:
@@ -478,7 +486,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
         // describe that motion in the HUD and simulator. Found and fixed by GPT-6.3 Astra.
         switch self {
         case .windowWidth, .windowHeight, .chromeVSCodeLayout, .youtubeScrub, .codexResponseSpeed,
-             .codexReasoningEffort, .vsCodeCursorHistory, .vsCodeStageRange, .codexPin, .claudePin,
+             .codexReasoningEffort, .claudeEffort, .vsCodeCursorHistory, .vsCodeStageRange, .codexPin, .claudePin,
              .screenshotPaste, .applicationWindows, .spotifyVolume, .spotifyUtilityVolume:
             return .down
         case .horizontalScroll, .youtubeVolume, .brightness, .zoom, .clipboard, .systemOverview,
@@ -504,12 +512,13 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
         self == .cycleWindows ? .cycleCurrentAppWindows : nil
     }
 
-    /// What a wheel-free click does on release, or nil when release is inert.
+    /// What a wheel-free click does. Claude opens its picker on press.
     /// Mirrors the app shell's wheel-chord release handling: Copy / Paste
     /// inserts a space, Tracks plays the next track, Screenshot captures and
     /// YouTube rewinds five seconds and Codex Speed cycles once. Other families only act while held.
     public var hudClickTitle: String? {
         switch self {
+        case .claudeEffort: return actionTitle
         case .clipboard: return "Space"
         case .mediaTracks: return MediaTrackAction.next.actionTitle
         case .screenshotPaste: return "Screenshot"
@@ -529,6 +538,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
     /// name it in their own page's vocabulary.
     public var hudHoldTitle: String {
         switch self {
+        case .claudeEffort: return "Browse"
         case .screenshotPaste: return "Paste"
         // Holding also requests temporary 2× speed before any wheel input.
         case .youtubeScrub: return "Hold 2× / Scrub"
@@ -571,7 +581,7 @@ public enum WheelChordControl: String, Codable, CaseIterable, Sendable {
             // faster ratchets without multiplying the fixed ±5% player step;
             // the leading edge and reversal remain immediate. — GPT-6.1 Sol
             return .debounced(minimumInterval: 0.04)
-        case .chromeVSCodeLayout, .windowWidth, .windowHeight, .horizontalScroll, .youtubeScrub, .mediaTracks, .chromeTabs, .spotifyVolume, .spotifyUtilityVolume, .codexChatHistory, .codexResponseSpeed, .claudeTabs:
+        case .chromeVSCodeLayout, .windowWidth, .windowHeight, .horizontalScroll, .youtubeScrub, .mediaTracks, .chromeTabs, .spotifyVolume, .spotifyUtilityVolume, .codexChatHistory, .codexResponseSpeed, .claudeTabs, .claudeEffort:
             // Chats Selection deliberately uses this fixed leading-edge window:
             // collapse one detent's duplicate raw events, but do not let those
             // duplicates extend a quiet gap and swallow later ratchets.

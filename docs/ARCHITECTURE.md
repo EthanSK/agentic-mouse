@@ -386,12 +386,15 @@ dispatch. iPhone Mirroring is automatic-only: exact bundle ID
 `com.apple.ScreenContinuity` maps child cell 1 to one frontmost-only,
 unlocked-session, Accessibility-trusted Fn-N hardware cycle for macOS
 Notification Center. No mirrored-screen swipe or UI automation is involved.
-Claude's automatic and manual journeys share one dedicated definition. Native
-menu accelerators use the process-targeted shortcut dispatcher. Search,
-sidebar, Voice Mode, and microphone actions inspect only Claude's focused
-window with a bounded de-duplicated Accessibility traversal and finite
-messaging timeout. Only one exact enabled pressable label is accepted; missing
-or ambiguous controls fail closed.
+Claude's automatic and manual modes share one definition. On the Code tab,
+pressing Corsair 6 or Razer 4 opens the effort picker with Command-Shift-E.
+While held, wheel up sends Down Arrow toward higher effort and wheel down
+sends Up Arrow toward lower effort. Arrow events target only the original
+foreground Claude process. The list can wrap to Ultracode, so release sends
+nothing. Confirm a visible choice with Enter (Corsair 7 or Razer 9).
+The picker uses no Accessibility element queries. In regular Chat, Claude
+interprets the same opener as Toggle Thinking. The wand keeps its tap.
+New Side Chat and Close Pane still use their exact enabled menu items.
 Both automatic and manual journeys resolve the same
 `AppSpecificTarget.definition`; only their focus lifetime differs. VS Code,
 Terminal, and iTerm expose one app-targeted Ctrl-C interrupt on child cell 12

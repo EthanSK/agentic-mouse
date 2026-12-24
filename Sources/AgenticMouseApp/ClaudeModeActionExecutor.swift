@@ -13,11 +13,18 @@ final class ClaudeModeActionExecutor {
     private let performAccessibilityAction: AccessibilityActionPerformer
     private let accessibilityTrusted: ApplicationShortcutDispatcher.AccessibilityTrustProvider
     private let inputAllowed: ApplicationShortcutDispatcher.InputAllowedProvider
+    private let frontmostClaude: @MainActor () -> pid_t?
+    private var effortHold: (source: MouseSource, pid: pid_t)?
 
     init(
         shortcutDispatcher: ApplicationShortcutDispatcher? = nil,
         accessibilityTrusted: @escaping ApplicationShortcutDispatcher.AccessibilityTrustProvider = AXIsProcessTrusted,
         inputAllowed: @escaping ApplicationShortcutDispatcher.InputAllowedProvider = { true },
+        frontmostClaude: @escaping @MainActor () -> pid_t? = {
+            guard let app = NSWorkspace.shared.frontmostApplication,
+                  app.bundleIdentifier == ClaudeMode.bundleIdentifier else { return nil }
+            return app.processIdentifier
+        },
         performAccessibilityAction: AccessibilityActionPerformer? = nil
     ) {
         self.shortcutDispatcher = shortcutDispatcher ?? ApplicationShortcutDispatcher(
@@ -27,6 +34,7 @@ final class ClaudeModeActionExecutor {
         self.performAccessibilityAction = performAccessibilityAction ?? Self.pressClaudeControl
         self.accessibilityTrusted = accessibilityTrusted
         self.inputAllowed = inputAllowed
+        self.frontmostClaude = frontmostClaude
     }
 
     func perform(_ action: ClaudeModeAction) -> Result<Void, ActionError> {
@@ -61,6 +69,41 @@ final class ClaudeModeActionExecutor {
             ))
         }
         return .success(())
+    }
+
+    // Ethan’s wheel control uses Claude Code’s keyboard menu, without reading
+    // Accessibility elements. The list wraps through Ultracode, so only an
+    // explicit choice should commit it. Never post Enter on release. — GPT-6.3 Astra
+    func beginEffortHold(source: MouseSource) -> Result<Void, ActionError> {
+        effortHold = nil
+        guard source.isPhysicalAdapter, let pid = frontmostClaude(),
+              let shortcut = Self.shortcut(for: .chooseEffort) else {
+            return .failure(ActionError(description: "Claude must be frontmost for this shortcut"))
+        }
+        let result = shortcutDispatcher.perform(shortcut, targetBundleIdentifier: ClaudeMode.bundleIdentifier,
+                                                targetDisplayName: "Claude", targetProcessIdentifier: pid)
+        if case .success = result { effortHold = (source, pid) }
+        return result
+    }
+
+    func endEffortHold(source: MouseSource) {
+        if effortHold?.source == source { effortHold = nil }
+    }
+
+    func stepEffort(source: MouseSource, direction: WheelChordDirection) -> Bool {
+        guard let hold = effortHold, hold.source == source else { return false }
+        // Claude lists Low first. Physical wheel up moves down the list.
+        let increase = direction == WheelChordControl.claudeEffort.physicalUpDirection
+        guard frontmostClaude() == hold.pid,
+              case .success = shortcutDispatcher.perform(
+                  .init(keyCode: increase ? 125 : 126, flags: []),
+                  targetBundleIdentifier: ClaudeMode.bundleIdentifier,
+                  targetDisplayName: "Claude", targetProcessIdentifier: hold.pid
+              ) else {
+            effortHold = nil
+            return false
+        }
+        return true
     }
 
     func performTabStep(_ direction: WheelChordDirection) -> Result<Void, ActionError> {

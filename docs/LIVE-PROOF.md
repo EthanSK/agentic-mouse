@@ -126,10 +126,14 @@ iCUE database or profile file behind the app's back.
 11. Open automatic app mode with Spotify, Notion, OBS, Claude, and one ordinary
     browser frontmost. Confirm each shows its named starter grid and exercise
     one harmless command per app (for example Spotify Search, Notion New Tab,
-    OBS Undo, Claude Search, and browser Find). For Claude, also verify its
-    dedicated Settings, Voice Mode, New Chat, Mute/Unmute Voice Mic, Enter,
-    Reload, Sidebar, Previous Tab, and Next Tab cards; exact UI controls must
-    fail closed rather than press an ambiguous match. Open two of those same targets
+    OBS Undo, Claude’s effort menu, and browser Find). In Claude’s Code tab,
+    start with an empty prompt and note the current effort. Hold Corsair 6 or
+    Razer 4, scroll one notch each way and check the menu highlight. Release
+    should leave the choice open. With the intended level highlighted, press
+    Corsair 7 or Razer 9 to confirm. Verify the setting on reopening, restore
+    it and dismiss with Escape. Switch apps mid-hold and verify the old hold
+    cannot resume. New Side Chat and Close Pane must still require an exact
+    enabled menu item. Open two of those same targets
     through the Wand's Utility → Choose App Specific page and confirm the actions are
     byte-for-byte identical to the automatic journey. Verify both matching
     entry cell 2 and universal cell 10 exit each app child, while cell 2 still

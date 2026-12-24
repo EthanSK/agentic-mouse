@@ -1926,7 +1926,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         guard let action = ClaudeModeAction.action(for: cell) else {
                             return false
                         }
-                        result = self.claudeModeActionExecutor.perform(action)
+                        result = action == .chooseEffort && source.isPhysicalAdapter
+                            ? self.claudeModeActionExecutor.beginEffortHold(source: source)
+                            : self.claudeModeActionExecutor.perform(action)
                     }
                 case .spotify, .obs, .notion, .telegram, .safari,
                      .firefox, .opera, .restreamChat, .preview, .mail, .iCue,
@@ -2641,6 +2643,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.scheduleCodexChatHistoryAction(action, step: step)
                 return true
             }
+            if step.control == .claudeEffort {
+                guard self.mouseCommandsAllowed, let coordinator = self.modePickerCoordinators[step.source],
+                      coordinator.isActive, coordinator.page == .appSpecific,
+                      coordinator.appSpecificTarget == .claude, coordinator.activeWheelControl == .claudeEffort
+                else { return false }
+                return self.claudeModeActionExecutor.stepEffort(source: step.source, direction: step.direction)
+            }
             if let direction = step.control.claudeTabDirection(for: step.direction) {
                 guard let coordinator = self.modePickerCoordinators[step.source],
                       coordinator.isActive,
@@ -2739,6 +2748,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
         }
         monitor.onClear = { [weak self] source, nextControl in
+            if nextControl != .claudeEffort { self?.claudeModeActionExecutor.endEffortHold(source: source) }
             self?.youtubeVolumeController.cancel(source: source)
             self?.magnetWheelActionSequencer.cancel(source: source)
             WindowSnapController.shared.cancel(source: source)
@@ -2826,7 +2836,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .horizontalScroll, .youtubeVolume, .brightness, .zoom,
                  .systemOverview, .applicationWindows, .spaces,
                  .chromeTabs, .spotifyVolume, .spotifyUtilityVolume, .vsCodeCursorHistory, .vsCodeStageRange,
-                 .codexChatHistory, .claudeTabs:
+                 .codexChatHistory, .claudeTabs, .claudeEffort:
                 return
             }
         }

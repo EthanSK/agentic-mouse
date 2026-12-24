@@ -84,11 +84,16 @@ public enum ClaudeMode {
                 ).withWandTitle("\(pin.hudHoldTitle) \(pin.wandHUDMotion.glyph)")
             }
             if let control = WheelChordControl.appSpecificControl(for: .claude, cell: cell) {
-                return ModeHUDLegendItem(
+                let item = ModeHUDLegendItem(
                     cell: cell,
                     gesture: control.hudGesture,
                     accent: control.hudAccent
                 )
+                guard control == .claudeEffort else { return item }
+                return item.withMouseHint(.init(
+                    lines: ["Enter to set"],
+                    spoken: "Hold and scroll to highlight an effort level in Code. Press Enter to set it."
+                ))
             }
             if let action = ClaudeModeAction.action(for: cell) {
                 return ModeHUDLegendItem(

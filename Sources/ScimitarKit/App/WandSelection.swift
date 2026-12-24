@@ -528,7 +528,7 @@ extension WheelChordControl {
              .magnetWindow, .spaces, .mediaTracks:
             return true
         case .cycleWindows, .screenshotPaste, .youtubeScrub, .youtubeVolume, .spotifyUtilityVolume,
-             .windowWidth, .windowHeight, .chromeVSCodeLayout, .vsCodeStageRange:
+             .windowWidth, .windowHeight, .chromeVSCodeLayout, .vsCodeStageRange, .claudeEffort:
             return false
         }
     }

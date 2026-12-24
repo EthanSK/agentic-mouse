@@ -5,6 +5,66 @@ import XCTest
 
 @MainActor
 final class ClaudeModeActionExecutorTests: XCTestCase {
+    func testEffortUsesOnlyTheCapturedClaudeKeyboardMenuForBothMice() {
+        for source in [MouseSource.corsair, .razer] {
+            var pid: pid_t? = 42
+            var allowed = true, front = true, opens = true, delivered = true
+            var presses = 0
+            var keys: [CGKeyCode] = []
+            let dispatcher = ApplicationShortcutDispatcher(
+                targetProcessResolver: { _ in XCTFail("Never retarget another Claude"); return nil },
+                postEvent: { target, key, flags, down in
+                    XCTAssertEqual(target, 42)
+                    XCTAssertEqual(flags, [])
+                    XCTAssertEqual(down, keys.count.isMultiple(of: 2))
+                    keys.append(key)
+                    return delivered
+                },
+                targetProcessIsActive: { $0 == pid && front },
+                postCharacterShortcut: { target, key in
+                    XCTAssertEqual(target, 42)
+                    XCTAssertEqual(key, .init(keyCode: 14, flags: [.maskCommand, .maskShift], character: "e"))
+                    presses += 1
+                    return opens
+                },
+                accessibilityTrusted: { true }, inputAllowed: { allowed }
+            )
+            let executor = ClaudeModeActionExecutor(shortcutDispatcher: dispatcher, frontmostClaude: { pid },
+                performAccessibilityAction: { _ in XCTFail("Effort must not inspect Claude"); return false })
+            let other: MouseSource = source == .razer ? .corsair : .razer
+            func step() -> Bool { executor.stepEffort(source: source, direction: .down) }
+            XCTAssertFalse(step())
+            XCTAssertNoThrow(try executor.beginEffortHold(source: source).get())
+            XCTAssertFalse(executor.stepEffort(source: other, direction: .down))
+            executor.endEffortHold(source: other)
+            XCTAssertTrue(step())
+            XCTAssertTrue(executor.stepEffort(source: source, direction: .up))
+            executor.endEffortHold(source: source)
+            XCTAssertFalse(step())
+            XCTAssertEqual(presses, 1)
+            XCTAssertEqual(keys, [125, 125, 126, 126])
+            for lost in ["lock", "relaunch", "background", "quit", "arrow refused", "picker refused"] {
+                opens = lost != "picker refused"
+                let result = executor.beginEffortHold(source: source)
+                if opens { XCTAssertNoThrow(try result.get()) } else { XCTAssertThrowsError(try result.get()) }
+                if lost == "lock" { allowed = false }
+                if lost == "relaunch" { pid = 43 }
+                if lost == "quit" { pid = nil }
+                if lost == "background" { front = false }
+                if lost == "arrow refused" { delivered = false }
+                XCTAssertFalse(step(), lost)
+                allowed = true
+                front = true
+                delivered = true
+                pid = 42
+                XCTAssertFalse(step(), "Retired hold resumed after " + lost)
+            }
+            XCTAssertEqual(keys, [125, 125, 126, 126, 125, 125], "Release must never send Enter or Space")
+            pid = nil
+            XCTAssertThrowsError(try executor.beginEffortHold(source: source).get())
+        }
+    }
+
     func testVerifiedClaudeMenuActionsUseTheirNativeShortcuts() {
         let expected: [(ClaudeModeAction, ApplicationShortcutDispatcher.Shortcut)] = [
             (.newChat, .init(keyCode: 45, flags: .maskCommand)),

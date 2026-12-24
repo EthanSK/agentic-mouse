@@ -468,6 +468,7 @@ public final class ModePickerCoordinator {
     public func updateFrontmostApp(_ context: FrontmostAppModeContext) {
         // A manually chosen Codex page survives focus changes. Its held close must not.
         if context.target != .codex { codexClosePending = false }
+        if context.target != .claude, activeWheelControl == .claudeEffort { clearWheelControl() }
         if isActive, isWandHome {
             // Switch App from the wand changes the frontmost app while Default
             // is still showing; redraw its current-app card truthfully.
@@ -762,12 +763,19 @@ public final class ModePickerCoordinator {
                 }
             }
             if let target = appSpecificTarget,
-               let control = WheelChordControl.appSpecificControl(for: target, cell: cell) {
+               let control = WheelChordControl.appSpecificControl(for: target, cell: cell),
+               control != .claudeEffort || source.isPhysicalAdapter {
                 let pinControl = control == .codexPin || control == .claudePin
                 guard !pinControl || !nativeOutputHandled else { return }
                 switch phase {
                 case .press:
                     guard !pinControl || activeWheelControl != control else { return }
+                    if control == .claudeEffort {
+                        // Open the native picker once on press. A repeated down would toggle it shut.
+                        guard !nativeOutputHandled, activeWheelControl != control,
+                              onAppSpecificInput?(source, target, cell, phase, inputTime) == true
+                        else { return }
+                    }
                     activeWheelControl = control
                     onWheelControlChange?(source, control)
                     recordSelection(cell: cell)

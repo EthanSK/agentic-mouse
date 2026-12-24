@@ -700,6 +700,31 @@ final class WheelChordTests: XCTestCase {
         XCTAssertEqual(WheelChordControl.claudePin.feedbackActionTitle(for: .down), "Pin/Unpin")
     }
 
+    func testClaudeEffortUsesBothMouseWheelsWithoutChangingCodexOrWand() {
+        let cell = ClaudeModeAction.chooseEffort.cell
+        XCTAssertEqual(WheelChordControl.appSpecificControl(for: .claude, cell: cell), .claudeEffort)
+        XCTAssertEqual(WheelChordControl.appSpecificControl(for: .codex, cell: cell), .codexReasoningEffort)
+        XCTAssertFalse(WheelChordControl.claudeEffort.supportsWandAdjustment)
+        XCTAssertNil(WheelChordControl.claudeEffort.topLevelCell)
+        for source in [MouseSource.corsair, .razer] {
+            let clock = ManualClock(now: 10)
+            let wheel = WheelChordStateMachine(clock: clock)
+            wheel.setActive(.claudeEffort, for: source)
+            guard case .consume(let higher) = wheel.route(verticalDelta: -3, isContinuous: true),
+                  case .consumeDebounced = wheel.route(verticalDelta: -1, isContinuous: false)
+            else { return XCTFail("Each ratchet burst highlights one option") }
+            XCTAssertEqual(higher.source, source)
+            XCTAssertEqual(higher.direction, WheelChordControl.claudeEffort.physicalUpDirection)
+            clock.advance(by: 0.09)
+            guard case .consume = wheel.route(verticalDelta: -1, isContinuous: false),
+                  case .consume(let lower) = wheel.route(verticalDelta: 1, isContinuous: false)
+            else { return XCTFail("Accept both later ratchets and immediate reversals") }
+            XCTAssertEqual(lower.direction, .up)
+            wheel.release(for: source)
+            XCTAssertEqual(wheel.route(verticalDelta: 1, isContinuous: false), .passThrough)
+        }
+    }
+
     func testCodexSpeedWheelKeepsPhysicalPolarityAndLaterRatchetsOnBothMice() {
         XCTAssertEqual(WheelChordControl.codexResponseSpeed.codexResponseSpeedAction(for: .down), .increase)
         XCTAssertEqual(WheelChordControl.codexResponseSpeed.codexResponseSpeedAction(for: .up), .decrease)

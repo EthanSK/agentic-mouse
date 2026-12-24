@@ -3201,10 +3201,57 @@ final class ModePickerTests: XCTestCase {
         }
     }
 
+    func testClaudeEffortPressOpensOnceAndOnlyArmsTheMatchingPhysicalHold() {
+        for source in [MouseSource.corsair, .razer] {
+            for manual in [false, true] {
+                let coordinator = makeCoordinator()
+                let target = AppSpecificTarget.claude
+                let claude = FrontmostAppModeContext(target: target, displayName: "Claude",
+                                                     bundleIdentifier: ClaudeMode.bundleIdentifier)
+                coordinator.resolveFrontmostApp = { claude }
+                let cell = ClaudeModeAction.chooseEffort.cell
+                var opens = 0
+                coordinator.onAppSpecificInput = { actual, app, button, phase, _ in
+                    XCTAssertEqual(actual, source)
+                    XCTAssertEqual(app, target)
+                    XCTAssertEqual(button, cell)
+                    XCTAssertEqual(phase, .press)
+                    opens += 1
+                    return opens != 1
+                }
+                if manual {
+                    coordinator.enterAppSelector(source: source)
+                    coordinator.handle(.init(action: .select, source: source, physicalCell: target.selectorCell!))
+                } else {
+                    coordinator.enterAppSpecific(source: source)
+                }
+                func send(_ phase: ModePickerCommand.Phase) {
+                    coordinator.handle(.init(action: .select, source: source, physicalCell: cell, phase: phase))
+                }
+                send(.press)
+                XCTAssertNil(coordinator.activeWheelControl, "Picker refused")
+                send(.release)
+                send(.press)
+                send(.press)
+                XCTAssertEqual(coordinator.activeWheelControl, .claudeEffort)
+                send(.release)
+                XCTAssertNil(coordinator.activeWheelControl)
+                XCTAssertEqual(opens, 2)
+                send(.press)
+                coordinator.updateFrontmostApp(.init(target: .codex, displayName: "Codex",
+                                                    bundleIdentifier: AppSpecificTarget.codex.bundleIdentifier))
+                coordinator.updateFrontmostApp(claude)
+                XCTAssertNil(coordinator.activeWheelControl)
+                send(.release)
+                XCTAssertEqual(opens, 3)
+            }
+        }
+    }
+
     func testClaudeUsesCodexCellsWithClaudeActions() {
         let expected = [
             "Pin/Unpin", "Exit Claude mode", "Fast mode", "Open side chat",
-            "New chat", "Choose effort", "Enter", "Close pane", "Chats Selection",
+            "New chat", "Choose effort · Browse", "Enter", "Close pane", "Chats Selection",
             "Exit Claude mode", "Speak to Claude", "Dictation",
         ]
         XCTAssertEqual(ClaudeMode.definition.legend.map(\.actionTitle), expected)

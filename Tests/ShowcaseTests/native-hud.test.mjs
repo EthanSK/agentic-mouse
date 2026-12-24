@@ -30,6 +30,16 @@ test("the native HUD preserves each hand's physical order and printed repair mar
         } else if (mode === "codex" && card.cell === 8) {
           assert.deepEqual(card.hint, ["Hold + wheel click → Reopen tab"]);
           assert.equal(control.effect, "⌘W Close tab");
+        } else if (mode === "claude" && card.cell === 6) {
+          assert.equal(card.printed, hand === "corsair" ? 6 : 4);
+          assert.deepEqual(card.hint, ["Enter to set"]);
+          assert.equal(card.title, "Choose effort · Browse ↕");
+          assert.deepEqual(control.wheel, {
+            id: "claudeEffort", clickTitle: "Choose effort", oncePerHold: false,
+            up: "Next option", down: "Previous option"
+          });
+          assert.equal(simulator.control(7).printed, hand === "corsair" ? 7 : 9);
+          assert.equal(simulator.control(7).title, "Enter");
         } else {
           assert.equal(card.hint, undefined);
         }

@@ -11,9 +11,8 @@ final class ModeHUDGestureTests: XCTestCase {
 
     // MARK: Canonical metadata
 
-    /// The click half must match what a wheel-free release actually does in
-    /// the app shell's wheel-chord release handling.
-    func testOnlyControlsWhoseReleaseActsNameAClick() {
+    /// A wheel-free click opens Claude’s picker on press. Other click actions fire on release.
+    func testOnlyControlsWhoseWheelFreeClickActsNameAClick() {
         let clicks = Dictionary(uniqueKeysWithValues: WheelChordControl.allCases.compactMap { control in
             control.hudClickTitle.map { (control, $0) }
         })
@@ -23,6 +22,7 @@ final class ModeHUDGestureTests: XCTestCase {
             .screenshotPaste: "Screenshot",
             .youtubeScrub: "YouTube −5 sec",
             .codexResponseSpeed: "Cycle speed",
+            .claudeEffort: "Choose effort",
             .cycleWindows: "Cycle windows",
         ])
     }
@@ -247,8 +247,14 @@ final class ModeHUDGestureTests: XCTestCase {
         XCTAssertEqual(pin.displayTitle(on: .razer), "Pin/Unpin")
         XCTAssertEqual(pin.printedControlLabel(on: .razer), "Razer 3")
         let effort = ClaudeMode.definition.legend[5]
-        XCTAssertEqual(effort.displayTitle(on: .corsair), "Choose effort")
-        XCTAssertNil(effort.gesture)
+        XCTAssertEqual(effort.displayTitle(on: .corsair), "Choose effort · Browse ↕")
+        XCTAssertEqual(effort.gesture, WheelChordControl.claudeEffort.hudGesture)
+        XCTAssertEqual(effort.mouseHint?.lines, ["Enter to set"])
+        for source in [MouseSource.corsair, .razer] {
+            XCTAssertTrue(effort.accessibilityDescription(on: source).contains("Press Enter"))
+        }
+        XCTAssertEqual(effort.accessibilityDescription(on: .wand), "Choose effort")
+        XCTAssertFalse(effort.printedControlLabel(on: .wand).contains("×"))
         let codexPin = CodexMode.definition.legend.first { $0.cell == CodexMode.pinToggleCell }!
         XCTAssertNil(codexPin.gesture, "Codex Pin is a single click")
         XCTAssertNil(codexPin.heldModifierCell)
