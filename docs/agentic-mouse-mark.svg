@@ -1,14 +1,110 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
-  <title id="title">Agentic Mouse</title>
-  <!-- Scimitar graphite shell and yellow insert, in sRGB. This mark also supplies the Mac icon. — GPT-6.3 Astra -->
-  <rect width="64" height="64" rx="15" fill="#282b2f"/>
-  <path d="M11.5 29V27C11.5 14.5 20.5 7 32 7S52.5 14.5 52.5 27V29 M52.5 36V38C52.5 50 44 57 32 57S11.5 50 11.5 38V36"
-        fill="none" stroke="#eae124" stroke-opacity="1" stroke-width="3.4" stroke-linecap="round"/>
-  <rect x="29.5" y="12" width="5" height="8" rx="2.5" fill="#eae124"/>
-  <g fill="#eae124">
-    <rect x="19" y="23.5" width="7" height="5" rx="1.5"/><rect x="28.5" y="23.5" width="7" height="5" rx="1.5"/><rect x="38" y="23.5" width="7" height="5" rx="1.5"/>
-    <rect x="19" y="31" width="7" height="5" rx="1.5"/><rect x="28.5" y="31" width="7" height="5" rx="1.5"/><rect x="38" y="31" width="7" height="5" rx="1.5"/>
-    <rect x="19" y="38.5" width="7" height="5" rx="1.5"/><rect x="28.5" y="38.5" width="7" height="5" rx="1.5"/><rect x="38" y="38.5" width="7" height="5" rx="1.5"/>
-    <rect x="19" y="46" width="7" height="5" rx="1.5"/><rect x="28.5" y="46" width="7" height="5" rx="1.5"/><rect x="38" y="46" width="7" height="5" rx="1.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Agentic Mouse">
+  <!-- No outline at all: a solid black mouse passes in front of a neon source, leaving a tapering crescent. -->
+  <!-- Eclipse by Claude Opus 5.6. The web mask is omitted from the full square Mac artwork. -->
+  <defs>
+    <clipPath id="tile"><rect width="1024" height="1024" rx="228"/></clipPath>
+    <path id="ec-body" d="M500 128C622 122 728 176 764 290C792 378 806 470 806 590C806 776 690 900 522 900C350 900 232 790 232 622C232 540 268 490 264 412C262 372 246 340 256 288C278 186 380 134 500 128Z"/>
+    <path id="ec-crease" d="M-60 560C60 820 330 990 760 1090"/>
+    <g id="ec-keys" data-thumb-grid="">
+      <rect x="384" y="430" width="58" height="58" rx="19"/>
+      <rect x="490" y="430" width="58" height="58" rx="19"/>
+      <rect x="596" y="430" width="58" height="58" rx="19"/>
+      <rect x="384" y="524" width="58" height="58" rx="19"/>
+      <rect x="490" y="524" width="58" height="58" rx="19"/>
+      <rect x="596" y="524" width="58" height="58" rx="19"/>
+      <rect x="384" y="618" width="58" height="58" rx="19"/>
+      <rect x="490" y="618" width="58" height="58" rx="19"/>
+      <rect x="596" y="618" width="58" height="58" rx="19"/>
+      <rect x="384" y="712" width="58" height="58" rx="19"/>
+      <rect x="490" y="712" width="58" height="58" rx="19"/>
+      <rect x="596" y="712" width="58" height="58" rx="19"/>
+    </g>
+    <rect id="ec-wheel" x="505" y="222" width="28" height="112" rx="14"/>
+
+    <clipPath id="ec-body-clip"><use href="#ec-body"/></clipPath>
+    <clipPath id="ec-crease-clip"><path d="M-60 560C60 820 330 990 760 1090H1084V-60H-60Z"/></clipPath>
+
+    <radialGradient id="ec-corona" gradientUnits="userSpaceOnUse" cx="742" cy="214" r="640">
+      <stop offset="0" stop-color="#fbf450"/>
+      <stop offset=".34" stop-color="#eee52a" stop-opacity=".86"/>
+      <stop offset=".68" stop-color="#eae124" stop-opacity=".3"/>
+      <stop offset="1" stop-color="#eae124" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="ec-rim" gradientUnits="userSpaceOnUse" cx="736" cy="216" r="720">
+      <stop offset="0" stop-color="#fffee0"/>
+      <stop offset=".2" stop-color="#fffba6"/>
+      <stop offset=".46" stop-color="#f3eb35"/>
+      <stop offset=".74" stop-color="#d9cf18"/>
+      <stop offset="1" stop-color="#7d7502"/>
+    </radialGradient>
+    <radialGradient id="ec-key-light" gradientUnits="userSpaceOnUse" cx="700" cy="360" r="540">
+      <stop offset="0" stop-color="#fffdcc"/>
+      <stop offset=".3" stop-color="#f7ef3c"/>
+      <stop offset=".62" stop-color="#eae124"/>
+      <stop offset="1" stop-color="#b9af0c"/>
+    </radialGradient>
+    <linearGradient id="ec-shell" gradientUnits="userSpaceOnUse" x1="700" y1="180" x2="300" y2="860">
+      <stop offset="0" stop-color="#050504"/>
+      <stop offset=".5" stop-color="#000"/>
+      <stop offset="1" stop-color="#0b0c0e"/>
+    </linearGradient>
+    <linearGradient id="ec-fill-rim" gradientUnits="userSpaceOnUse" x1="250" y1="790" x2="500" y2="540">
+      <stop offset="0" stop-color="#dfe6ee" stop-opacity=".72"/>
+      <stop offset=".45" stop-color="#aab3bf" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#aab3bf" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ec-sheen" gradientUnits="userSpaceOnUse" x1="0" y1="560" x2="620" y2="1060">
+      <stop offset="0" stop-color="#4c535d" stop-opacity=".2"/>
+      <stop offset=".45" stop-color="#5a626d" stop-opacity=".78"/>
+      <stop offset="1" stop-color="#4c535d" stop-opacity=".16"/>
+    </linearGradient>
+    <linearGradient id="ec-glint" gradientUnits="userSpaceOnUse" x1="0" y1="600" x2="560" y2="1040">
+      <stop offset="0" stop-color="#e6ecf3" stop-opacity="0"/>
+      <stop offset=".45" stop-color="#e6ecf3" stop-opacity=".58"/>
+      <stop offset="1" stop-color="#e6ecf3" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ec-seam" gradientUnits="userSpaceOnUse" x1="0" y1="124" x2="0" y2="214">
+      <stop offset="0" stop-color="#fffba6" stop-opacity=".95"/>
+      <stop offset="1" stop-color="#eae124" stop-opacity=".1"/>
+    </linearGradient>
+
+    <filter id="ec-b84" filterUnits="userSpaceOnUse" x="-320" y="-320" width="1664" height="1664" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="84"/></filter>
+    <filter id="ec-b36" filterUnits="userSpaceOnUse" x="-160" y="-160" width="1344" height="1344" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="36"/></filter>
+    <filter id="ec-b13" filterUnits="userSpaceOnUse" x="-80" y="-80" width="1184" height="1184" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="13"/></filter>
+  </defs>
+
+  <g id="artwork" clip-path="url(#tile)">
+  <rect width="1024" height="1024" fill="#000"/>
+
+  <!-- Cool counter-reflection, lower left -->
+  <g clip-path="url(#ec-crease-clip)" fill="none">
+    <use href="#ec-crease" stroke="url(#ec-sheen)" stroke-width="150" filter="url(#ec-b36)" opacity=".7"/>
+    <use href="#ec-crease" stroke="url(#ec-glint)" stroke-width="5"/>
+  </g>
+
+  <!-- Corona -->
+  <use href="#ec-body" transform="translate(34 -34)" fill="url(#ec-corona)" filter="url(#ec-b84)" opacity=".6"/>
+  <use href="#ec-body" transform="translate(20 -20)" fill="url(#ec-corona)" filter="url(#ec-b36)" opacity=".62"/>
+  <use href="#ec-body" transform="translate(13 -13)" fill="url(#ec-corona)" filter="url(#ec-b13)" opacity=".85"/>
+  <use href="#ec-body" transform="translate(11 -11)" fill="url(#ec-rim)"/>
+
+  <!-- Black mouse -->
+  <use href="#ec-body" fill="url(#ec-shell)"/>
+  <g clip-path="url(#ec-body-clip)">
+    <use href="#ec-body" fill="none" stroke="url(#ec-corona)" stroke-width="26" filter="url(#ec-b13)" opacity=".42"/>
+    <path d="M292 420C300 520 262 580 278 690C294 786 356 842 440 872C370 806 338 736 334 654C330 560 346 500 338 420Z" fill="#69717c" opacity=".36" filter="url(#ec-b36)"/>
+    <use href="#ec-body" fill="none" stroke="url(#ec-fill-rim)" stroke-width="7"/>
+  </g>
+
+  <!-- Wheel -->
+  <path d="M516.5 127H521.5V214H516.5Z" fill="url(#ec-seam)"/>
+  <use href="#ec-wheel" fill="#eae124" filter="url(#ec-b36)" opacity=".6"/>
+  <use href="#ec-wheel" fill="#eae124" filter="url(#ec-b13)" opacity=".6"/>
+  <use href="#ec-wheel" fill="url(#ec-key-light)"/>
+
+  <!-- Twelve keys -->
+  <use href="#ec-keys" fill="url(#ec-key-light)" filter="url(#ec-b36)" opacity=".42"/>
+  <use href="#ec-keys" fill="url(#ec-key-light)" filter="url(#ec-b13)" opacity=".45"/>
+  <use href="#ec-keys" fill="url(#ec-key-light)"/>
   </g>
 </svg>

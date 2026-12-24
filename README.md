@@ -178,4 +178,4 @@ Source-available under [Ethan Source-Available No-Sale Terms 1.1](LICENSE). The 
 
 ### App icon
 
-The header, favicon and packaged macOS icon share the twelve-button grid, smooth mouse-shell curves and scroll-wheel detail. The editable source is `docs/agentic-mouse-mark.svg`; run `bash Scripts/generate-app-icon.sh` on macOS with ImageMagick installed to regenerate the PNG and ICNS in `Resources`. Normal app builds use the committed ICNS and do not need ImageMagick. Ethan’s setup syncs this same SVG from the published mouse project.
+The header, favicon and packaged macOS icon share the twelve-button grid, smooth mouse-shell curves and scroll-wheel detail. The editable source is `docs/agentic-mouse-mark.svg`; run `bash Scripts/generate-app-icon.sh` on macOS with Node.js, npm and ImageMagick to regenerate the PNG and ICNS in `Resources`. The script fetches its pinned SVG renderer in a temporary directory and leaves the final corner mask to macOS. Normal app builds use the committed ICNS. Ethan’s setup syncs this same SVG from the published mouse project.
