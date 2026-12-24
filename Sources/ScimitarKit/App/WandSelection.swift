@@ -577,10 +577,10 @@ extension WheelChordControl {
     public func wandDirection(positive: Bool) -> WheelChordDirection {
         switch wandAxis {
         case .vertical:
-            // An upward tilt always magnifies. Resolve it through the same
-            // action table so a mouse wheel change cannot reverse the Wand.
+            // Ethan pulls down from the top-right Zoom shortcut to zoom in.
+            // Resolve the action first so mouse wheel changes cannot reverse the Wand.
             if self == .zoom {
-                let action: ModeUtilityAction = positive ? .zoomOut : .zoomIn
+                let action: ModeUtilityAction = positive ? .zoomIn : .zoomOut
                 return utilityAction(for: .up) == action ? .up : .down
             }
             return positive ? .up : .down

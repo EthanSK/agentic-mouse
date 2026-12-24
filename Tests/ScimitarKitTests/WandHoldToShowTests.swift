@@ -791,6 +791,23 @@ final class WandHoldToShowTests: XCTestCase {
         control.handle(.init(.park, id: id, sequence: 2))
     }
 
+    func testHomeZoomPullDownMagnifiesAndReturnUpZoomsOut() {
+        let opening = holdFromClosed()
+        aim(opening, at: .wandZoom)
+        releaseHold(opening)
+        XCTAssertEqual(control.armedCell, .wandZoom)
+        XCTAssertTrue(adjustSteps.isEmpty, "reaching the upper-right shortcut is only aiming")
+
+        let drag = hold()
+        control.handle(.init(.motion, id: drag, sequence: 1, x: 0, y: 14))
+        XCTAssertEqual(adjustSteps.map { WheelChordControl.zoom.utilityAction(for: $0) }, [.zoomIn, .zoomIn])
+        control.handle(.init(.motion, id: drag, sequence: 2, x: 0, y: 0))
+        XCTAssertEqual(adjustSteps.map { WheelChordControl.zoom.utilityAction(for: $0) },
+                       [.zoomIn, .zoomIn, .zoomOut, .zoomOut])
+        releaseHold(drag, sequence: 3)
+        XCTAssertEqual(wheelReleases, [.zoom])
+    }
+
     /// Ethan: "when I do press the HUD button down and hold it down and then
     /// drag up and down, it should drag the value up and down like I'm scrolling."
     func testHoldingMiddleOnAWheelCardInWedgeSelectionAdjustsItLikeScrolling() {
@@ -804,13 +821,13 @@ final class WandHoldToShowTests: XCTestCase {
         XCTAssertEqual(target.pointerFocus?.adjustment?.isHeld, true, "the listening outline shows the locked control")
         control.handle(.init(.motion, id: id, sequence: 1, x: 40, y: -12.5))
         XCTAssertEqual(target.activeWheelControl, .zoom, "the first step presses the card")
-        XCTAssertEqual(adjustSteps.map { WheelChordControl.zoom.utilityAction(for: $0) }, [.zoomIn, .zoomIn],
-                       "tilting up on Zoom increases magnification")
+        XCTAssertEqual(adjustSteps.map { WheelChordControl.zoom.utilityAction(for: $0) }, [.zoomOut, .zoomOut],
+                       "tilting up on Zoom reduces magnification")
         XCTAssertEqual(control.focusedCell, zoom, "held motion never slides to a neighbouring wedge")
         control.handle(.init(.motion, id: id, sequence: 2, x: -40, y: -12.5)) // offsets are cumulative
         XCTAssertEqual(adjustSteps.count, 2, "Zoom is vertical: sideways travel does nothing")
         control.handle(.init(.motion, id: id, sequence: 3, x: -40, y: -6))
-        XCTAssertEqual(adjustSteps.map { WheelChordControl.zoom.utilityAction(for: $0) }, [.zoomIn, .zoomIn, .zoomOut])
+        XCTAssertEqual(adjustSteps.map { WheelChordControl.zoom.utilityAction(for: $0) }, [.zoomOut, .zoomOut, .zoomIn])
         XCTAssertEqual(WheelChordControl.brightness.wandDirection(positive: true), .up)
         let steps = adjustSteps.count
         releaseHold(id, sequence: 4)
@@ -1536,7 +1553,7 @@ final class WandHoldToShowTests: XCTestCase {
         var at = (x: 0.0, y: 0.0)
         _ = stream(hover, from: 0, steps: 140, dx: 0, dy: 0.1, every: 0.02, origin: &at)
         XCTAssertEqual(adjustSteps.count, 2, "slow travel still steps a value: 14° is two detents")
-        XCTAssertEqual(adjustSteps.map { WheelChordControl.zoom.utilityAction(for: $0) }, [.zoomOut, .zoomOut])
+        XCTAssertEqual(adjustSteps.map { WheelChordControl.zoom.utilityAction(for: $0) }, [.zoomIn, .zoomIn])
     }
 
     func testWandAxesFollowEachActionsOwnDirection() {
@@ -1655,7 +1672,7 @@ final class WandHoldToShowTests: XCTestCase {
         XCTAssertEqual(control.armedCell, zoom, "a still held release keeps it selected")
         let drag = hold()
         control.handle(.init(.motion, id: drag, sequence: 1, x: 0, y: -14))
-        XCTAssertEqual(adjustSteps.map { WheelChordControl.zoom.utilityAction(for: $0) }, [.zoomIn, .zoomIn])
+        XCTAssertEqual(adjustSteps.map { WheelChordControl.zoom.utilityAction(for: $0) }, [.zoomOut, .zoomOut])
         releaseHold(drag, sequence: 2)
         XCTAssertEqual(wheelReleases, [.zoom], "release lets go")
         XCTAssertEqual(control.armedCell, zoom, "and keeps it selected for the next hold")
