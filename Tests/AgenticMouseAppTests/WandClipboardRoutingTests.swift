@@ -155,7 +155,7 @@ final class WandClipboardRoutingTests: XCTestCase {
         let persistent=WandPersistentController(target:target,scheduler:ManualTickScheduler(),clock:clock)
         persistent.handle(.init(.open,id:"outer-open"))
         let layout=target.wandRadialLayout
-        XCTAssertEqual(layout.ringIndex(of: .wandSpace), 5)
+        XCTAssertEqual(layout.ringIndex(of: .wandSpace), 0)
         let goal=WandRadialNavigator.restingPosition(of:.wandSpace,in:layout)
         persistent.handle(.init(.navigate,id:"outer-aim"))
         var sequence=0

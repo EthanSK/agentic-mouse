@@ -133,7 +133,10 @@ enum WandLiquidMorph {
                     let denominator = ray.x * dy - ray.y * dx
                     guard abs(denominator) > 1e-9 else { continue }
                     let fraction = (x * ray.y - y * ray.x) / denominator
-                    if fraction >= 0 && fraction <= 1 {
+                    // On an exact radial alignment the same vertex can be
+                    // 1 + roundoff on one edge and -roundoff on the next.
+                    // Losing both hits draws a spike through the highlight.
+                    if fraction >= -1e-9 && fraction <= 1 + 1e-9 {
                         result[index] = max(result[index], numerator / denominator)
                     }
                 }

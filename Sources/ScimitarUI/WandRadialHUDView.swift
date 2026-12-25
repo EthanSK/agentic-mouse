@@ -168,9 +168,6 @@ struct WandRadialWheel: View {
             // Its wedge already says YouTube.
             title = "Play/Pause"
             words = [title]
-        case .wandCodexNewChat:
-            title = "Codex chat"
-            words = [title]
         case .wandLevels where motions.count == 2:
             // Each picture carries its own direction, so the words can be a
             // plain phrase.

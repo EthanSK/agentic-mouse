@@ -34,12 +34,12 @@ final class WandGroupedLayoutTests: XCTestCase {
             let layout = coordinator(frontmost).wandRadialLayout
             XCTAssertEqual(layout.ring.count, 12, "the same twelve home cards")
             XCTAssertEqual(layout.ring.last, .frontmostAppModeSelector, "the app card at 12 o'clock")
-            XCTAssertTrue(clockwiseNeighbours(layout, .keysModeEntry, .frontmostAppModeSelector), "Keys beside the app card")
-            XCTAssertTrue(clockwiseNeighbours(layout, .frontmostAppModeSelector, .modePickerEntry), "Utility beside it")
+            XCTAssertTrue(clockwiseNeighbours(layout, .clipboardWheelControl, .frontmostAppModeSelector), "Copy and Paste to the upper left")
+            XCTAssertTrue(clockwiseNeighbours(layout, .frontmostAppModeSelector, .wandSpace), "Space beside it")
             XCTAssertTrue(clockwiseNeighbours(layout, .modePickerEntry, .wandPlayPause), "Play/Pause immediately right of Utility")
-            XCTAssertEqual(layout.ringIndex(of: .wandSpace), 5)
-            XCTAssertEqual(layout.ringIndex(of: .wandHandwriting), 4)
-            XCTAssertEqual(layout.ringIndex(of: .wandLevels), 3)
+            XCTAssertEqual(layout.ringIndex(of: .wandSpace), 0)
+            XCTAssertEqual(layout.ringIndex(of: .wandHandwriting), 7)
+            XCTAssertEqual(layout.ringIndex(of: .wandLevels), 9)
             XCTAssertFalse(layout.contains(PhysicalCell(rawValue: 8)!))
         }
     }
@@ -50,7 +50,7 @@ final class WandGroupedLayoutTests: XCTestCase {
         XCTAssertNil(parent(.wandHandwriting))
         XCTAssertEqual(parent(.wandSelectAll), .wandSpace)
         XCTAssertNil(layout.ringIndex(of: .wandSelectAll))
-        XCTAssertEqual(layout.ringIndex(of: .modeExit), 9)
+        XCTAssertEqual(layout.ringIndex(of: .modeExit), 3)
         XCTAssertNil(PhysicalCell(rawValue: PhysicalCell.wandHandwriting.rawValue))
         XCTAssertEqual(parent(.wandUndo), .keysModeEntry)
         XCTAssertNil(parent(.wandSpace))
@@ -160,6 +160,29 @@ final class WandGroupedLayoutTests: XCTestCase {
         XCTAssertEqual(layout.ring.count, 10)
     }
 
+    func testAimingStraightUpInCodexPinsOnceAndLeavesTheMiceAlone() throws {
+        let target = coordinator(.codex, open: [2])
+        let layout = target.wandRadialLayout
+        XCTAssertEqual(Array(layout.ring.suffix(4)), [
+            CodexModeAction.closeTab.cell, CodexModeAction.pasteVoiceCommand.cell,
+            CodexModeAction.toggleVoiceMode.cell, CodexModeAction.togglePin.cell
+        ])
+        var nav = try XCTUnwrap(WandRadialNavigator(layout: layout, start: .frontmostAppModeSelector))
+        for _ in 0..<14 { nav.apply(deltaX: 0, deltaY: -0.5) }
+        XCTAssertEqual(nav.focusedCell, CodexMode.pinToggleCell)
+        var hits: [PhysicalCell] = []
+        target.onAppSpecificInput = { _, _, cell, phase, _ in
+            if phase == .press { hits.append(cell) }
+            return true
+        }
+        target.handle(.init(action: .select, source: .wand, physicalCell: nav.focusedCell, phase: .press))
+        target.handle(.init(action: .select, source: .wand, physicalCell: nav.focusedCell, phase: .release))
+        XCTAssertEqual(hits, [CodexMode.pinToggleCell])
+        XCTAssertEqual(hits.compactMap { CodexModeAction.action(for: $0) }, [.togglePin])
+        XCTAssertEqual(CodexMode.pinToggleCell.printedSide(on: .corsair), 1)
+        XCTAssertEqual(CodexMode.pinToggleCell.printedSide(on: .razer), 3)
+    }
+
     // MARK: Wording
 
     func testWandArrowsFollowEachControlsOwnAxis() {
@@ -204,11 +227,11 @@ final class WandGroupedLayoutTests: XCTestCase {
             XCTAssertEqual(layout.cells.filter { $0 == .wandCodexNewChat }.count, 1, "one New Codex chat card")
             XCTAssertNil(home.wandAdjustableControl(for: .wandCodexNewChat), "a one-press action")
         }
-        // Every other card keeps its clock position.
-        let expected: [PhysicalCell: Int] = [.modePickerEntry: 0, .wandPlayPause: 1, PhysicalCell(rawValue: 6)!: 2,
-            .wandLevels: 3, .wandHandwriting: 4, .wandSpace: 5,
-            PhysicalCell(rawValue: 7)!: 6, PhysicalCell(rawValue: 4)!: 7, .modeExit: 9, .keysModeEntry: 10,
-            .frontmostAppModeSelector: 11]
+        // One, two and eleven o'clock are the frequent editing targets.
+        let expected: [PhysicalCell: Int] = [.wandSpace: 0, PhysicalCell(rawValue: 7)!: 1,
+            .youtubeScrubWheelControl: 2, .modeExit: 3, .keysModeEntry: 4, .modePickerEntry: 5,
+            .wandPlayPause: 6, .wandHandwriting: 7, .wandLevels: 9,
+            .clipboardWheelControl: 10, .frontmostAppModeSelector: 11]
         let layout = coordinator(.chrome).wandRadialLayout
         for (cell, index) in expected { XCTAssertEqual(layout.ringIndex(of: cell), index, "\(cell)") }
     }

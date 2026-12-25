@@ -119,7 +119,7 @@ final class WandRadialHUDTests: XCTestCase {
         XCTAssertEqual(layout.ring.last, .frontmostAppModeSelector, "the app card at 12 o'clock")
         XCTAssertEqual(layout.ring.firstIndex(of: .wandPlayPause), layout.ring.firstIndex(of: .modePickerEntry).map { $0 + 1 },
                        "Play/Pause stays immediately after Utility, clockwise")
-        XCTAssertEqual(layout.outer.map(\.cell), [.wandZoom, .wandNextTrack, .wandSpeed, .wandYouTubePlayPause, .wandSelectAll, .wandUndo],
+        XCTAssertEqual(layout.outer.map(\.cell), [.wandSelectAll, .wandSpeed, .wandYouTubePlayPause, .wandUndo, .wandZoom, .wandNextTrack],
                        "outer cards follow their parents clockwise, nearest first")
         XCTAssertEqual(layout.ringIndex(of: .wandCodexNewChat), 8, "New Codex chat in Screenshot's old ring slot")
 
@@ -159,7 +159,7 @@ final class WandRadialHUDTests: XCTestCase {
         // must never replace its label or show up as another action.
         XCTAssertEqual(home.legend.filter { $0.cell == YouTubeVolumeModifierCommand.triggerCell }.map(\.actionTitle), ["Select All"])
         let layout = try XCTUnwrap(home.wandRadialLayout)
-        XCTAssertEqual(layout.ringIndex(of: .wandHandwriting), 4)
+        XCTAssertEqual(layout.ringIndex(of: .wandHandwriting), 7)
         XCTAssertEqual(WandRadialWheel.symbols["space"], "space")
         XCTAssertEqual(WandRadialWheel.symbols["enter"], "return")
         XCTAssertEqual(WandRadialWheel.entry(for: clip, in: layout).icons.first?.symbol, "doc.on.clipboard")
@@ -1188,8 +1188,8 @@ struct WandMorphReplay {
     /// The five focus changes Ethan sees, on the real home layout.
     static func journeys(_ geometry: WandWheelGeometry) -> [(String, [State], [State])] {
         let layout = geometry.layout
-        let app = layout.ringIndex(of: .frontmostAppModeSelector)!, keys = layout.ringIndex(of: .keysModeEntry)!
-        let utility = layout.ringIndex(of: .modePickerEntry)!
+        let app = layout.ringIndex(of: .frontmostAppModeSelector)!, clipboard = layout.ringIndex(of: .clipboardWheelControl)!
+        let space = layout.ringIndex(of: .wandSpace)!
         func ring(_ i: Int, angle: Double? = nil) -> WandWedge {
             geometry.wedge(at: i, angle: angle).expanded(by: WandWheelMetrics.focusOutset)
         }
@@ -1201,25 +1201,28 @@ struct WandMorphReplay {
         // The app card drawn in toward the centre, then the centre leaning back.
         let leaving = State(progress: 1, angle: a, pull: scaled(radial, -0.95), wedge: ring(app))
         let back = State(progress: 0, angle: a, pull: scaled(radial, 0.3), wedge: ring(app))
-        // Keys (11 o'clock) to the app card (12) and on across 12 o'clock to Utility.
-        let k = layout.angle(at: keys), next = layout.angle(at: utility) + 2 * Double.pi
-        let onKeys = State(progress: 1, angle: k, pull: scaled(WandWedge.tangent(k), 0.95), wedge: ring(keys))
+        // Clipboard (11 o'clock) to the app card (12) and on across 12 o'clock to Space.
+        let k = layout.angle(at: clipboard), next = layout.angle(at: space) + 2 * Double.pi
+        let onClipboard = State(progress: 1, angle: k, pull: scaled(WandWedge.tangent(k), 0.95), wedge: ring(clipboard))
         let arrivedApp = State(progress: 1, angle: a, pull: scaled(WandWedge.tangent(a), -0.9), wedge: ring(app))
-        let towardUtility = State(progress: 1, angle: a, pull: scaled(WandWedge.tangent(a), 0.95), wedge: ring(app))
-        let onUtility = State(progress: 1, angle: next, pull: scaled(WandWedge.tangent(next), -0.9), wedge: ring(utility, angle: next))
+        let towardSpace = State(progress: 1, angle: a, pull: scaled(WandWedge.tangent(a), 0.95), wedge: ring(app))
+        let onSpace = State(progress: 1, angle: next, pull: scaled(WandWedge.tangent(next), -0.9), wedge: ring(space, angle: next))
+        // Keys still owns Undo. Its bearing is independent of the top three cards.
+        let keys = layout.ringIndex(of: .keysModeEntry)!
+        let keysAngle = layout.angle(at: keys)
         // Keys out to its Undo card (one more reach), which then leans back.
         let undo = layout.outerIndex(of: .wandUndo)!
         let outer = geometry.outerWedge(at: undo).expanded(by: WandWheelMetrics.focusOutset)
-        let keysOut = State(progress: 1, angle: k, pull: scaled(WandWedge.radial(k), 0.95), wedge: ring(keys))
-        let onUndo = State(progress: 1, angle: layout.outerAngle(at: undo), pull: scaled(WandWedge.radial(k), -0.5), wedge: outer)
+        let keysOut = State(progress: 1, angle: keysAngle, pull: scaled(WandWedge.radial(keysAngle), 0.95), wedge: ring(keys))
+        let onUndo = State(progress: 1, angle: layout.outerAngle(at: undo), pull: scaled(WandWedge.radial(keysAngle), -0.5), wedge: outer)
         // A fast reversal: centre toward the app card, retargeted back after 80 ms.
         let out = run(centre, onApp, seconds: 0.08, step: 0.001)
         let reversal = out + run(out.last!, back, step: 0.001).dropFirst()
         return [
             ("centre-to-ring", [centre], run(centre, onApp, step: 0.001)),
             ("ring-to-centre", [leaving], run(leaving, back, step: 0.001)),
-            ("ring-neighbours-across-12", [onKeys], run(onKeys, arrivedApp, step: 0.001)
-                + run(arrivedApp, towardUtility, step: 0.001).dropFirst() + run(towardUtility, onUtility, step: 0.001).dropFirst()),
+            ("ring-neighbours-across-12", [onClipboard], run(onClipboard, arrivedApp, step: 0.001)
+                + run(arrivedApp, towardSpace, step: 0.001).dropFirst() + run(towardSpace, onSpace, step: 0.001).dropFirst()),
             ("ring-to-outer", [keysOut], run(keysOut, onUndo, step: 0.001)),
             ("reversal", [centre], Array(reversal)),
         ]

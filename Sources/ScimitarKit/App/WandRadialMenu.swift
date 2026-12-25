@@ -309,14 +309,14 @@ public extension WandRadialLayout {
 public enum WandRingOrder {
     private static func cells(_ raw: [Int]) -> [PhysicalCell] { raw.map { PhysicalCell(rawValue: $0)! } }
 
-    /// Keep the same twelve equal targets. Native sideways dragging
-    /// already handles history and horizontal scrolling. Ethan wants Space
-    /// on Back, Select all on Forward, and two levels on the free sector.
+    /// Ethan has more clearance to move up than down. Keep frequent
+    /// actions near noon, switching modes and Close near the bottom.
+    /// Keep one order for drawing and aiming. Outer shortcuts follow
+    /// their parents, including Select All beyond Space and Zoom beyond Utility.
     public static let home: [PhysicalCell] = [
-        .modePickerEntry, .wandPlayPause, .youtubeScrubWheelControl, .wandLevels,
-        // Draw to Text takes the old Select All slot on Home only.
-        .wandHandwriting, .wandSpace, PhysicalCell(rawValue: 7)!, .clipboardWheelControl,
-        .wandCodexNewChat, .modeExit, .keysModeEntry, .frontmostAppModeSelector
+        .wandSpace, PhysicalCell(rawValue: 7)!, .youtubeScrubWheelControl, .modeExit,
+        .keysModeEntry, .modePickerEntry, .wandPlayPause, .wandHandwriting,
+        .wandCodexNewChat, .wandLevels, .clipboardWheelControl, .frontmostAppModeSelector
     ]
 
     /// The direction of a held stroke chooses the arrow, freeing three slots.
@@ -345,8 +345,10 @@ public enum WandRingOrder {
         CodexMode.responseSpeedWheelCell, CodexMode.reasoningEffortWheelCell,
         CodexModeAction.openSideChat.cell, CodexModeAction.pressEnter.cell,
         CodexModeAction.newTask.cell, CodexMode.chatHistoryWheelCell,
-        CodexModeAction.togglePin.cell, CodexModeAction.closeTab.cell,
-        CodexModeAction.pasteVoiceCommand.cell, CodexModeAction.toggleVoiceMode.cell,
+        // Put Pin/Unpin at noon, the easiest reach. Keep the other
+        // three actions in order and the side chat on the right.
+        CodexModeAction.closeTab.cell, CodexModeAction.pasteVoiceCommand.cell,
+        CodexModeAction.toggleVoiceMode.cell, CodexModeAction.togglePin.cell,
     ]
 
     public static func order(page: ModePickerPage, isHome: Bool, appTarget: AppSpecificTarget?) -> [PhysicalCell]? {
