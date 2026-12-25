@@ -577,10 +577,11 @@ extension WheelChordControl {
     public func wandDirection(positive: Bool) -> WheelChordDirection {
         switch wandAxis {
         case .vertical:
-            // Ethan pulls down from the top-right Zoom shortcut to zoom in.
+            // Utility is now low on the Wand ring. Ethan has more space above it
+            // and usually wants to zoom in, so lift to magnify in either menu.
             // Resolve the action first so mouse wheel changes cannot reverse the Wand.
             if self == .zoom {
-                let action: ModeUtilityAction = positive ? .zoomIn : .zoomOut
+                let action: ModeUtilityAction = positive ? .zoomOut : .zoomIn
                 return utilityAction(for: .up) == action ? .up : .down
             }
             return positive ? .up : .down
