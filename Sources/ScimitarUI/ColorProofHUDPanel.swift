@@ -28,6 +28,10 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
     private let workspaceNotificationCenter: NotificationCenter
     private var scaleObservation: AnyCancellable?
     private var wandPlacementAnchor: WandHUDPlacement.Anchor?
+    private var wandMovable = false
+    private let dropKey = "wand.hud.drop.v1"
+    private lazy var wandDrop: WandHUDPlacement.Drop? = UserDefaults.standard.data(forKey:dropKey)
+        .flatMap {try? JSONDecoder().decode(WandHUDPlacement.Drop.self,from:$0)}
     private var problemDismissWorkItem: DispatchWorkItem?
     private var feedbackDismissWorkItem: DispatchWorkItem?
     private var delayedScreenReconcileWorkItem: DispatchWorkItem?
@@ -94,6 +98,43 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
 
     /// Recolours an open wand HUD in place. It never opens, moves or resizes
     /// one, and the mouse HUDs ignore it.
+    public func setWandMovable(_ enabled: Bool) {
+        guard source == .wand, enabled != wandMovable else {return}
+        wandMovable = enabled
+        for instance in panels.values { installDrop(on:instance.panel) }
+        if isVisible {reconcilePanels(show:true)}
+    }
+
+    private func installDrop(on panel: HUDPanel) {
+        guard source == .wand, wandMovable else {panel.onWandDrop = nil; return}
+        panel.wandHit = { [weak self] point in
+            guard let self else { return false }
+            let scale = CGFloat(self.scaleStore.scale)
+            let local = CGPoint(x:point.x / scale - WandWheelMetrics.panelWidth / 2,
+                                y:point.y / scale - WandWheelMetrics.panelPadding - WandWheelMetrics.wheelSize / 2)
+            return self.model.wandCardContains(local)
+        }
+        panel.onWandDrop = { [weak self, weak panel] reset in
+            guard let self, let panel, self.wandMovable,
+                  let screen = panel.screen, self.panels.values.contains(where: {$0.panel === panel}) else {return}
+            if reset {
+                self.wandDrop = nil
+                UserDefaults.standard.removeObject(forKey:self.dropKey)
+                self.wandPlacementAnchor = nil
+            } else {
+                let drop = WandHUDPlacement.Drop(origin:panel.frame.origin, size:panel.frame.size, visible:screen.visibleFrame)
+                self.wandDrop = drop
+                if let data = try? JSONEncoder().encode(drop) { UserDefaults.standard.set(data,forKey:self.dropKey) }
+            }
+            self.reconcilePanels(show:true)
+        }
+    }
+
+    public func setWandTrailIntensity(_ level: Int) {
+        guard source == .wand, model.wandTrailIntensity != level else { return }
+        model.wandTrailIntensity = level
+    }
+
     public func setWandUsesNewColors(_ isOn: Bool) {
         guard source == .wand, model.wandUsesNewColors != isOn else { return }
         model.wandUsesNewColors = isOn
@@ -332,6 +373,7 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
         let size = hosting.fittingSize
         let panel = HUDPanel(contentRect: NSRect(origin: .zero, size: size))
         panel.contentView = hosting
+        installDrop(on:panel)
         applyPanelAppearance(to: panel)
         let scaleControlPanel = HUDScaleControlPanel(scaleStore: scaleStore) { [weak self] in
             self?.onCloseRequested?()
@@ -372,7 +414,9 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
         let margin = CGFloat(configuration.margin)
 
         let frame: NSRect
-        if source == .wand {
+        if source == .wand, wandMovable, let drop = wandDrop {
+            frame = drop.frame(size:size,visible:visible)
+        } else if source == .wand {
             if wandPlacementAnchor == nil { wandPlacementAnchor = .init() }
             frame = wandPlacementAnchor!.frame(size: size, on: screen, margin: margin)
         } else {

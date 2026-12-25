@@ -115,8 +115,25 @@ struct WandRadialWheel: View {
             }
             WandRadialFocusLayer(model: model, geometry: geometry, plan: plan, reduceMotion: reduceMotion)
                 .zIndex(2)
+            // Offscreen renders cannot draw AppKit layers, and Reduce Motion
+            // leaves nothing to show: the powder is only ever movement.
+            if usesNativeGlass, model.wandTrailEffects, !reduceMotion {
+                WandPowder(cell: model.isActive ? model.pointerFocus?.cell : nil,
+                           lean: model.pointerFocus.map { hypot($0.pullX, $0.pullY) } ?? 0,
+                           geometry: geometry, plan: plan, drawnOuter: drawnOuter, openParent: open,
+                           tint: powderTint, level: model.wandTrailIntensity)
+                    .frame(width: geometry.size, height: geometry.size)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .zIndex(3)
+            }
         }
         .frame(width: geometry.size, height: geometry.size)
+    }
+
+    private var powderTint: ScimitarKit.RGBColor {
+        guard let focus = model.pointerFocus else { return model.accent }
+        return item(for: focus.cell)?.accent ?? model.accent
     }
 
     private func item(for cell: PhysicalCell) -> ModeHUDLegendItem? {
@@ -1211,6 +1228,419 @@ private struct WandAdjustArrows: View {
             .font(.system(size: WandAdjustArrowPlacement.glyphSize, weight: .heavy))
             .foregroundStyle(Color.white)
             .modifier(WandCardTextHalo(foregroundIsDark: false))
+    }
+}
+
+// MARK: - Powder
+
+/// Ethan: "a different like effect, not like the trail sparks but something else. Like just
+/// like subtle like powdery sparkly things that come out and like respect the momentum which
+/// we select that item and where we came from."
+///
+/// Choosing a card knocks fine powder in its own colour off the edges it lands with. The powder
+/// keeps going the way the outline was travelling, further after a quick flick, and a little
+/// hangs along the way it came. While the card stays outlined, a few glints catch its rim.
+///
+/// It only draws. Aiming inside one card changes nothing here, so a wand sample costs a
+/// timestamp and a comparison. Every path is checked against the drawn words and pictures
+/// before it starts, and Core Animation moves it, so there is no timer and no SwiftUI layout.
+/// — Claude Opus 5.6
+private struct WandPowder: NSViewRepresentable {
+    let cell: PhysicalCell?
+    /// How far the wand is towards the next card, 0 to 1. Its timing gives the flick's speed.
+    let lean: Double
+    let geometry: WandWheelGeometry
+    /// The drawn titles and pictures, so powder can keep clear of them.
+    let plan: WandWheelPlan
+    let drawnOuter: [Int]
+    let openParent: PhysicalCell?
+    let tint: ScimitarKit.RGBColor
+    /// 1 is subtle, 2 normal and 3 strong.
+    let level: Int
+
+    func makeNSView(context: Context) -> WandPowderView { WandPowderView(frame: .zero) }
+    func updateNSView(_ nsView: WandPowderView, context: Context) { nsView.show(self) }
+    static func dismantleNSView(_ nsView: WandPowderView, coordinator: ()) { nsView.clear() }
+}
+
+private final class WandPowderView: NSView {
+    /// A point on the outlined card's rim and the way out from it, in the wheel frame.
+    private struct Rim {
+        let point: CGPoint
+        let out: CGPoint
+    }
+
+    private static let mostMotes = 72
+    private static let glintCount = 6
+    /// Long enough for any real visit. A HUD left open must not keep the display busy for ever.
+    private static let glintTime: CFTimeInterval = 40
+    private static let dust = [0.8, 1.15, 1.55].map { radius in
+        CGPath(ellipseIn: CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2), transform: nil)
+    }
+    private static let stars = [2.8, 3.9, 5.2].map { WandPowderView.star(CGFloat($0)) }
+    /// Below this much lean the wand is resting on its card, not leaving it.
+    private static let calm = 0.35
+
+    /// Flipped to SwiftUI's y-down space, like the card motifs.
+    private let stage = CALayer()
+    private var motes: [CAShapeLayer] = [], freeAt: [CFTimeInterval] = []
+    /// Two sets of glints, so one card's can fade while the next card's arrive.
+    private var veils: [CALayer] = [], glints: [[CAShapeLayer]] = [], veil = 0
+    private var scene: WandPowder?
+    private var origin: WandWheelGeometry.Slot?
+    /// When he landed here, when he last set off, and how long the whole trip took at that speed.
+    private var arrivedAt: CFTimeInterval = 0, leftAt: CFTimeInterval = 0, trip: CFTimeInterval = 1
+    private var waiting = false
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.addSublayer(stage)
+        for _ in 0..<2 {
+            let layer = CALayer()
+            layer.opacity = 0
+            stage.addSublayer(layer)
+            veils.append(layer)
+            glints.append((0..<Self.glintCount).map { _ in
+                let glint = CAShapeLayer()
+                glint.opacity = 0
+                layer.addSublayer(glint)
+                return glint
+            })
+        }
+        setAccessibilityElement(false)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { clear() } else { waiting = scene?.cell != nil; needsLayout = true }
+    }
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsLayout = true
+    }
+    override func layout() {
+        super.layout()
+        place()
+        // An animation added outside a window would start late or never.
+        if waiting, window != nil { play() }
+    }
+
+    func show(_ next: WandPowder) {
+        let last = scene, now = CACurrentMediaTime()
+        scene = next
+        // He was still resting until this sample. Time spent reading a card is not a slow flick.
+        if let last, last.cell != nil, last.lean < Self.calm { leftAt = now }
+        guard let cell = next.cell else {
+            waiting = false
+            if last?.cell != nil { fade(veils[veil]) }
+            return
+        }
+        // A new page is a cut, so nothing travelled there from the old one.
+        let samePage = last?.geometry.layout == next.geometry.layout
+        if samePage, last?.cell == cell { return }
+        origin = samePage ? last?.cell.flatMap { next.geometry.slot(for: $0) } : nil
+        // From rest, the timed part is about a third of the way between two middles.
+        // A sweep that never rested here crossed the whole card.
+        trip = leftAt > arrivedAt ? (now - leftAt) * 3 : now - arrivedAt
+        arrivedAt = now
+        waiting = true
+        if window != nil, stage.bounds.width > 0 { play() } else { needsLayout = true }
+    }
+
+    func clear() {
+        waiting = false
+        for mote in motes { mote.removeAllAnimations() }
+        for index in freeAt.indices { freeAt[index] = 0 }
+        for (layer, set) in zip(veils, glints) {
+            layer.removeAllAnimations()
+            layer.opacity = 0
+            set.forEach { $0.removeAllAnimations() }
+        }
+    }
+
+    private func place() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        stage.bounds = CGRect(origin: .zero, size: bounds.size)
+        stage.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        stage.transform = CATransform3DMakeScale(1, -1, 1)
+        let scale = sharpness
+        for each in motes + glints.joined() where each.contentsScale != scale { each.contentsScale = scale }
+        CATransaction.commit()
+    }
+    /// Includes the HUD's own size setting.
+    private var sharpness: CGFloat { max(1, convertToBacking(NSSize(width: 1, height: 1)).width) }
+
+    // MARK: One arrival
+
+    private func play() {
+        waiting = false
+        guard let scene, let cell = scene.cell, let slot = scene.geometry.slot(for: cell) else { return }
+        let geometry = scene.geometry, centre = geometry.center
+        let rim = Self.rim(of: slot, in: geometry), rows = Self.rows(scene, lifted: slot)
+        guard !rim.isEmpty else { return }
+        let area = CGRect(x: 0, y: 0, width: geometry.size, height: geometry.size).insetBy(dx: 4, dy: 4)
+        func clear(_ point: CGPoint) -> Bool {
+            guard area.contains(point) else { return false }
+            let p = CGPoint(x: point.x - centre.x, y: point.y - centre.y)
+            for row in rows {
+                // Most rows are nowhere near, whatever their tilt.
+                let near: CGFloat = row.halfWidth + row.halfHeight + 11
+                if abs(row.centre.x - p.x) > near || abs(row.centre.y - p.y) > near { continue }
+                if row.distance(to: p) < 11 { return false }
+            }
+            return true
+        }
+
+        let here = Self.middle(of: slot, in: geometry)
+        var travel = CGPoint.zero, distance: CGFloat = 0, start = here
+        if let origin, origin != slot {
+            start = Self.middle(of: origin, in: geometry)
+            distance = hypot(here.x - start.x, here.y - start.y)
+            if distance > 1 { travel = CGPoint(x: (here.x - start.x) / distance, y: (here.y - start.y) / distance) }
+        }
+        let moved = distance > 1
+        // How quickly he came decides how far the powder carries.
+        let speed: CGFloat = distance / CGFloat(max(trip, 0.1))
+        let drive: CGFloat = moved ? 0.35 + 0.65 * min(1, max(0, (speed - 150) / 1050)) : 0
+        let gain: CGFloat = scene.level <= 1 ? 0.6 : (scene.level == 2 ? 1 : 1.5)
+        let colours = [0.2, 0.5, 0.82].map { Self.colour(scene.tint, white: $0) }
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let now = stage.convertTime(CACurrentMediaTime(), from: nil)
+
+        let count = Int((moved ? 11 + 11 * drive : 8) * gain)
+        for _ in 0..<count {
+            // A few tries each. Where a title leaves no room, there is simply less powder.
+            for _ in 0..<5 {
+                guard let spot = rim.randomElement() else { break }
+                let facing = spot.out.x * travel.x + spot.out.y * travel.y
+                if moved, facing < -0.25 { continue }
+                let ahead: CGFloat = 0.6 + 0.4 * max(0, facing)
+                let carry: CGFloat = (8 + 34 * drive) * CGFloat.random(in: 0.4...1) * ahead
+                let puff = CGFloat.random(in: 4...12), fall = CGFloat.random(in: 1...5)
+                let dx: CGFloat = travel.x * carry + spot.out.x * puff
+                let dy: CGFloat = travel.y * carry + spot.out.y * puff + fall
+                let end = CGPoint(x: spot.point.x + dx, y: spot.point.y + dy)
+                guard clear(spot.point), clear(Self.mix(spot.point, end, 0.5)), clear(end) else { continue }
+                // The side facing him lands first, and the far side a moment later.
+                let wait = 0.03 + 0.05 * Double(1 + facing)
+                launch(from: spot.point, to: end, at: now + wait, now: now,
+                       span: Double.random(in: 0.42...0.85), star: Double.random(in: 0...1) < 0.3,
+                       colour: colours.randomElement() ?? colours[0], peak: CGFloat.random(in: 0.55...0.95))
+                break
+            }
+        }
+        // The rest hangs along the way he came, close to the line he took.
+        guard moved else { twinkle(rim, colours, now, gain, clear); return }
+        for _ in 0..<Int((3 + 6 * drive) * gain) {
+            let t = CGFloat.random(in: 0.2...0.85), width: CGFloat = min(26, 8 + distance * 0.08)
+            let aside: CGFloat = CGFloat.random(in: -1...1) * width, on = Self.mix(start, here, t)
+            let a = CGPoint(x: on.x - travel.y * aside, y: on.y + travel.x * aside)
+            let carry: CGFloat = (5 + 20 * drive) * CGFloat.random(in: 0.5...1)
+            let b = CGPoint(x: a.x + travel.x * carry, y: a.y + travel.y * carry + CGFloat.random(in: 2...6))
+            guard clear(a), clear(b) else { continue }
+            launch(from: a, to: b, at: now + 0.09 * Double(t), now: now, span: Double.random(in: 0.35...0.65), star: false,
+                   colour: colours.randomElement() ?? colours[0], peak: CGFloat.random(in: 0.4...0.75))
+        }
+        twinkle(rim, colours, now, gain, clear)
+    }
+
+    private func launch(from a: CGPoint, to b: CGPoint, at start: CFTimeInterval, now: CFTimeInterval, span: CFTimeInterval,
+                        star: Bool, colour: CGColor, peak: CGFloat) {
+        // Only a mote that has finished is used again, so none ever vanishes mid-air.
+        let mote: CAShapeLayer
+        if let index = freeAt.firstIndex(where: { $0 <= now }) {
+            mote = motes[index]
+            freeAt[index] = start + span
+        } else {
+            guard motes.count < Self.mostMotes else { return }
+            mote = CAShapeLayer()
+            mote.contentsScale = sharpness
+            mote.opacity = 0
+            stage.addSublayer(mote)
+            motes.append(mote)
+            freeAt.append(start + span)
+        }
+        mote.path = (star ? Self.stars : Self.dust).randomElement()
+        mote.fillColor = colour
+        mote.position = b
+        // A quick start and a long settle: thrown, then hanging in the air.
+        let move = CABasicAnimation(keyPath: "position")
+        move.fromValue = NSValue(point: a)
+        move.toValue = NSValue(point: b)
+        move.duration = span
+        move.timingFunction = CAMediaTimingFunction(controlPoints: 0.1, 0.72, 0.3, 1)
+        let group = CAAnimationGroup()
+        group.animations = [move, Self.frames("opacity", [0, peak, peak * 0.6, 0], [0, 0.12, 0.55, 1], span),
+                            Self.frames("transform.scale", [0.4, 1, 0.75, 0.2], [0, 0.18, 0.6, 1], span)]
+        group.duration = span
+        group.beginTime = start
+        group.fillMode = .backwards
+        mote.add(group, forKey: "powder")
+    }
+
+    // MARK: While it stays
+
+    private func twinkle(_ rim: [Rim], _ colours: [CGColor], _ now: CFTimeInterval, _ gain: CGFloat, _ clear: (CGPoint) -> Bool) {
+        fade(veils[veil])
+        veil = 1 - veil
+        let layer = veils[veil], set = glints[veil]
+        layer.removeAllAnimations()
+        layer.opacity = 1
+        let stretch = max(1, rim.count / set.count)
+        for (index, glint) in set.enumerated() {
+            glint.removeAllAnimations()
+            // One for each stretch of the rim, so they never gather in one corner.
+            let spot = rim[(index * stretch + Int.random(in: 0..<stretch)) % rim.count]
+            let drift = CGPoint(x: spot.point.x + spot.out.x * 5, y: spot.point.y + spot.out.y * 5 - 2)
+            guard clear(spot.point), clear(drift) else { continue }
+            let period = Double.random(in: 2.4...3.6), start = now + 0.4 + Double(index) * 0.36
+            glint.path = (index % 2 == 0 ? Self.stars : Self.dust).randomElement()
+            glint.fillColor = colours[1 + index % 2]
+            glint.position = drift
+            let move = CABasicAnimation(keyPath: "position")
+            move.fromValue = NSValue(point: spot.point)
+            move.toValue = NSValue(point: drift)
+            move.duration = period
+            let peak = min(0.9, 0.62 * gain)
+            let group = CAAnimationGroup()
+            group.animations = [move, Self.frames("opacity", [0, 0, peak, 0, 0], [0, 0.2, 0.4, 0.66, 1], period),
+                                Self.frames("transform.scale", [0.2, 0.2, 1, 0.3, 0.2], [0, 0.2, 0.4, 0.66, 1], period)]
+            group.duration = period
+            group.repeatCount = Float((Self.glintTime / period).rounded())
+            group.beginTime = start
+            group.fillMode = .backwards
+            glint.add(group, forKey: "glint")
+        }
+    }
+    private func fade(_ layer: CALayer) {
+        guard layer.opacity > 0 else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock {
+            // Still hidden, so nobody has reused it: stop work that no longer shows.
+            guard layer.opacity == 0 else { return }
+            layer.sublayers?.forEach { $0.removeAllAnimations() }
+        }
+        let leave = CABasicAnimation(keyPath: "opacity")
+        leave.fromValue = layer.presentation()?.opacity ?? layer.opacity
+        leave.toValue = 0
+        leave.duration = 0.2
+        layer.opacity = 0
+        layer.add(leave, forKey: "leave")
+        CATransaction.commit()
+    }
+
+    // MARK: Where things are
+
+    private static func middle(of slot: WandWheelGeometry.Slot, in geometry: WandWheelGeometry) -> CGPoint {
+        let offset: CGPoint
+        switch slot {
+        case .center: offset = .zero
+        case .ring(let index): offset = WandWheelGeometry.bandMiddle(of: geometry.wedge(at: index))
+        case .outer(let index): offset = WandWheelGeometry.bandMiddle(of: geometry.outerWedge(at: index))
+        }
+        return CGPoint(x: geometry.center.x + offset.x, y: geometry.center.y + offset.y)
+    }
+    /// The lifted card's outline, where the powder is knocked loose.
+    private static func rim(of slot: WandWheelGeometry.Slot, in geometry: WandWheelGeometry) -> [Rim] {
+        let points: [CGPoint], outset = WandWheelMetrics.focusOutset
+        switch slot {
+        case .center:
+            let radius = WandWheelMetrics.centerRadius + outset
+            points = (0..<96).map { step in
+                let ray = WandWedge.radial(Double(step) * .pi / 48)
+                return CGPoint(x: ray.x * radius, y: ray.y * radius)
+            }
+        case .ring(let index): points = geometry.wedge(at: index).expanded(by: outset).outline(step: 7)
+        case .outer(let index): points = geometry.outerWedge(at: index).expanded(by: outset).outline(step: 7)
+        }
+        let lift = WandCardLift.transform(WandCardLift.pose(for: slot, lifted: true, in: geometry), size: geometry.size)
+        let centre = geometry.center
+        return points.indices.compactMap { index in
+            // The outline runs clockwise on screen, so out is always to its left.
+            let a = points[index], b = points[(index + 1) % points.count]
+            let dx = b.x - a.x, dy = b.y - a.y, length = hypot(dx, dy)
+            guard length > 0.01 else { return nil }
+            return Rim(point: CGPoint(x: a.x + centre.x, y: a.y + centre.y).applying(lift), out: CGPoint(x: dy / length, y: -dx / length))
+        }
+    }
+    /// Every word and picture on the wheel, relative to its centre, as the lifted card settles.
+    private static func rows(_ scene: WandPowder, lifted: WandWheelGeometry.Slot) -> [WandAdjustArrowPlacement.Row] {
+        typealias Row = WandAdjustArrowPlacement.Row
+        let layout = scene.geometry.layout, middle = scene.geometry.center
+        let pose = WandCardLift.pose(for: lifted, lifted: true, in: scene.geometry)
+        let lift = WandCardLift.transform(pose, size: scene.geometry.size)
+        var slots: [WandWheelGeometry.Slot] = [.center]
+        for index in layout.ring.indices { slots.append(.ring(index)) }
+        var rows: [Row] = []
+        for index in scene.drawnOuter {
+            if layout.outer[index].parent == scene.openParent {
+                slots.append(.outer(index))
+            } else {
+                // A folded action still shows its small picture.
+                let piece = WandWheelGeometry.bandMiddle(of: scene.geometry.fanOut(at: index).strip)
+                rows.append(Row(centre: piece, halfWidth: 14, halfHeight: 12, rotation: 0))
+            }
+        }
+        for slot in slots {
+            guard let text = scene.plan.text(for: slot) else { continue }
+            var card = WandAdjustArrowPlacement.drawnRows(text)
+            if let icons = WandAdjustArrowPlacement.iconRow(text) {
+                card.append(icons)
+            } else if text.label.measured > 0 {
+                card.append(Row(centre: text.drawn(text.label.center), halfWidth: text.label.measured / 2, halfHeight: 11, rotation: text.rotation))
+            }
+            if slot == .center, let first = text.lines.first {
+                // The version sits just above the centre's title.
+                let y = first.center.y - text.lineHeight / 2 - 15
+                card.append(Row(centre: CGPoint(x: 0, y: y), halfWidth: 48, halfHeight: 10, rotation: 0))
+            }
+            guard slot == lifted else { rows += card; continue }
+            for row in card {
+                let at = CGPoint(x: row.centre.x + middle.x, y: row.centre.y + middle.y).applying(lift)
+                rows.append(Row(centre: CGPoint(x: at.x - middle.x, y: at.y - middle.y), halfWidth: row.halfWidth * pose.scale,
+                                halfHeight: row.halfHeight * pose.scale, rotation: row.rotation))
+            }
+        }
+        return rows
+    }
+
+    private static func mix(_ a: CGPoint, _ b: CGPoint, _ t: CGFloat) -> CGPoint {
+        CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+    }
+    private static func colour(_ tint: ScimitarKit.RGBColor, white: Double) -> CGColor {
+        func channel(_ value: UInt8) -> CGFloat {
+            let base = Double(value) / 255
+            return CGFloat(base + (1 - base) * white)
+        }
+        return CGColor(srgbRed: channel(tint.red), green: channel(tint.green), blue: channel(tint.blue), alpha: 1)
+    }
+    private static func frames(_ key: String, _ values: [CGFloat], _ times: [Double], _ span: CFTimeInterval) -> CAKeyframeAnimation {
+        let motion = CAKeyframeAnimation(keyPath: key)
+        motion.values = values
+        motion.keyTimes = times.map { NSNumber(value: $0) }
+        motion.duration = span
+        return motion
+    }
+    /// A four-point glint with hollow sides.
+    private nonisolated static func star(_ radius: CGFloat) -> CGPath {
+        let path = CGMutablePath(), waist = radius * 0.13
+        let tips = [CGPoint(x: 0, y: -radius), CGPoint(x: radius, y: 0), CGPoint(x: 0, y: radius), CGPoint(x: -radius, y: 0)]
+        let hollows = [CGPoint(x: waist, y: -waist), CGPoint(x: waist, y: waist), CGPoint(x: -waist, y: waist), CGPoint(x: -waist, y: -waist)]
+        path.move(to: tips[0])
+        for index in 0..<4 { path.addQuadCurve(to: tips[(index + 1) % 4], control: hollows[index]) }
+        path.closeSubpath()
+        return path
     }
 }
 

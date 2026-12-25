@@ -12,8 +12,8 @@ import SwiftUI
 ///  * `canBecomeKey`/`canBecomeMain` return `false` — the panel cannot become
 ///    the key window even if something tries to make it so, so the text caret
 ///    never moves.
-///  * `ignoresMouseEvents = true` — clicks pass straight through to whatever is
-///    underneath. The HUD is a reference card, not a control.
+///  * Mouse events pass through by default. Only a movable Wand panel
+///    handles a drag or a double-click, without changing key status.
 ///  * `hidesOnDeactivate = false` and `.canJoinAllSpaces` — it stays visible
 ///    while the user works in another app or another Space, which is the entire
 ///    point.
@@ -48,6 +48,44 @@ final class HUDPanel: NSPanel {
         backgroundColor = .clear
         hasShadow = true
         animationBehavior = .utilityWindow
+    }
+
+    // Ethan wants to pick up the Wand HUD without focusing it. Keep the
+    // exact grab point in the window and handle the matching up locally.
+    // The other mouse panels continue to pass everything through.
+    // A bounding rectangle covers a lot of desktop between and outside the
+    // wedges. Only the actual Wand cards accept a grab or a double-click.
+    var wandHit: ((CGPoint) -> Bool)?
+    func updateWandHit(at pointer: CGPoint) {
+        guard onWandDrop != nil, grab == nil else { return }
+        let hit = frame.contains(pointer) && (wandHit?(CGPoint(x:pointer.x-frame.minX,y:frame.maxY-pointer.y)) ?? true)
+        if ignoresMouseEvents == hit { ignoresMouseEvents = !hit }
+    }
+    func cancelWandGrab() { grab = nil }
+    var onWandDrop: ((_ reset: Bool) -> Void)? {
+        didSet { ignoresMouseEvents = onWandDrop == nil || wandHit != nil; grab = nil }
+    }
+    private var grab: (offset: NSPoint, origin: NSPoint)?
+    override func sendEvent(_ event: NSEvent) {
+        guard let finish = onWandDrop else { super.sendEvent(event); return }
+        switch event.type {
+        case .leftMouseDown:
+            if event.clickCount == 2 { grab = nil; finish(true) }
+            else { grab = (event.locationInWindow, frame.origin) }
+        case .leftMouseDragged:
+            guard let grab else { return }
+            let p = convertPoint(toScreen: event.locationInWindow)
+            let next = NSPoint(x:p.x - grab.offset.x, y:p.y - grab.offset.y)
+            if frame.origin != grab.origin || hypot(next.x - grab.origin.x, next.y - grab.origin.y) > 2 {
+                setFrameOrigin(next)
+            }
+        case .leftMouseUp:
+            let start = grab?.origin
+            grab = nil
+            if let start, frame.origin != start { finish(false) }
+            updateWandHit(at:NSEvent.mouseLocation)
+        default: super.sendEvent(event)
+        }
     }
 
     override var canBecomeKey: Bool { false }

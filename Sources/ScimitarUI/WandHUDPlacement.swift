@@ -24,6 +24,23 @@ enum WandHUDPlacement {
         }
     }
 
+    // Preserve the chosen location across scaling and display changes.
+    // The two fractions describe the space to the left and below the HUD.
+    // A double click removes them and restores fresh recorder clearance.
+    struct Drop: Codable, Equatable {
+        let x: CGFloat
+        let y: CGFloat
+        init(origin: NSPoint, size:NSSize, visible:NSRect) {
+            x = max(0,min(1,(origin.x-visible.minX)/max(1,visible.width-size.width)))
+            y = max(0,min(1,(origin.y-visible.minY)/max(1,visible.height-size.height)))
+        }
+        func frame(size:NSSize, visible:NSRect) -> NSRect {
+            NSRect(x:visible.minX + max(0,visible.width-size.width)*max(0,min(x,1)),
+                   y:visible.minY + max(0,visible.height-size.height)*max(0,min(y,1)),
+                   width:size.width,height:size.height)
+        }
+    }
+
     static func frame(size:NSSize,on screen:NSScreen,margin:CGFloat=12)->NSRect {
         frame(size:size,visible:screen.visibleFrame,recorderFrames:recorderFrames(),margin:margin)
     }

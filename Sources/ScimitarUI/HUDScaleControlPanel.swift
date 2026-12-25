@@ -158,6 +158,7 @@ final class HUDScaleHoverCoordinator {
     }
 
     func unregister(hudPanel: HUDPanel) {
+        hudPanel.cancelWandGrab()
         let registration = registrations.removeValue(forKey: ObjectIdentifier(hudPanel))
         registration?.controlPanel?.orderOut(nil)
     }
@@ -168,6 +169,7 @@ final class HUDScaleHoverCoordinator {
             guard let hudPanel = registration.hudPanel,
                   let controlPanel = registration.controlPanel
             else { return false }
+            hudPanel.updateWandHit(at:pointer)
             let isHovered = hudPanel.isVisible
                 && (hudPanel.frame.insetBy(dx:-12,dy:-12).contains(pointer) || controlPanel.frame.insetBy(dx:-6,dy:-6).contains(pointer))
             if isHovered {

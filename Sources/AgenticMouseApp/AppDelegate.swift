@@ -104,6 +104,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var wandRejectedPayloadCount = 0
     /// Outlives a configuration reload, which rebuilds the HUDs. Never saved here.
     private var wandUsesNewColors = true
+    private var wandTrailIntensity = 0
+    private var wandMovable = true
     private var vsCodeModeGestureClassifiers: [MouseSource: VSCodeModeGestureClassifier] = [:]
     private let vsCodeNavigationPreferences = VSCodeNavigationPreferences()
     private var stageWheelInFlight: [MouseSource: UUID] = [:]
@@ -1048,6 +1050,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             presenter.onCloseRequested = { [weak self] in self?.dismissHUD(source:source) }
         }
         modeHUDPresenters[.wand]?.setWandUsesNewColors(wandUsesNewColors)
+        modeHUDPresenters[.wand]?.setWandTrailIntensity(wandTrailIntensity)
+        modeHUDPresenters[.wand]?.setWandMovable(wandMovable)
     }
 
     /// The Wand Receiver's Debug switch is the one saved setting. It tells this
@@ -3654,6 +3658,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     // this one is a setting that must not renew a held button.
                     if let command = try WandHUDAppearanceCommand.decodeIfPresent(data) {
                         self.setWandUsesNewColors(command.newColors)
+                        self.wandMovable = command.movable
+                        self.modeHUDPresenters[.wand]?.setWandMovable(command.movable)
+                        self.wandTrailIntensity = command.trailIntensity
+                        self.modeHUDPresenters[.wand]?.setWandTrailIntensity(command.trailIntensity)
                         self.wandPersistentController?.setHUDAimPercent(command.aimPercent)
                         self.wandPersistentController?.keepFollowUpsOpen = command.keepFollowUpsOpen
                         self.modeHUDPresenters[.wand]?.setWandShowingFollowUps(self.wandPersistentController?.showingFollowUps == true)

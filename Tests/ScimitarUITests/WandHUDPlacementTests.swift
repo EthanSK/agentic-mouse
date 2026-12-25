@@ -6,6 +6,54 @@ final class WandHUDPlacementTests:XCTestCase {
     let screen=NSRect(x:-1728,y:612,width:1728,height:1090)
     let size=NSSize(width:500,height:300)
 
+    func testDraggedPositionIsRestoredAndConstrainedAfterScaling() throws {
+        let origin = NSPoint(x:screen.midX-size.width/2,y:screen.midY-size.height/2)
+        let drop = WandHUDPlacement.Drop(origin:origin,size:size,visible:screen)
+        XCTAssertEqual(drop.frame(size:size,visible:screen).origin,origin)
+        let saved = try JSONDecoder().decode(WandHUDPlacement.Drop.self,from:JSONEncoder().encode(drop))
+        let second = NSRect(x:-1200,y:90,width:1200,height:1050)
+        XCTAssertEqual(saved.frame(size:size,visible:second).midX,second.midX)
+        let edge = WandHUDPlacement.Drop(origin:NSPoint(x:-3000,y:2500),size:size,visible:second)
+        let bigger = edge.frame(size:NSSize(width:720,height:610),visible:second)
+        XCTAssertEqual(bigger.maxY,second.maxY)
+        XCTAssertEqual(bigger.minX,second.minX)
+    }
+
+    @MainActor
+    func testWandPanelDragDoesNotFocusOrEmitAnAction() throws {
+        let panel = HUDPanel(contentRect:NSRect(x:140,y:160,width:420,height:400))
+        let start = panel.frame.origin
+        XCTAssertTrue(panel.ignoresMouseEvents)
+        var drops = [Bool]()
+        panel.onWandDrop = {drops.append($0)}
+        XCTAssertFalse(panel.ignoresMouseEvents)
+        panel.wandHit = { p in p.x > 40 && p.y > 40 }
+        panel.updateWandHit(at:NSPoint(x:start.x+18,y:start.y+80))
+        XCTAssertTrue(panel.ignoresMouseEvents,"Transparent margins leave the desktop its double click")
+        panel.updateWandHit(at:NSPoint(x:start.x+90,y:start.y+90))
+        XCTAssertFalse(panel.ignoresMouseEvents)
+        func send(_ type:NSEvent.EventType, _ x:Double, _ y:Double, _ n:Int = 1) throws {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with:type, location:NSPoint(x:x,y:y),
+                modifierFlags:[],timestamp:0,windowNumber:panel.windowNumber,context:nil,
+                eventNumber:0,clickCount:n,pressure:0))
+            panel.sendEvent(event)
+        }
+        try send(.leftMouseDown,90,90)
+        panel.updateWandHit(at:.zero)
+        XCTAssertFalse(panel.ignoresMouseEvents,"A drag keeps its up even outside the card")
+        try send(.leftMouseDragged,91,90)
+        XCTAssertEqual(panel.frame.origin,start)
+        try send(.leftMouseDragged,140,135)
+        try send(.leftMouseUp,90,90)
+        XCTAssertEqual(panel.frame.origin,NSPoint(x:start.x+50,y:start.y+45))
+        try send(.leftMouseDown,90,90);try send(.leftMouseUp,90,90)
+        try send(.leftMouseDown,90,90,2);try send(.leftMouseUp,90,90,2)
+        XCTAssertEqual(drops,[false,true])
+        XCTAssertFalse(panel.canBecomeKey || panel.canBecomeMain || panel.isVisible)
+        panel.onWandDrop = nil
+        XCTAssertTrue(panel.ignoresMouseEvents)
+    }
+
     func testIdleHUDUsesBottomCentre() {
         let r=WandHUDPlacement.frame(size:size,visible:screen,recorderFrames:[])
         XCTAssertEqual(r.midX,screen.midX)

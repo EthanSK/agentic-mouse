@@ -23,10 +23,28 @@ final class ModeHUDViewModel: ObservableObject {
     @Published var presentationStyle: ModeHUDPresentationStyle = .neutral
     @Published var previousAppIcons: [NSImage] = []
     @Published var appIcons: [PhysicalCell: NSImage] = [:]
+    func wandCardContains(_ point: CGPoint) -> Bool {
+        let layout = wandRadialLayout ?? .inferred(legend:legend)
+        let radius = hypot(point.x, point.y)
+        func visible(_ cell:PhysicalCell) -> Bool { legend.contains { $0.cell == cell } }
+        if radius <= WandWheelMetrics.centerRadius {return layout.center.map(visible) ?? false}
+        let wheel = WandWheelGeometry(layout:layout)
+        if radius <= WandWheelMetrics.outerRadius {
+            return layout.ring.indices.contains {wheel.wedge(at:$0).contains(point,margin:0) && visible(layout.ring[$0])}
+        }
+        let open = WandFanOut.openParent(focus:pointerFocus?.cell, isActive:isActive, in:layout)
+        return layout.outer.indices.contains { i in
+            let card = layout.outer[i]
+            return wheel.fanOut(at:i).wedge(at:card.parent == open ? 1 : 0).contains(point,margin:0) && visible(card.cell)
+        }
+    }
+
     @Published var wandRadialLayout: WandRadialLayout?
     /// Set by the presenter from the Wand Receiver's switch, not by a snapshot,
     /// so changing page or closing the HUD never resets it.
     @Published var wandUsesNewColors = true
+    @Published var wandTrailIntensity = 0
+    var wandTrailEffects: Bool { wandTrailIntensity > 0 }
     /// Continuous centre angle of the outlined ring card. It is unwrapped
     /// against the previous one so a move between the last and first card
     /// slides the short way round instead of unwinding the whole wheel. It is

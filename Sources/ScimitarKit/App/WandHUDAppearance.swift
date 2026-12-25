@@ -12,12 +12,16 @@ import Foundation
 /// — Claude Opus 5.6
 public struct WandHUDAppearanceCommand: Equatable, Sendable {
     public let newColors: Bool
+    public let trailIntensity: Int
+    public let movable: Bool
 
     // Receiver Settings owns HUD aim. A legacy Receiver still sends only
     // colours, which means the original one-to-one angular movement.
     public let aimPercent: Int
     public let keepFollowUpsOpen: Bool
-    public init(newColors: Bool, aimPercent: Int = 100, keepFollowUpsOpen: Bool = false) {
+    public init(newColors: Bool, aimPercent: Int = 100, keepFollowUpsOpen: Bool = false, trailIntensity: Int = 0, movable: Bool = true) {
+        self.movable = movable
+        self.trailIntensity = trailIntensity
         self.keepFollowUpsOpen = keepFollowUpsOpen
         self.newColors = newColors
         self.aimPercent = aimPercent
@@ -29,7 +33,7 @@ public struct WandHUDAppearanceCommand: Equatable, Sendable {
         guard let value = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               value["command"] as? String == "agentic_mouse_wand_control",
               value["phase"] as? String == "appearance" else { return nil }
-        guard data.count <= 512, Set(value.keys).isSubset(of: ["command", "version", "phase", "newColors", "aimPercent", "keepFollowUpsOpen"]),
+        guard data.count <= 512, Set(value.keys).isSubset(of: ["command", "version", "phase", "newColors", "aimPercent", "keepFollowUpsOpen", "trailIntensity", "movable"]),
               let version = value["version"] as? NSNumber, CFGetTypeID(version) != CFBooleanGetTypeID(),
               version.doubleValue == 1,
               // JSON 0 and 1 also read as Bool, so ask for a real true or false.
@@ -38,11 +42,20 @@ public struct WandHUDAppearanceCommand: Equatable, Sendable {
         guard let keep = (value["keepFollowUpsOpen"] ?? false) as? NSNumber,
               CFGetTypeID(keep) == CFBooleanGetTypeID()
         else { throw WandSelectionCommandError.invalidField("keepFollowUpsOpen") }
+        // An older Receiver never asked for powder. Silence remains the
+        // default until the current Wand reports its own trail preference.
+        guard let strength = (value["trailIntensity"] ?? 0) as? NSNumber,
+              CFGetTypeID(strength) != CFBooleanGetTypeID(),
+              let level = Int(exactly: strength.doubleValue), (0...3).contains(level)
+        else { throw WandSelectionCommandError.invalidField("trailIntensity") }
+        guard let movable = (value["movable"] ?? true) as? NSNumber,
+              CFGetTypeID(movable) == CFBooleanGetTypeID()
+        else { throw WandSelectionCommandError.invalidField("movable") }
         let raw = value["aimPercent"] ?? 100
         guard let n = raw as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(),
               let percent = Int(exactly: n.doubleValue), (50...200).contains(percent)
         else { throw WandSelectionCommandError.invalidField("aimPercent") }
-        return Self(newColors: flag.boolValue, aimPercent: percent, keepFollowUpsOpen: keep.boolValue)
+        return Self(newColors: flag.boolValue, aimPercent: percent, keepFollowUpsOpen: keep.boolValue, trailIntensity: level, movable: movable.boolValue)
     }
 }
 

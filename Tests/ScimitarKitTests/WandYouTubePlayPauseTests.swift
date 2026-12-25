@@ -166,6 +166,26 @@ final class WandHUDAppearanceTests: XCTestCase {
         try WandHUDAppearanceCommand.decodeIfPresent(Data(json.utf8))
     }
 
+    func testOldReceiversCanMoveTheMenuAndNewOnesCanOptOut() throws {
+        let appearance = #"{"command":"agentic_mouse_wand_control","version":1,"phase":"appearance","newColors":true"#
+        XCTAssertEqual(try decode(appearance + "}")?.movable, true)
+        XCTAssertEqual(try decode(appearance + #","movable":false}"#)?.movable, false)
+        XCTAssertThrowsError(try decode(appearance + #","movable":1}"#))
+    }
+
+    func testTrailIntensityIsIndependentOfAimAndHasAnOffFallback() throws {
+        func packet(_ value: String) -> String {
+            #"{"command":"agentic_mouse_wand_control","version":1,"phase":"appearance","newColors":false,"aimPercent":125,"trailIntensity":\#(value)}"#
+        }
+        for level in 0...3 {
+            XCTAssertEqual(try decode(packet(String(level))), .init(newColors:false,aimPercent:125,trailIntensity:level))
+        }
+        for invalid in ["true","null","-1","4","1.5","1e30","\"2\""] {
+            XCTAssertThrowsError(try decode(packet(invalid)), invalid)
+        }
+        XCTAssertEqual(try decode(#"{"command":"agentic_mouse_wand_control","version":1,"phase":"appearance","newColors":true}"#)?.trailIntensity, 0)
+    }
+
     func testTheAimSettingIsOptionalStrictAndIndependentFromColours() throws {
         func packet(_ value:String) -> String {
             #"{"command":"agentic_mouse_wand_control","version":1,"phase":"appearance","newColors":false,"aimPercent":\#(value)}"#
