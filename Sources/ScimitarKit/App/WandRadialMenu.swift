@@ -668,11 +668,16 @@ public struct WandRadialNavigator: Equatable, Sendable {
             // On the centre: the stick aims at one ring card, and only a
             // deliberate reach chooses it.
             outerIndex = nil
-            updateAim(theta: theta, length: length)
-            if length >= tuning.reachDegrees, let aimIndex {
-                ringIndex = aimIndex
-                self.aimIndex = nil
+            // A little sideways pressure while opening can preview the
+            // neighbour. Ethan wants a straight lift to reach the top.
+            // Judge the first reach by the current angle, then protect
+            // that actual selection from shake as before. — GPT-6.3 Astra
+            if length >= tuning.reachDegrees, let nearest = layout.nearestIndex(toAngle: theta) {
+                ringIndex = nearest
+                aimIndex = nil
                 resolveOuter(length: length, theta: theta)
+            } else {
+                updateAim(theta: theta, length: length)
             }
             return
         }
@@ -707,9 +712,13 @@ public struct WandRadialNavigator: Equatable, Sendable {
     /// boundary, and it holds through tremor right at the middle.
     private mutating func updateAim(theta: Double, length: Double) {
         guard !layout.ring.isEmpty, length >= tuning.centerReturnDegrees * Self.aimFloor else { return }
+        // Keep the preview steady near the centre. Ease out this margin
+        // over the last quarter of travel so the outline and the first
+        // selection agree even after an off-axis start. — GPT-6.3 Astra
+        let margin = hysteresisRadians * min(1, max(0, 4 * (1 - length / tuning.reachDegrees)))
         if let aimIndex,
            abs(WandRadialLayout.angularDifference(theta, layout.angle(at: aimIndex)))
-            <= layout.sectorWidth / 2 + hysteresisRadians {
+            <= layout.sectorWidth / 2 + margin {
             return
         }
         aimIndex = layout.nearestIndex(toAngle: theta)

@@ -178,7 +178,7 @@ final class WandSlowAimingTests: XCTestCase {
         var nav = WandRadialNavigator(layout: layout, start: .switchApp)!
         // Up toward 8°, bending right toward 40°, then straight up: the
         // reach finally happens at about 17°, just past New Codex chat's own
-        // sector but inside its edge hysteresis.
+        // sector. The preview should catch up before the first selection.
         let path = Array(repeating: 8.0, count: 8) + Array(repeating: 40.0, count: 5) + Array(repeating: 0.0, count: 4)
         var shown: PhysicalCell?
         var stickBeforeReach = 0.0
@@ -205,7 +205,7 @@ final class WandSlowAimingTests: XCTestCase {
             stickBeforeReach = WandRadialLayout.angle(x: nav.positionX, y: nav.positionY) * 180 / .pi
         }
         XCTAssertGreaterThan(stickBeforeReach, 15, "the raw stick was already past New Codex chat's sector")
-        XCTAssertEqual(nav.focusedCell, .wandCodexNewChat, "yet the wand chose what it showed")
+        XCTAssertEqual(nav.focusedCell, .wandSpace, "the final angle lands on Space, as previewed")
 
         var decisive = WandRadialNavigator(layout: layout, start: .switchApp)!
         let utility = 30 * Double.pi / 180 - 0.05

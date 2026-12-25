@@ -35,6 +35,28 @@ final class WandRadialNavigatorTests: XCTestCase {
         return visited
     }
 
+    func testFirstReachUsesWhereTheWandIsPointingEvenAfterSidewaysPressure() {
+        // Actual Wand gain at 125%. A slight sideways press then a
+        // straight lift must agree with reaching the same spot directly.
+        for wheel in [home, layout(ringCount: 10)] {
+            for i in wheel.ring.indices {
+                let angle = wheel.angle(at: i)
+                for sign in [-1.0, 1.0] {
+                    let side = sign * 1.25, up = 4.4 * 1.25
+                    let x = cos(angle) * side, y = sin(angle) * side
+                    let dx = sin(angle) * up, dy = -cos(angle) * up
+                    var direct = WandRadialNavigator(layout: wheel, start: wheel.center!)!
+                    var drift = direct
+                    direct.apply(deltaX:x+dx, deltaY:y+dy)
+                    drift.apply(deltaX:x,deltaY:y)
+                    for _ in 0..<22 { drift.apply(deltaX:dx/22,deltaY:dy/22) }
+                    XCTAssertEqual(direct.focusedCell, wheel.ring[i])
+                    XCTAssertEqual(drift.focusedCell, direct.focusedCell)
+                }
+            }
+        }
+    }
+
     // MARK: Layout
 
     func testTwelveCardHomePutsEachNumberedCardAtItsClockHour() {
