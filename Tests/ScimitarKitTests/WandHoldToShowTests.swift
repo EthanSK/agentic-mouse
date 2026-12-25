@@ -1747,7 +1747,7 @@ final class WandHoldToShowTests: XCTestCase {
     func testTheRingNewCodexChatCardIsAOneShotAction() {
         let id = holdFromClosed()
         let layout = target.wandRadialLayout
-        XCTAssertEqual(layout.ringIndex(of: .wandCodexNewChat), 8, "in Screenshot's old ring slot")
+        XCTAssertEqual(layout.ringIndex(of: .wandCodexNewChat), 11, "New Codex chat at noon")
         XCTAssertNil(layout.outerIndex(of: .wandCodexNewChat))
         let goal = WandRadialNavigator.restingPosition(of: .wandCodexNewChat, in: layout)
         for step in 1...10 { control.handle(.init(.motion, id: id, sequence: step, x: goal.x * Double(step) / 10, y: goal.y * Double(step) / 10)) }

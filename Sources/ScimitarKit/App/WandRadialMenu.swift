@@ -311,12 +311,15 @@ public enum WandRingOrder {
 
     /// Ethan has more clearance to move up than down. Keep frequent
     /// actions near noon, switching modes and Close near the bottom.
+    /// Current App has a dedicated shortcut. On Home it sits immediately
+    /// left of Utility. Keep frequent Play/Pause and New Codex Chat high,
+    /// with Draw to Text straight left and Volume/Brightness below it.
     /// Keep one order for drawing and aiming. Outer shortcuts follow
     /// their parents, including Select All beyond Space and Zoom beyond Utility.
     public static let home: [PhysicalCell] = [
         .wandSpace, PhysicalCell(rawValue: 7)!, .youtubeScrubWheelControl, .modeExit,
-        .keysModeEntry, .modePickerEntry, .wandPlayPause, .wandHandwriting,
-        .wandCodexNewChat, .wandLevels, .clipboardWheelControl, .frontmostAppModeSelector
+        .keysModeEntry, .modePickerEntry, .frontmostAppModeSelector, .wandLevels,
+        .wandHandwriting, .wandPlayPause, .clipboardWheelControl, .wandCodexNewChat
     ]
 
     /// The direction of a held stroke chooses the arrow, freeing three slots.

@@ -33,13 +33,13 @@ final class WandGroupedLayoutTests: XCTestCase {
         for frontmost in [AppSpecificTarget.chrome, .vsCode, .codex] {
             let layout = coordinator(frontmost).wandRadialLayout
             XCTAssertEqual(layout.ring.count, 12, "the same twelve home cards")
-            XCTAssertEqual(layout.ring.last, .frontmostAppModeSelector, "the app card at 12 o'clock")
-            XCTAssertTrue(clockwiseNeighbours(layout, .clipboardWheelControl, .frontmostAppModeSelector), "Copy and Paste to the upper left")
-            XCTAssertTrue(clockwiseNeighbours(layout, .frontmostAppModeSelector, .wandSpace), "Space beside it")
-            XCTAssertTrue(clockwiseNeighbours(layout, .modePickerEntry, .wandPlayPause), "Play/Pause immediately right of Utility")
+            XCTAssertEqual(layout.ring.last, .wandCodexNewChat, "New Codex chat at noon")
+            XCTAssertTrue(clockwiseNeighbours(layout, .clipboardWheelControl, .wandCodexNewChat), "Copy and Paste to the upper left")
+            XCTAssertTrue(clockwiseNeighbours(layout, .wandCodexNewChat, .wandSpace), "Space beside it")
+            XCTAssertTrue(clockwiseNeighbours(layout, .modePickerEntry, .frontmostAppModeSelector), "Current App just left of Utility")
             XCTAssertEqual(layout.ringIndex(of: .wandSpace), 0)
-            XCTAssertEqual(layout.ringIndex(of: .wandHandwriting), 7)
-            XCTAssertEqual(layout.ringIndex(of: .wandLevels), 9)
+            XCTAssertEqual(layout.ringIndex(of: .wandHandwriting), 8)
+            XCTAssertEqual(layout.ringIndex(of: .wandLevels), 7)
             XCTAssertFalse(layout.contains(PhysicalCell(rawValue: 8)!))
         }
     }
@@ -231,15 +231,15 @@ final class WandGroupedLayoutTests: XCTestCase {
         XCTAssertEqual(ModeHUDCopy.wandDoubleClickCloseHint, "Double click to close")
     }
 
-    // MARK: New Codex chat in Screenshot's place (Ethan, 2026-10-30)
+    // MARK: Wand Home ring and New Codex chat
 
-    func testNewCodexChatTakesScreenshotsExactRingPosition() {
+    func testWandHomePlacesDrawToTextAtNineAndNewCodexChatAtNoon() {
         for frontmost in [AppSpecificTarget.chrome, .vsCode, .codex, nil] {
             let home = coordinator(frontmost)
             let layout = home.wandRadialLayout
             XCTAssertEqual(layout.ring.count, 12, "twelve home ring cards")
             XCTAssertEqual(layout.ring, WandRingOrder.home)
-            XCTAssertEqual(layout.ringIndex(of: .wandCodexNewChat), 8, "9 o'clock, where Screenshot was")
+            XCTAssertEqual(layout.ringIndex(of: .wandCodexNewChat), 11, "12 o'clock")
             XCTAssertFalse(layout.contains(.screenshotToggle), "no Screenshot card on the wand home")
             XCTAssertEqual(layout.cells.filter { $0 == .wandCodexNewChat }.count, 1, "one New Codex chat card")
             XCTAssertNil(home.wandAdjustableControl(for: .wandCodexNewChat), "a one-press action")
@@ -247,8 +247,8 @@ final class WandGroupedLayoutTests: XCTestCase {
         // One, two and eleven o'clock are the frequent editing targets.
         let expected: [PhysicalCell: Int] = [.wandSpace: 0, PhysicalCell(rawValue: 7)!: 1,
             .youtubeScrubWheelControl: 2, .modeExit: 3, .keysModeEntry: 4, .modePickerEntry: 5,
-            .wandPlayPause: 6, .wandHandwriting: 7, .wandLevels: 9,
-            .clipboardWheelControl: 10, .frontmostAppModeSelector: 11]
+            .frontmostAppModeSelector: 6, .wandLevels: 7, .wandHandwriting: 8,
+            .wandPlayPause: 9, .clipboardWheelControl: 10, .wandCodexNewChat: 11]
         let layout = coordinator(.chrome).wandRadialLayout
         for (cell, index) in expected { XCTAssertEqual(layout.ringIndex(of: cell), index, "\(cell)") }
     }

@@ -357,11 +357,10 @@ final class WandPersistentControlTests:XCTestCase {
         XCTAssertNil(control.pinnedReviewCell)
     }
 
-    func testPlayPauseIsAlwaysRightOfUtilityAndOnlyActsOnceOnRelease() {
+    func testPlayPauseAtTenOnlyActsOnceOnRelease() {
         XCTAssertNil(PhysicalCell(rawValue:15),"not a physical mouse button")
         let ring=target.wandRadialLayout.ring
-        XCTAssertEqual(ring.firstIndex(of:.wandPlayPause),ring.firstIndex(of:.modePickerEntry).map{$0+1},
-                       "Play/Pause sits immediately after Utility, clockwise round the wheel")
+        XCTAssertEqual(ring.firstIndex(of:.wandPlayPause),9,"Play/Pause at ten o'clock")
         XCTAssertFalse(PhysicalCell.wandRows(source:.corsair,legend:[]).joined().contains(.wandPlayPause))
         XCTAssertFalse(PhysicalCell.wandRows(source:.razer,legend:[]).joined().contains(.wandPlayPause))
         select(.wandPlayPause)

@@ -60,9 +60,9 @@ final class WandSlowAimingTests: XCTestCase {
 
     // MARK: Ethan's skipped card
     // Same physical path through 1, 12 and 11 o'clock. Space and Clipboard
-    // now flank the app. The Utility page still checks the original neighbours.
+    // now flank New Codex chat. The Utility page still checks the original neighbours.
 
-    func testASlowLeftTurnFromSpaceShowsTheAppCardBeforeClipboard() {
+    func testASlowLeftTurnFromSpaceShowsNewChatBeforeClipboard() {
         for frontmost in [AppSpecificTarget.chrome, .vsCode] {
             let layout = coordinator(frontmost).wandRadialLayout
             var nav = WandRadialNavigator(layout: layout, start: .wandSpace)!
@@ -70,10 +70,10 @@ final class WandSlowAimingTests: XCTestCase {
             XCTAssertLessThan(run.smallestRadius, tuning.reachDegrees,
                               "\(frontmost): the turn cuts inside the ring, where the card used to freeze")
             XCTAssertGreaterThan(run.smallestRadius, tuning.centerReturnDegrees, "\(frontmost): never back to the centre")
-            XCTAssertEqual(run.visited, [.wandSpace, .frontmostAppModeSelector, .clipboardWheelControl],
-                           "\(frontmost): Space, then the app card, then Copy/Paste")
-            XCTAssertGreaterThanOrEqual(run.samples[.frontmostAppModeSelector] ?? 0, 4,
-                                        "\(frontmost): the app card stays long enough to stop on")
+            XCTAssertEqual(run.visited, [.wandSpace, .wandCodexNewChat, .clipboardWheelControl],
+                           "\(frontmost): Space, then New Codex chat, then Copy/Paste")
+            XCTAssertGreaterThanOrEqual(run.samples[.wandCodexNewChat] ?? 0, 4,
+                                        "\(frontmost): New Codex chat stays long enough to stop on")
         }
     }
 
@@ -83,21 +83,21 @@ final class WandSlowAimingTests: XCTestCase {
         drive(&nav, dx: -0.4, dy: 0.09, samples: 17)
         XCTAssertEqual(nav.focusedCell, .clipboardWheelControl)
         let back = drive(&nav, dx: 0.4, dy: -0.09, samples: 17)
-        XCTAssertEqual(back.visited, [.clipboardWheelControl, .frontmostAppModeSelector, .wandSpace])
-        XCTAssertGreaterThanOrEqual(back.samples[.frontmostAppModeSelector] ?? 0, 4)
+        XCTAssertEqual(back.visited, [.clipboardWheelControl, .wandCodexNewChat, .wandSpace])
+        XCTAssertGreaterThanOrEqual(back.samples[.wandCodexNewChat] ?? 0, 4)
     }
 
-    func testStoppingOnTheAppCardKeepsIt() {
+    func testStoppingOnNewChatKeepsIt() {
         let layout = coordinator(.chrome).wandRadialLayout
         var nav = WandRadialNavigator(layout: layout, start: .wandSpace)!
         var turned = 0
-        while nav.focusedCell != .frontmostAppModeSelector, turned < 30 {
+        while nav.focusedCell != .wandCodexNewChat, turned < 30 {
             nav.apply(deltaX: -0.4 + tremor(), deltaY: 0.09 + tremor())
             turned += 1
         }
-        XCTAssertEqual(nav.focusedCell, .frontmostAppModeSelector)
+        XCTAssertEqual(nav.focusedCell, .wandCodexNewChat)
         let still = drive(&nav, dx: 0, dy: 0, samples: 60)
-        XCTAssertEqual(still.visited, [.frontmostAppModeSelector], "a held-still wand stays where it stopped")
+        XCTAssertEqual(still.visited, [.wandCodexNewChat], "a held-still wand stays where it stopped")
     }
 
     func testAnUnchangedReadingCannotContinueABatchedTurn() {
@@ -107,7 +107,7 @@ final class WandSlowAimingTests: XCTestCase {
         // readings can contain exactly the same cumulative position.
         nav.apply(deltaX: -7, deltaY: 2.56)
         let stopped = nav.focusedCell
-        XCTAssertEqual(stopped, .frontmostAppModeSelector)
+        XCTAssertEqual(stopped, .wandCodexNewChat)
         for _ in 0..<20 {
             XCTAssertFalse(nav.apply(deltaX: 0, deltaY: 0))
             XCTAssertEqual(nav.focusedCell, stopped, "unchanged input must not replay a pending selection")
@@ -177,7 +177,7 @@ final class WandSlowAimingTests: XCTestCase {
         let layout = coordinator(.chrome).wandRadialLayout
         var nav = WandRadialNavigator(layout: layout, start: .switchApp)!
         // Up toward 8°, bending right toward 40°, then straight up: the
-        // reach finally happens at about 17°, just past the app card's own
+        // reach finally happens at about 17°, just past New Codex chat's own
         // sector but inside its edge hysteresis.
         let path = Array(repeating: 8.0, count: 8) + Array(repeating: 40.0, count: 5) + Array(repeating: 0.0, count: 4)
         var shown: PhysicalCell?
@@ -204,8 +204,8 @@ final class WandSlowAimingTests: XCTestCase {
             shown = aim
             stickBeforeReach = WandRadialLayout.angle(x: nav.positionX, y: nav.positionY) * 180 / .pi
         }
-        XCTAssertGreaterThan(stickBeforeReach, 15, "the raw stick was already past the app card's sector")
-        XCTAssertEqual(nav.focusedCell, .frontmostAppModeSelector, "yet the wand chose what it showed")
+        XCTAssertGreaterThan(stickBeforeReach, 15, "the raw stick was already past New Codex chat's sector")
+        XCTAssertEqual(nav.focusedCell, .wandCodexNewChat, "yet the wand chose what it showed")
 
         var decisive = WandRadialNavigator(layout: layout, start: .switchApp)!
         let utility = 30 * Double.pi / 180 - 0.05
@@ -267,7 +267,7 @@ final class WandSlowAimingTests: XCTestCase {
         XCTAssertEqual(nav.focusedCell, .appSpecificModeSelector)
         XCTAssertLessThan(deepest, tuning.reachDegrees, "the stick was drifting toward the centre")
         let sideways = parts(last)
-        XCTAssertLessThan(sideways.along, -0.7, "just before the switch it leans hard toward the app card")
+        XCTAssertLessThan(sideways.along, -0.7, "just before the switch it leans hard toward New Codex chat")
         XCTAssertLessThan(abs(sideways.inward), abs(sideways.along) * 0.1, "not toward the centre it drifted toward")
 
         var returning = WandRadialNavigator(layout: layout, start: .extraUtilitiesSelector)!
@@ -336,24 +336,24 @@ final class WandSlowAimingControllerTests: XCTestCase {
         control.handle(.init(.open, id: "open-0001-wand"))
     }
 
-    func testAnUnheldSlowTurnFromSpaceStopsOnTheAppCardAndUsesIt() {
+    func testAnUnheldSlowTurnFromLevelsStopsOnTheAppCardAndUsesIt() {
         let layout = target.wandRadialLayout
-        let space = WandRadialNavigator.restingPosition(of: .wandSpace, in: layout)
+        let levels = WandRadialNavigator.restingPosition(of: .wandLevels, in: layout)
         let hover = "hover-0001-wand"
         control.handle(.init(.hover, id: hover))
-        control.handle(.init(.motion, id: hover, sequence: 1, x: space.x, y: space.y))
-        XCTAssertEqual(control.focusedCell, .wandSpace)
-        var visited = [PhysicalCell.wandSpace]
-        var offset = space
+        control.handle(.init(.motion, id: hover, sequence: 1, x: levels.x, y: levels.y))
+        XCTAssertEqual(control.focusedCell, .wandLevels)
+        var visited = [PhysicalCell.wandLevels]
+        var offset = levels
         var sequence = 1
         while control.focusedCell != .frontmostAppModeSelector, sequence < 40 {
             sequence += 1
             clock.advance(by: 0.03)
-            offset = (x: offset.x - 0.4, y: offset.y + 0.09)
+            offset = (x: offset.x + 0.30, y: offset.y + 0.26)
             control.handle(.init(.motion, id: hover, sequence: sequence, x: offset.x, y: offset.y))
             if let cell = control.focusedCell, visited.last != cell { visited.append(cell) }
         }
-        XCTAssertEqual(visited, [.wandSpace, .frontmostAppModeSelector], "the app card, not Copy/Paste")
+        XCTAssertEqual(visited, [.wandLevels, .frontmostAppModeSelector], "from Levels to Current App without skipping to Utility")
         // Ethan stops there; a few more identical samples change nothing.
         for _ in 0..<5 {
             sequence += 1

@@ -48,7 +48,7 @@ final class WandYouTubePlayPauseTests: XCTestCase {
                        "Utility's Copy keeps its place and width")
         let home = coordinator().wandRadialLayout
         let sideways = home.ring.indices.filter { home.facesSideways(ring: $0) }.map { home.ring[$0] }
-        XCTAssertEqual(sideways, [.youtubeScrubWheelControl, .wandCodexNewChat], "3 and 9 o'clock")
+        XCTAssertEqual(sideways, [.youtubeScrubWheelControl, .wandHandwriting], "3 and 9 o'clock")
     }
 
     func testChromePutsItDirectlyBeyondItsOwnTwoTimes() throws {
