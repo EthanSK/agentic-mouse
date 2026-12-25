@@ -155,17 +155,34 @@ final class WandGroupedLayoutTests: XCTestCase {
         if let index = layout.ringIndex(of: side) {
             XCTAssertGreaterThan(layout.direction(at: index).x, 0.9, "The Codex side pane opens on the right")
         }
-        XCTAssertTrue(clockwiseNeighbours(layout, CodexMode.responseSpeedWheelCell, CodexMode.reasoningEffortWheelCell))
+        XCTAssertTrue(clockwiseNeighbours(layout, CodexMode.reasoningEffortWheelCell, CodexMode.responseSpeedWheelCell))
         XCTAssertTrue(clockwiseNeighbours(layout, PhysicalCell(rawValue: 11)!, PhysicalCell(rawValue: 12)!), "voice pair")
         XCTAssertEqual(layout.ring.count, 10)
+    }
+
+    func testCodexWandTargetsAcrossNoon() throws {
+        let layout = coordinator(.codex, open: [2]).wandRadialLayout
+        let targets: [(Double, Double, PhysicalCell)] = [
+            (-0.59, -0.81, CodexMode.chatHistoryWheelCell),
+            (0, -1, CodexMode.pinToggleCell),
+            (0.59, -0.81, CodexMode.reasoningEffortWheelCell),
+            (0.95, -0.31, CodexMode.responseSpeedWheelCell),
+            (0.95, 0.31, CodexModeAction.openSideChat.cell)
+        ]
+        for (x, y, cell) in targets {
+            var nav = try XCTUnwrap(WandRadialNavigator(layout: layout, start: .frontmostAppModeSelector))
+            for _ in 0..<14 { nav.apply(deltaX: 0.5 * x, deltaY: 0.5 * y) }
+            XCTAssertEqual(nav.focusedCell, cell)
+        }
+        XCTAssertEqual(Set(layout.ring).count, 10)
     }
 
     func testAimingStraightUpInCodexPinsOnceAndLeavesTheMiceAlone() throws {
         let target = coordinator(.codex, open: [2])
         let layout = target.wandRadialLayout
-        XCTAssertEqual(Array(layout.ring.suffix(4)), [
+        XCTAssertEqual(Array(layout.ring.suffix(5)), [
             CodexModeAction.closeTab.cell, CodexModeAction.pasteVoiceCommand.cell,
-            CodexModeAction.toggleVoiceMode.cell, CodexModeAction.togglePin.cell
+            CodexModeAction.toggleVoiceMode.cell, CodexMode.chatHistoryWheelCell, CodexModeAction.togglePin.cell
         ])
         var nav = try XCTUnwrap(WandRadialNavigator(layout: layout, start: .frontmostAppModeSelector))
         for _ in 0..<14 { nav.apply(deltaX: 0, deltaY: -0.5) }

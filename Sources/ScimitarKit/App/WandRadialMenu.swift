@@ -342,13 +342,13 @@ public enum WandRingOrder {
     // Keep the wand's established semantic order when Ethan rearranges mouse
     // buttons: fixed cell numbers would silently move different actions here.
     public static let codex: [PhysicalCell] = [
-        CodexMode.responseSpeedWheelCell, CodexMode.reasoningEffortWheelCell,
+        // Ethan reaches upwards most easily. Flank Pin at noon with
+        // Chat selection on its left, then Effort and Speed on its right.
+        CodexMode.reasoningEffortWheelCell, CodexMode.responseSpeedWheelCell,
         CodexModeAction.openSideChat.cell, CodexModeAction.pressEnter.cell,
-        CodexModeAction.newTask.cell, CodexMode.chatHistoryWheelCell,
-        // Put Pin/Unpin at noon, the easiest reach. Keep the other
-        // three actions in order and the side chat on the right.
-        CodexModeAction.closeTab.cell, CodexModeAction.pasteVoiceCommand.cell,
-        CodexModeAction.toggleVoiceMode.cell, CodexModeAction.togglePin.cell,
+        CodexModeAction.newTask.cell, CodexModeAction.closeTab.cell,
+        CodexModeAction.pasteVoiceCommand.cell, CodexModeAction.toggleVoiceMode.cell,
+        CodexMode.chatHistoryWheelCell, CodexModeAction.togglePin.cell,
     ]
 
     public static func order(page: ModePickerPage, isHome: Bool, appTarget: AppSpecificTarget?) -> [PhysicalCell]? {
