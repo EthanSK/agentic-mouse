@@ -42,13 +42,17 @@ public final class StatusItemController {
     }
 
     private let statusItem: NSStatusItem
-    private let gridIcon: NSImage? = {
-        guard let url = Bundle.main.url(forResource: "StatusIconTemplate", withExtension: "png"),
-              let image = NSImage(contentsOf: url) else { return nil }
+    private let mouseIcon = StatusItemController.loadMenuBarIcon(
+        from: Bundle.main.url(forResource: "StatusIconTemplate", withExtension: "png")
+    )
+
+    static func loadMenuBarIcon(from url: URL?) -> NSImage? {
+        guard let url, let image = NSImage(contentsOf: url) else { return nil }
         image.size = NSSize(width: 22, height: 18)
         image.isTemplate = true
         return image
-    }()
+    }
+
     private var status = Status()
 
     public var onToggleMode: (() -> Void)?
@@ -88,11 +92,11 @@ public final class StatusItemController {
 
     private func configureButton() {
         guard let button = statusItem.button else { return }
-        Self.configureButton(button, gridIcon: gridIcon, status: status)
+        Self.configureButton(button, mouseIcon: mouseIcon, status: status)
     }
 
-    static func configureButton(_ button: NSStatusBarButton, gridIcon: NSImage?, status: Status) {
-        button.image = gridIcon ?? NSImage(systemSymbolName: "circle.grid.3x3.fill", accessibilityDescription: "Agentic Mouse")
+    static func configureButton(_ button: NSStatusBarButton, mouseIcon: NSImage?, status: Status) {
+        button.image = mouseIcon ?? NSImage(systemSymbolName: "computermouse", accessibilityDescription: "Agentic Mouse")
         button.image?.accessibilityDescription = status.activeModeName.map { "\($0) active" } ?? "Agentic Mouse"
         button.contentTintColor = status.isModeActive ? .controlAccentColor : nil
         // The menu bar tooltip can stay over other apps after the pointer leaves.
