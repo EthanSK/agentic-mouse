@@ -105,6 +105,13 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
         if isVisible {reconcilePanels(show:true)}
     }
 
+    // Receiver asks AppKit which window accepts the original press. Only
+    // our live Wand panels qualify. Empty space still belongs to the desktop.
+    public var movableWindowNumbers: [Int] {
+        guard source == .wand, wandMovable else {return []}
+        return panels.values.compactMap { $0.panel.isVisible ? $0.panel.windowNumber : nil }
+    }
+
     private func installDrop(on panel: HUDPanel) {
         guard source == .wand, wandMovable else {panel.onWandDrop = nil; return}
         panel.wandHit = { [weak self] point in
@@ -408,6 +415,7 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
     }
 
     private func position(_ instance: PanelInstance, on screen: NSScreen) {
+        guard !instance.panel.movingWand else { return }
         instance.hostingView.layoutSubtreeIfNeeded()
         let size = instance.hostingView.fittingSize
         let visible = screen.visibleFrame

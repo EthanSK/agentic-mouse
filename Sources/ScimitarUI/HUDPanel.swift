@@ -65,24 +65,27 @@ final class HUDPanel: NSPanel {
     var onWandDrop: ((_ reset: Bool) -> Void)? {
         didSet { ignoresMouseEvents = onWandDrop == nil || wandHit != nil; grab = nil }
     }
-    private var grab: (offset: NSPoint, origin: NSPoint)?
+    private var grab: (offset: NSPoint, origin: NSPoint, reset: Bool, moved: Bool)?
+    var movingWand: Bool { grab != nil }
     override func sendEvent(_ event: NSEvent) {
         guard let finish = onWandDrop else { super.sendEvent(event); return }
         switch event.type {
         case .leftMouseDown:
-            if event.clickCount == 2 { grab = nil; finish(true) }
-            else { grab = (event.locationInWindow, frame.origin) }
+            // The second press may be the start of a tap-then-hold drag.
+            // Ethan only wants a reset after a stationary double-click.
+            grab = (event.locationInWindow, frame.origin, event.clickCount == 2, false)
         case .leftMouseDragged:
             guard let grab else { return }
             let p = convertPoint(toScreen: event.locationInWindow)
             let next = NSPoint(x:p.x - grab.offset.x, y:p.y - grab.offset.y)
-            if frame.origin != grab.origin || hypot(next.x - grab.origin.x, next.y - grab.origin.y) > 2 {
+            if grab.moved || hypot(next.x - grab.origin.x, next.y - grab.origin.y) > 2 {
+                self.grab?.moved = true
                 setFrameOrigin(next)
             }
         case .leftMouseUp:
-            let start = grab?.origin
+            let completed = grab
             grab = nil
-            if let start, frame.origin != start { finish(false) }
+            if let completed, completed.moved || completed.reset { finish(!completed.moved) }
             updateWandHit(at:NSEvent.mouseLocation)
         default: super.sendEvent(event)
         }

@@ -49,6 +49,18 @@ final class WandHUDPlacementTests:XCTestCase {
         try send(.leftMouseDown,90,90);try send(.leftMouseUp,90,90)
         try send(.leftMouseDown,90,90,2);try send(.leftMouseUp,90,90,2)
         XCTAssertEqual(drops,[false,true])
+        let next=panel.frame.origin
+        try send(.leftMouseDown,90,90,2)
+        XCTAssertEqual(drops,[false,true], "The second down cannot recenter the panel")
+        try send(.leftMouseDragged,50,130,2)
+        XCTAssertEqual(panel.frame.origin,NSPoint(x:next.x-40,y:next.y+40))
+        try send(.leftMouseUp,90,90,2)
+        XCTAssertEqual(drops,[false,true,false])
+        try send(.leftMouseDown,90,90,2)
+        try send(.leftMouseDragged,93,90,2)
+        try send(.leftMouseDragged,87,90,2)
+        try send(.leftMouseUp,90,90,2)
+        XCTAssertEqual(drops.last,false,"Dragging back to the start must not count as a reset")
         XCTAssertFalse(panel.canBecomeKey || panel.canBecomeMain || panel.isVisible)
         panel.onWandDrop = nil
         XCTAssertTrue(panel.ignoresMouseEvents)

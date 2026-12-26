@@ -2206,7 +2206,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // and the open HUD's centre already says "Double click to close"
             // (2026-10-30). A second floating capsule over the HUD footer would
             // repeat it on top of the footer, so the open HUD owns it alone.
-            WandContextSender.send(active:active,releasedAdjustment:active ? persistent?.releasedAdjustmentID:nil,appMode:active && coordinator?.page == .appSpecific ? coordinator?.appSpecificTarget?.rawValue : nil,reviewMode:active ? persistent?.reviewMode : nil,reviewSelection:selected,screenshotActive:self.mouseCommandsAllowed && self.selectedAreaScreenshotController.isCapturing,switchAppAdjusting:self.mouseCommandsAllowed && AXIsProcessTrusted() && self.wandHeldKeys.isSwitchAppHeld && persistent?.switchAppAdjusting == true)
+            WandContextSender.send(active:active,movableWindows:self.modeHUDPresenters[.wand]?.movableWindowNumbers ?? [],releasedAdjustment:active ? persistent?.releasedAdjustmentID:nil,appMode:active && coordinator?.page == .appSpecific ? coordinator?.appSpecificTarget?.rawValue : nil,reviewMode:active ? persistent?.reviewMode : nil,reviewSelection:selected,screenshotActive:self.mouseCommandsAllowed && self.selectedAreaScreenshotController.isCapturing,switchAppAdjusting:self.mouseCommandsAllowed && AXIsProcessTrusted() && self.wandHeldKeys.isSwitchAppHeld && persistent?.switchAppAdjusting == true)
         }
         wandPersistentController = persistent
     }
