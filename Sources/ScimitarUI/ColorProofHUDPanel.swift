@@ -142,6 +142,11 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
         model.smoothHUDSelection = enabled
     }
 
+    public func setWandNatureTrail(_ enabled: Bool) {
+        guard source == .wand, model.wandNatureTrail != enabled else { return }
+        model.wandNatureTrail = enabled
+    }
+
     public func setWandTrailIntensity(_ level: Int) {
         guard source == .wand, model.wandTrailIntensity != level else { return }
         model.wandTrailIntensity = level

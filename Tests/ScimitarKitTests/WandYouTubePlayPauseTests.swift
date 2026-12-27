@@ -153,6 +153,20 @@ final class WandYouTubePlayPauseTests: XCTestCase {
 
 /// The Wand Receiver's Debug switch for the colours, on the existing channel.
 final class WandHUDAppearanceTests: XCTestCase {
+    func testNatureDecorationIsOptInAndIndependentOfNavigation() throws {
+        let base = #"{"command":"agentic_mouse_wand_control","version":1,"phase":"appearance","newColors":true,"aimPercent":125,"trailIntensity":3,"smoothHUDSelection":true"#
+        let prefix = base + #","natureTrail":"#
+        let legacy = WandHUDAppearanceCommand(newColors: true, aimPercent: 125, trailIntensity: 3, smoothHUDSelection: true)
+        XCTAssertFalse(legacy.natureTrail)
+        XCTAssertEqual(try decode(base + "}"), legacy)
+        XCTAssertEqual(try decode(prefix + "false}"), legacy)
+        XCTAssertEqual(try decode(prefix + "true}"), .init(newColors: true, aimPercent: 125, trailIntensity: 3,
+                                                         smoothHUDSelection: true, natureTrail: true))
+        for invalid in ["1", "0", "null", #""true""#] {
+            XCTAssertThrowsError(try decode(prefix + invalid + "}"))
+        }
+    }
+
     func testSmoothHUDSelectionIsOptInAndRequiresARealBoolean() throws {
         let base = #"{"command":"agentic_mouse_wand_control","version":1,"phase":"appearance","newColors":false,"aimPercent":125,"keepFollowUpsOpen":true,"movable":true"#
         let prefix = base + #","smoothHUDSelection":"#

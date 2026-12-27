@@ -45,6 +45,7 @@ final class ModeHUDViewModel: ObservableObject {
     @Published var wandUsesNewColors = true
     @Published var wandTrailIntensity = 0
     @Published var smoothHUDSelection = false
+    @Published var wandNatureTrail = false
     var wandTrailEffects: Bool { wandTrailIntensity > 0 }
     /// Continuous centre angle of the outlined ring card. It is unwrapped
     /// against the previous one so a move between the last and first card

@@ -55,6 +55,13 @@ struct WandRadialWheel: View {
         let glass = WandCardGlass.isOn(native: usesNativeGlass, reduceTransparency: reduceTransparency,
                                        increasedContrast: contrast == .increased)
         ZStack {
+            if usesNativeGlass, model.isActive, model.wandNatureTrail {
+                WandHUDIvy(reduceMotion: reduceMotion)
+                    .equatable()
+                    .frame(width: geometry.size, height: geometry.size)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             // Exactly the cards drawn below, so no gutter or corner is backed.
             if glass, #available(macOS 26.0, *) {
                 WandLiquidGlassCards(cards: glassCards(center: drawsCenter, ring: drawnRing, outer: drawnOuter,
@@ -76,7 +83,7 @@ struct WandRadialWheel: View {
                 .animation(WandFanOut.animation(opening: open != nil, reduceMotion: reduceMotion), value: open)
             }
             if let center = geometry.layout.center, let item = item(for: center), let card = plan.center {
-                WandRadialCard(model: model, item: item,
+                WandRadialCard(look: WandCardLook(model, cell: item.cell), item: item,
                                shape: .disc(WandCenterDiscShape(radius: WandWheelMetrics.centerRadius)),
                                text: card.text, wheelCenter: geometry.center, artworkFrame: geometry.centerBounds,
                                reduceMotion: reduceMotion, liveMotif: usesNativeGlass, isGlass: glass,
@@ -87,7 +94,7 @@ struct WandRadialWheel: View {
             }
             ForEach(Array(geometry.layout.ring.enumerated()), id: \.element) { index, cell in
                 if let item = item(for: cell), index < plan.ring.count {
-                    WandRadialCard(model: model, item: item,
+                    WandRadialCard(look: WandCardLook(model, cell: item.cell), item: item,
                                    shape: .wedge(WandWedgeShape(wedge: geometry.wedge(at: index))),
                                    text: plan.ring[index].text, wheelCenter: geometry.center,
                                    artworkFrame: geometry.bounds(at: index),
@@ -102,7 +109,7 @@ struct WandRadialWheel: View {
             ForEach(drawnOuter, id: \.self) { index in
                 let card = geometry.layout.outer[index]
                 if let item = item(for: card.cell) {
-                    WandFanCard(model: model, item: item, fan: geometry.fanOut(at: index), isOpen: card.parent == open,
+                    WandFanCard(look: WandCardLook(model, cell: item.cell), item: item, fan: geometry.fanOut(at: index), isOpen: card.parent == open,
                                 picture: Self.entry(for: item, in: geometry.layout).icons,
                                 text: index < plan.outer.count ? plan.outer[index].text : nil,
                                 wheelCenter: geometry.center, artworkFrame: geometry.outerBounds(at: index),
@@ -319,6 +326,39 @@ private struct WandFollowUpArc: Shape {
     }
 }
 
+/// The highlight and powder follow every sample. A card only needs the
+/// visible state for that card. In particular, leaning within one wedge
+/// shouldn't rebuild the titles, glass fills or motifs on the whole wheel.
+struct WandCardLook: Equatable {
+    let source: MouseSource
+    let presentationStyle: ModeHUDPresentationStyle
+    let accent: ScimitarKit.RGBColor
+    let wandUsesNewColors: Bool
+    let selected: Bool
+    let reviewSelected: Bool
+    let hovered: Bool
+    let wandShowingFollowUps: Bool
+    let wandShowsTouchHint: Bool
+    let icon: NSImage?
+    let frontmostIcon: NSImage?
+    let previousAppIcons: [NSImage]
+
+    init(_ model: ModeHUDViewModel, cell: PhysicalCell) {
+        source = model.source
+        presentationStyle = model.presentationStyle
+        accent = model.accent
+        wandUsesNewColors = model.wandUsesNewColors
+        selected = model.selection?.cell == cell
+        reviewSelected = model.wandReviewSelection == cell
+        hovered = model.isActive && model.pointerFocus?.cell == cell
+        wandShowingFollowUps = model.wandShowingFollowUps
+        wandShowsTouchHint = model.wandShowsTouchHint
+        icon = model.appIcons[cell]
+        frontmostIcon = model.appIcons[.frontmostAppModeSelector]
+        previousAppIcons = model.previousAppIcons
+    }
+}
+
 /// A wheel card's shape: the centre disc or one ring wedge.
 enum WandCardShape: InsettableShape {
     case disc(WandCenterDiscShape)
@@ -369,7 +409,7 @@ enum WandCardPalette {
 /// own card. SwiftUI hands it each step of the one spring, and the card, its
 /// picture and its words all follow that number.
 private struct WandFanCard: View, Animatable {
-    let model: ModeHUDViewModel
+    let look: WandCardLook
     let item: ModeHUDLegendItem
     let fan: WandFanOut
     let picture: [WandCardIcon]
@@ -381,9 +421,9 @@ private struct WandFanCard: View, Animatable {
     let isGlass: Bool
     var animatableData: Double
 
-    init(model: ModeHUDViewModel, item: ModeHUDLegendItem, fan: WandFanOut, isOpen: Bool, picture: [WandCardIcon],
+    init(look: WandCardLook, item: ModeHUDLegendItem, fan: WandFanOut, isOpen: Bool, picture: [WandCardIcon],
          text: WandCardText?, wheelCenter: CGPoint, artworkFrame: CGRect, reduceMotion: Bool, liveMotif: Bool, isGlass: Bool) {
-        self.model = model
+        self.look = look
         self.item = item
         self.fan = fan
         // A closed piece shows what the action is. How to move the wand for it
@@ -400,7 +440,7 @@ private struct WandFanCard: View, Animatable {
 
     var body: some View {
         let wedge = fan.wedge(at: animatableData)
-        WandRadialCard(model: model, item: item, shape: .wedge(WandWedgeShape(wedge: wedge)), text: text,
+        WandRadialCard(look: look, item: item, shape: .wedge(WandWedgeShape(wedge: wedge)), text: text,
                        wheelCenter: wheelCenter, artworkFrame: artworkFrame, reduceMotion: reduceMotion,
                        liveMotif: liveMotif, isGlass: isGlass,
                        folding: WandCardFolding(openness: animatableData, wedge: wedge, card: fan.card, picture: picture))
@@ -417,7 +457,7 @@ private struct WandCardFolding {
 }
 
 private struct WandRadialCard: View {
-    @ObservedObject var model: ModeHUDViewModel
+    let look: WandCardLook
     let item: ModeHUDLegendItem
     let shape: WandCardShape
     /// Planned whole-word lines, relative to the wheel centre.
@@ -436,15 +476,15 @@ private struct WandRadialCard: View {
 
     /// Home used the mouse map's faint tiles while every other page used full
     /// ones. The new colours give all of the wand's pages one look.
-    private var style: ModeHUDPresentationStyle { model.wandUsesNewColors ? .boldOpaque : model.presentationStyle }
+    private var style: ModeHUDPresentationStyle { look.wandUsesNewColors ? .boldOpaque : look.presentationStyle }
 
     var body: some View {
-        let selected = item.cell == model.selection?.cell
-        let colors = WandCardPalette.colors(for: item, modeAccent: model.accent, style: style,
-                                            usesNewColors: model.wandUsesNewColors)
+        let selected = look.selected
+        let colors = WandCardPalette.colors(for: item, modeAccent: look.accent, style: style,
+                                            usesNewColors: look.wandUsesNewColors)
         let border = ModeHUDCardBorderTreatment(isSelected: selected, isModeNavigation: item.destinationModeAccent != nil)
         let isReview = item.cell.wandReviewMode != nil
-        let reviewSelected = model.wandReviewSelection == item.cell
+        let reviewSelected = look.reviewSelected
         let fill = reviewSelected ? Color(wheel: item.accent)
             : (isReview ? Color(red: 0.055, green: 0.075, blue: 0.10) : Color(wheel: colors.fill))
         let foreground = reviewSelected ? Color.black : (isReview ? Color.white : Color(wheel: colors.foreground))
@@ -452,7 +492,7 @@ private struct WandRadialCard: View {
 
         // The locked review card stays solid: it is the one that must stand out.
         let glass = isGlass && !reviewSelected && style == .boldOpaque
-        let icon = model.appIcons[item.cell]
+        let icon = look.icon
         // An app's picture sits just inside the glass edge, as if under it.
         let picture = glass ? shape.inset(by: WandCardGlass.pictureInset) : shape
         // A full-strength border would cover the glass edge. The selected
@@ -498,7 +538,7 @@ private struct WandRadialCard: View {
                     .shadow(color: Color(wheel: item.accent).opacity(0.6), radius: 6)
             }
             if item.cell.wandAwaitsNextAction, case .wedge(let sector) = shape {
-                let visible = model.wandShowingFollowUps
+                let visible = look.wandShowingFollowUps
                 WandFollowUpArc(wedge: sector.wedge, length: reduceMotion ? 18 : (!visible ? 32 : selected ? 24 : 12))
                     .stroke(foreground, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .opacity(visible ? (selected ? 1 : 0.4) : 0)
@@ -522,7 +562,7 @@ private struct WandRadialCard: View {
     /// the fill and app artwork and below the border, words and arrows, and it
     /// rides inside the card's own lift.
     private func motif(ink: WandMotifInk) -> some View {
-        let hovered = model.isActive && model.pointerFocus?.cell == item.cell
+        let hovered = look.hovered
         // Built once for the open card and faded in as it arrives. Following
         // the fan would rebuild its layers on every frame.
         let resting = folding.map { WandCardShape.wedge(WandWedgeShape(wedge: $0.card)) } ?? shape
@@ -531,8 +571,8 @@ private struct WandRadialCard: View {
                 WandMotifBackdrop(content: .card(.card(for: item), shape: resting, frame: artworkFrame, wheelCenter: wheelCenter,
                                                  textRotation: CGFloat(text?.rotation ?? 0), ink: ink,
                                                  // Already loaded for the app's own card, so nothing is looked up.
-                                                 appIcon: model.appIcons[.frontmostAppModeSelector],
-                                                 previousAppIcons: model.previousAppIcons), live: liveMotif)
+                                                 appIcon: look.frontmostIcon,
+                                                 previousAppIcons: look.previousAppIcons), live: liveMotif)
                     .frame(width: artworkFrame.width, height: artworkFrame.height)
                     .position(x: artworkFrame.midX, y: artworkFrame.midY)
                     .transition(.opacity)
@@ -567,10 +607,10 @@ private struct WandRadialCard: View {
     private func spokenLabel(_ text: WandCardText) -> String {
         var parts: [String] = []
         if let header, !header.isEmpty { parts.append(header) }
-        parts.append(WandRadialWheel.spokenTitle(for: item, on: model.source))
+        parts.append(WandRadialWheel.spokenTitle(for: item, on: look.source))
         // The way out stays spoken while the touch hint covers it.
         if text.labelStyle == .caption, text.label.text == ModeHUDCopy.wandDoubleClickCloseHint { parts.append(text.label.text) }
-        if model.wandShowingFollowUps && item.cell.wandAwaitsNextAction { parts.append("Keeps the HUD open") }
+        if look.wandShowingFollowUps && item.cell.wandAwaitsNextAction { parts.append("Keeps the HUD open") }
         if showsTouchHint { parts.append(ModeHUDCopy.wandTouchHint) }
         return parts.filter { !$0.isEmpty }.joined(separator: ". ")
     }
@@ -592,7 +632,7 @@ private struct WandRadialCard: View {
                     .minimumScaleFactor(0.6)
                     .frame(width: 72)
             } else {
-                WandCardIconRow(icons: folding.picture, height: WandFanOut.pictureHeight, appIcon: model.appIcons[item.cell])
+                WandCardIconRow(icons: folding.picture, height: WandFanOut.pictureHeight, appIcon: look.icon)
             }
         }
         .foregroundStyle(foreground)
@@ -640,7 +680,7 @@ private struct WandRadialCard: View {
             }
             Group {
                 if text.labelStyle == .symbol {
-                    WandCardIconRow(icons: text.icons, height: text.iconHeight, appIcon: model.appIcons[item.cell])
+                    WandCardIconRow(icons: text.icons, height: text.iconHeight, appIcon: look.icon)
                 } else {
                     Text(text.label.text)
                         .font(text.labelStyle == .caption
@@ -670,7 +710,7 @@ private struct WandRadialCard: View {
     }
 
     /// Only the centre has the caption this replaces.
-    private var showsTouchHint: Bool { model.wandShowsTouchHint && text?.labelStyle == .caption }
+    private var showsTouchHint: Bool { look.wandShowsTouchHint && text?.labelStyle == .caption }
 
     /// A planned point as drawn in the wheel frame, including any tilt.
     private func drawn(_ point: CGPoint, in text: WandCardText) -> CGPoint {

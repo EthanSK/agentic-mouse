@@ -71,6 +71,117 @@ final class WandRadialHUDTests: XCTestCase {
         return navigator.pointerFocus
     }
 
+    @MainActor
+    func testOnlyChangedWandCardsNeedNewArtworkAsTheOutlineMoves() throws {
+        var snapshot = try homeSnapshot(frontmost: .codex)
+        let layout = try XCTUnwrap(snapshot.wandRadialLayout)
+        let model = ModeHUDViewModel(source: .wand, appIconProvider: NoRadialIconProvider())
+        let cells = layout.cells
+        func looks() -> [WandCardLook] { cells.map { WandCardLook(model, cell: $0) } }
+        model.apply(snapshot)
+        let initial = looks()
+        let next = try XCTUnwrap(layout.ring.first)
+        snapshot.pointerFocus = ModeHUDPointerFocus(cell: .switchApp, pullX: 0.58, pullY: -0.1, aim: next)
+        XCTAssertTrue(model.apply(snapshot))
+        XCTAssertEqual(model.pointerFocus, snapshot.pointerFocus)
+        XCTAssertEqual(initial, looks(), "The centre changes its outline without changing the cards")
+
+        var last = try XCTUnwrap(layout.center)
+        for cell in layout.ring + layout.outer.map(\.cell) {
+            let before = looks()
+            snapshot.pointerFocus = ModeHUDPointerFocus(cell: cell)
+            XCTAssertTrue(model.apply(snapshot))
+            let after = looks()
+            let changed = cells.indices.filter { before[$0] != after[$0] }.map { cells[$0] }
+            XCTAssertEqual(Set(changed), Set([last, cell]))
+            XCTAssertTrue(WandCardLook(model, cell: cell).hovered)
+            snapshot.pointerFocus = ModeHUDPointerFocus(cell: cell, isArmed: true, pullX: -0.22, pullY: 0.1)
+            XCTAssertTrue(model.apply(snapshot))
+            XCTAssertEqual(model.pointerFocus, snapshot.pointerFocus)
+            XCTAssertEqual(looks(), after)
+            last = cell
+        }
+
+        let resting = WandCardLook(model, cell: last)
+        model.selection = ModeHUDSelection(cell: last, title: "Selected", accent: model.accent)
+        XCTAssertTrue(WandCardLook(model, cell: last).selected)
+        XCTAssertFalse(resting.selected)
+        model.selection = nil
+        model.wandShowsTouchHint = true
+        XCTAssertNotEqual(WandCardLook(model, cell: last), resting)
+        model.wandShowsTouchHint = false
+        model.wandUsesNewColors.toggle()
+        XCTAssertNotEqual(WandCardLook(model, cell: last), resting)
+        model.wandUsesNewColors.toggle()
+        model.wandShowingFollowUps = true
+        XCTAssertNotEqual(WandCardLook(model, cell: last), resting)
+        model.resetAfterHide()
+        XCTAssertFalse(WandCardLook(model, cell: last).hovered)
+    }
+
+    @MainActor
+    func testWandSweepsUpdateTheOutlineWithoutReshowingThePanel() throws {
+        for onHome in [true, false] {
+            let (target, hud) = coordinator(frontmost: .codex)
+            if onHome {
+                target.enterWandHome(source: .wand, pointerFocus: .init(cell: .switchApp))
+            } else {
+                target.enterAppSpecific(source: .wand)
+            }
+            let model = ModeHUDViewModel(source: .wand, appIconProvider: NoRadialIconProvider())
+            let initial = try XCTUnwrap(hud.snapshots.last)
+            XCTAssertFalse(model.wandNatureTrail)
+            XCTAssertFalse(model.apply(initial))
+            let layout = try XCTUnwrap(initial.wandRadialLayout)
+            var nav = try XCTUnwrap(WandRadialNavigator(layout: layout, start: try XCTUnwrap(layout.center)))
+            for step in 0..<240 {
+                let angle = Double(step) * .pi / 60
+                let radius = nav.tuning.reachDegrees * 1.2
+                nav.apply(deltaX: radius * sin(angle) - nav.positionX, deltaY: -radius * cos(angle) - nav.positionY)
+                if step == 120 { model.wandNatureTrail = true }
+                target.setPointerFocus(nav.pointerFocus)
+                let update = try XCTUnwrap(hud.snapshots.last)
+                XCTAssertTrue(model.apply(update), "Focus alone must skip panel reconciliation")
+                XCTAssertEqual(model.pointerFocus, nav.pointerFocus)
+            }
+            XCTAssertEqual(hud.showCount, 1)
+            XCTAssertEqual(hud.hideCount, 0)
+        }
+    }
+
+    @MainActor
+    func testIvyIsDecorativeAndStopsOnHideOrReducedMotion() throws {
+        let missing = WandIvyView(art: nil)
+        XCTAssertNil(missing.garden.sublayers)
+        func image(width: Int) throws -> CGImage {
+            let context = try XCTUnwrap(CGContext(data: nil, width: width, height: 16, bitsPerComponent: 8,
+                bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            return try XCTUnwrap(context.makeImage())
+        }
+        XCTAssertNil(WandIvyArt(try image(width: 16)))
+        let art = try XCTUnwrap(WandIvyArt(try image(width: 48)))
+        XCTAssertEqual(art.ladybird.width, 16)
+        let view = WandIvyView(art: art)
+        let layers = try XCTUnwrap(view.garden.sublayers)
+        func moving() -> [CALayer] { layers.filter { $0.animation(forKey: "crawl") != nil } }
+        XCTAssertNil(view.hitTest(CGPoint(x: view.bounds.midX, y: 40)))
+        XCTAssertTrue(moving().isEmpty)
+        view.setMotion(true)
+        XCTAssertTrue(moving().isEmpty, "No window, no animation")
+        view.start()
+        XCTAssertEqual(moving().count, 3)
+        let times = moving().map { $0.animation(forKey: "crawl")?.beginTime }
+        view.setMotion(true)
+        XCTAssertEqual(moving().map { $0.animation(forKey: "crawl")?.beginTime }, times)
+        view.setMotion(false)
+        view.start()
+        XCTAssertTrue(moving().isEmpty)
+        view.setMotion(true)
+        view.start()
+        view.isHidden = true
+        XCTAssertTrue(moving().isEmpty)
+    }
+
     // MARK: Layout contract
 
     func testExpandedHomeActionsClearTheHighlightedParent() throws {
