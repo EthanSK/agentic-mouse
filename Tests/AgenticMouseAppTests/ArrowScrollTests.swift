@@ -303,6 +303,9 @@ final class ArrowScrollTests: XCTestCase {
         window.contentView?.addSubview(target)
         window.contentView?.addSubview(neighbour)
         window.contentView?.layoutSubtreeIfNeeded()
+        // Let the private window finish its first AppKit layout pass. A wheel
+        // event delivered during setup can be lost even if we wait afterwards.
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.12))
         let origin = target.documentVisibleRect.origin
         var keys = ArrowScrollKeys(bothCommands: true, horizontal: true)
         let both = left.union(right)
@@ -314,8 +317,15 @@ final class ArrowScrollTests: XCTestCase {
             XCTAssertTrue(event.hasPreciseScrollingDeltas)
             XCTAssertEqual(event.scrollingDeltaX, ArrowScroll.isHorizontal(code) ? CGFloat(points) : 0)
             XCTAssertEqual(event.scrollingDeltaY, ArrowScroll.isHorizontal(code) ? 0 : CGFloat(points))
+            // AppKit may apply the first wheel event on a later pass.
+            // Wait for that frame in this hidden fixture. A fixed 120 ms
+            // sample sometimes saw the initial position on a busy Mac.
+            let previous = target.documentVisibleRect.origin
             target.scrollWheel(with: event)
-            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.12))
+            let deadline = ProcessInfo.processInfo.systemUptime + 2
+            repeat {
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02))
+            } while target.documentVisibleRect.origin == previous && ProcessInfo.processInfo.systemUptime < deadline
             return target.documentVisibleRect.origin
         }
         try feed(&keys, .keyDown, at: 10, key: 124, flags: both)

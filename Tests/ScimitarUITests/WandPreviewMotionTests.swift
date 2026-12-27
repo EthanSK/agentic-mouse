@@ -16,7 +16,55 @@ final class WandPreviewMotionTests: XCTestCase {
         try checkPreview(reduceMotion: true)
     }
 
-    private func checkPreview(reduceMotion: Bool) throws {
+    func testSmoothingKeepsTheCardAndPageTransitionsIndependent() throws {
+        try checkPreview(reduceMotion: false, smooth: true)
+        try checkPreview(reduceMotion: true, smooth: true)
+    }
+
+    func testVisualSettingCannotChangeTheFirstReachOrParkedCardAt125Percent() throws {
+        for opening in [WandPersistentCommand.Phase.open, .appSpecific] {
+            for phase in [WandPersistentCommand.Phase.navigate, .hover] {
+                let clock = ManualClock(now: 100)
+                let hud = RecordingModeHUDPresenter()
+                let target = ModePickerCoordinator(lease: WandModeLease(), hud: hud,
+                    scheduler: ManualTickScheduler(), log: Log(category: "test", sink: NullLogSink()))
+                target.resolveFrontmostApp = {
+                    FrontmostAppModeContext(target: .codex, displayName: "Codex", bundleIdentifier: "com.openai.codex")
+                }
+                let control = WandPersistentController(target: target, scheduler: ManualTickScheduler(), clock: clock)
+                control.setHUDAimPercent(125)
+                let direct = ModeHUDViewModel(source: .wand), smooth = ModeHUDViewModel(source: .wand)
+                XCTAssertFalse(direct.smoothHUDSelection)
+                smooth.smoothHUDSelection = true
+                control.handle(.init(opening, id: "show-menu"))
+                control.handle(.init(phase, id: "select-item"))
+                let layout = target.wandRadialLayout
+                let center = try XCTUnwrap(layout.center)
+                let angle = layout.sectorWidth / 2 + 2.0 * .pi / 180
+                let next = try XCTUnwrap(layout.nearestIndex(toAngle: angle))
+                // A bend just outside the top wedge. Both displays must see
+                // the new target on the exact packet that reached the ring.
+                for (i, command) in [
+                    WandPersistentCommand(.motion, id: "select-item", sequence: 1, y: -4.1),
+                    .init(.motion, id: "select-item", sequence: 2, x: 4.5 * sin(angle), y: -4.5 * cos(angle)),
+                    .init(.park, id: "select-item", sequence: 3)
+                ].enumerated() {
+                    control.handle(command)
+                    let snapshot = try XCTUnwrap(hud.snapshots.last)
+                    let expected = i == 0 ? center : layout.ring[next]
+                    XCTAssertEqual(control.focusedCell, expected)
+                    for model in [direct, smooth] {
+                        model.apply(snapshot)
+                        XCTAssertEqual(model.pointerFocus?.cell, expected)
+                        XCTAssertEqual(model.pointerFocus, target.pointerFocus)
+                    }
+                    XCTAssertEqual(direct.wandFocusAngle, smooth.wandFocusAngle)
+                }
+            }
+        }
+    }
+
+    private func checkPreview(reduceMotion: Bool, smooth: Bool = false) throws {
         // The plain default legend has no outer cards, so add home's Undo.
         let legend = DefaultMapLegend.snapshot(source: .wand).legend
             + [.init(cell: .wandUndo, actionTitle: "Undo", accent: .init(red: 65, green: 201, blue: 122))]
@@ -25,6 +73,7 @@ final class WandPreviewMotionTests: XCTestCase {
         var navigator = try XCTUnwrap(WandRadialNavigator(layout: layout, start: center))
         let last = layout.ring.count - 1
         let model = ModeHUDViewModel(source: .wand)
+        model.smoothHUDSelection = smooth
         var snapshot = ModeHUDSnapshot(isActive: true, modeTitle: "Default mode", source: .wand, selection: nil,
                                        legend: legend, accent: DefaultMapLegend.accent, footerTitle: "Default mode")
         snapshot.wandRadialLayout = layout
@@ -95,6 +144,18 @@ final class WandPreviewMotionTests: XCTestCase {
         put(.init(cell: card, pullX: 0.08), glides: false)
         put(.init(cell: card), glides: false)
 
+        // The highlight can interpolate within one card. Its logical focus
+        // and the longer card-to-card transition stay on the original packet.
+        trace.pullSamples.removeAll()
+        put(.init(cell: card, pullX: 0.85), glides: false)
+        XCTAssertEqual(model.pointerFocus?.pullX, 0.85)
+        for _ in 0..<12 {
+            RunLoop.main.run(until: .init(timeIntervalSinceNow: 0.012))
+            host.layoutSubtreeIfNeeded()
+        }
+        XCTAssertEqual(trace.pullSamples.contains { $0 > 0.01 && $0 < 0.84 }, smooth && !reduceMotion,
+                       "live stretch samples: \(trace.pullSamples)")
+
         // Straight home from an outer card, even if a footer word changes in
         // the same update. A different page is still a cut.
         let outer = try XCTUnwrap(layout.outer.first).cell
@@ -110,6 +171,7 @@ final class WandPreviewMotionTests: XCTestCase {
 }
 
 private final class PreviewTrace {
+    var pullSamples = [Double]()
     private(set) var focus: ModeHUDPointerFocus?
     private(set) var animated: Bool?
     var onRender: ((ModeHUDPointerFocus) -> Void)?
@@ -131,13 +193,16 @@ private struct PreviewProbe: View {
     var body: some View {
         if let focus = model.pointerFocus, let slot = geometry.slot(for: focus.cell) {
             let wedge = geometry.focusWedge(for: slot, angle: model.wandFocusAngle)
-            WandLiquidMorphOutline(progress: slot == .center ? 0 : 1, angle: wedge.centerAngle,
-                                   pullX: focus.pullX, pullY: focus.pullY,
-                                   wedge: wedge.expanded(by: WandWheelMetrics.focusOutset),
-                                   discRadius: WandWheelMetrics.centerRadius + WandWheelMetrics.focusOutset)
-                .stroke(Color.white)
-                .transaction { trace.record(focus, animated: $0.animation != nil) }
-                .wandNavigationMotion(focus: focus, rests: model.wandOutlineRests, far: model.wandOutlineIsFar, reduceMotion: reduceMotion)
+            WandLivePull(focus: focus, smooth: model.smoothHUDSelection, reduceMotion: reduceMotion) { x, y in
+                trace.pullSamples.append(x)
+                return WandLiquidMorphOutline(progress: slot == .center ? 0 : 1, angle: wedge.centerAngle,
+                                       pullX: x, pullY: y,
+                                       wedge: wedge.expanded(by: WandWheelMetrics.focusOutset),
+                                       discRadius: WandWheelMetrics.centerRadius + WandWheelMetrics.focusOutset)
+                    .stroke(Color.white)
+                    .transaction { trace.record(focus, animated: $0.animation != nil) }
+                    .wandNavigationMotion(focus: focus, rests: model.wandOutlineRests, far: model.wandOutlineIsFar, reduceMotion: reduceMotion)
+            }
         }
     }
 }

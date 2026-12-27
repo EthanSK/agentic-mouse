@@ -106,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var wandUsesNewColors = true
     private var wandTrailIntensity = 0
     private var wandMovable = true
+    private var smoothHUDSelection = false
     private var vsCodeModeGestureClassifiers: [MouseSource: VSCodeModeGestureClassifier] = [:]
     private let vsCodeNavigationPreferences = VSCodeNavigationPreferences()
     private var stageWheelInFlight: [MouseSource: UUID] = [:]
@@ -1055,6 +1056,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         modeHUDPresenters[.wand]?.setWandUsesNewColors(wandUsesNewColors)
         modeHUDPresenters[.wand]?.setWandTrailIntensity(wandTrailIntensity)
         modeHUDPresenters[.wand]?.setWandMovable(wandMovable)
+        modeHUDPresenters[.wand]?.setSmoothHUDSelection(smoothHUDSelection)
     }
 
     /// The Wand Receiver's Debug switch is the one saved setting. It tells this
@@ -3671,6 +3673,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         self.modeHUDPresenters[.wand]?.setWandTrailIntensity(command.trailIntensity)
                         self.wandPersistentController?.setHUDAimPercent(command.aimPercent)
                         self.wandPersistentController?.keepFollowUpsOpen = command.keepFollowUpsOpen
+                        self.smoothHUDSelection = command.smoothHUDSelection
+                        self.modeHUDPresenters[.wand]?.setSmoothHUDSelection(command.smoothHUDSelection)
                         self.modeHUDPresenters[.wand]?.setWandShowingFollowUps(self.wandPersistentController?.showingFollowUps == true)
                         return
                     }

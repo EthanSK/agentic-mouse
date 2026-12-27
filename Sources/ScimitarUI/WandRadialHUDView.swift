@@ -757,6 +757,7 @@ private struct WandRadialFocusLayer: View {
                 TimelineView(WandArmedOutlineStyle.schedule(for: focus, reduceMotion: reduceMotion)) { timeline in
                     WandRadialFocusOutline(
                         focus: focus,
+                        smooth: model.smoothHUDSelection,
                         rests: model.wandOutlineRests,
                         isFar: model.wandOutlineIsFar,
                         onCenter: slot == .center,
@@ -825,11 +826,51 @@ extension View {
     }
 }
 
+/// Ethan’s “Smooth HUD selection” is visual only. Interpolate the outline’s
+/// live stretch independently of the card-to-card spring. A new sample can
+/// retarget the stretch without speeding up a longer in-flight card change.
+/// No timer, sample buffer, or smoothed value goes back to the navigator.
+struct WandLivePull<Content: View>: View {
+    let focus: ModeHUDPointerFocus
+    let smooth: Bool
+    let reduceMotion: Bool
+    let content: (Double, Double) -> Content
+
+    var body: some View {
+        let active = smooth && !reduceMotion
+        let pull = CGPoint(x: focus.pullX, y: focus.pullY)
+        InterpolatedPull(point: pull, content: content)
+            .animation(active ? Self.spring : nil, value: active ? pull : .zero)
+    }
+
+    private static var spring: Animation {
+        .interactiveSpring(response: 0.075, dampingFraction: 1, blendDuration: 0)
+    }
+
+    private struct InterpolatedPull: View, Animatable {
+        var point: CGPoint
+        let content: (Double, Double) -> Content
+
+        var animatableData: CGPoint.AnimatableData {
+            get { point.animatableData }
+            set { point.animatableData = newValue }
+        }
+
+        var body: some View {
+            content(point.x, point.y)
+                // End the short spring here. The actual target, selection
+                // spring, page cuts and armed feedback keep their own timing.
+                .transaction { $0.animation = nil }
+        }
+    }
+}
+
 /// Solid while moving, marching dashes when a wheel card is armed, and a
 /// coloured ratchet while that card is being adjusted, matching the grid
 /// outline's meaning in the wheel's own shapes.
 private struct WandRadialFocusOutline: View {
     let focus: ModeHUDPointerFocus
+    let smooth: Bool
     /// How many times a leaning outline has come to rest in place.
     let rests: Int
     /// This move is straight between the centre and an outer card.
@@ -847,10 +888,12 @@ private struct WandRadialFocusOutline: View {
         if let adjustment = focus.adjustment {
             adjustmentRing(adjustment)
         } else {
-            morph(pullX: focus.pullX, pullY: focus.pullY)
-                .stroke(navigationGradient, style: navigationStyle)
-                .wandNavigationMotion(focus: focus, rests: rests, far: isFar, reduceMotion: reduceMotion)
-                .shadow(color: Color.white.opacity(0.75), radius: 6)
+            WandLivePull(focus: focus, smooth: smooth, reduceMotion: reduceMotion) { x, y in
+                morph(pullX: x, pullY: y)
+                    .stroke(navigationGradient, style: navigationStyle)
+                    .wandNavigationMotion(focus: focus, rests: rests, far: isFar, reduceMotion: reduceMotion)
+            }
+            .shadow(color: Color.white.opacity(0.75), radius: 6)
         }
     }
 

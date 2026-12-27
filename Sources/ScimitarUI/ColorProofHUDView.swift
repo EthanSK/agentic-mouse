@@ -44,6 +44,7 @@ final class ModeHUDViewModel: ObservableObject {
     /// so changing page or closing the HUD never resets it.
     @Published var wandUsesNewColors = true
     @Published var wandTrailIntensity = 0
+    @Published var smoothHUDSelection = false
     var wandTrailEffects: Bool { wandTrailIntensity > 0 }
     /// Continuous centre angle of the outlined ring card. It is unwrapped
     /// against the previous one so a move between the last and first card

@@ -153,6 +153,20 @@ final class WandYouTubePlayPauseTests: XCTestCase {
 
 /// The Wand Receiver's Debug switch for the colours, on the existing channel.
 final class WandHUDAppearanceTests: XCTestCase {
+    func testSmoothHUDSelectionIsOptInAndRequiresARealBoolean() throws {
+        let base = #"{"command":"agentic_mouse_wand_control","version":1,"phase":"appearance","newColors":false,"aimPercent":125,"keepFollowUpsOpen":true,"movable":true"#
+        let prefix = base + #","smoothHUDSelection":"#
+        let legacy = WandHUDAppearanceCommand(newColors: false, aimPercent: 125, keepFollowUpsOpen: true)
+        XCTAssertFalse(legacy.smoothHUDSelection)
+        XCTAssertEqual(try decode(base + "}"), legacy)
+        XCTAssertEqual(try decode(prefix + "false}"), legacy)
+        XCTAssertEqual(try decode(prefix + "true}"), .init(newColors: false, aimPercent: 125,
+                                                         keepFollowUpsOpen: true, smoothHUDSelection: true))
+        for invalid in ["1", "0", "null", #""true""#] {
+            XCTAssertThrowsError(try decode(prefix + invalid + "}"))
+        }
+    }
+
     func testOpeningFollowUpPolicyIsOptionalAndOnlyAcceptsBooleans() throws {
         let prefix = #"{"command":"agentic_mouse_wand_control","version":1,"phase":"appearance","newColors":false,"keepFollowUpsOpen":"#
         XCTAssertEqual(try decode(prefix + "true}"), .init(newColors: false, keepFollowUpsOpen: true))
