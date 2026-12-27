@@ -18,6 +18,34 @@ final class KarabinerModeBridgeTests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testRecordingInputChecksNeverSendOrRemoveTheSocket() throws {
+        let path = temporaryDirectory.appendingPathComponent("r.sock").path
+        XCTAssertEqual(KarabinerUserCommandReceiver.connectionError(at: path), ENOENT)
+        let fd = try bindDatagramSocket(at: path)
+        XCTAssertNil(KarabinerUserCommandReceiver.connectionError(at: path))
+        var byte: UInt8 = 0
+        XCTAssertEqual(recv(fd, &byte, 1, MSG_DONTWAIT), -1)
+        XCTAssertEqual(errno, EAGAIN)
+        close(fd)
+        XCTAssertEqual(KarabinerUserCommandReceiver.connectionError(at: path), ECONNREFUSED)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: path))
+        for source in ["corsair", "razer", "wand", "unknown"] {
+            let data = Data(#"{"command":"agentic_mouse_check_recording_input","source":"\#(source)"}"#.utf8)
+            XCTAssertEqual(RecordingInputNotice.matches(data), ["corsair", "razer"].contains(source))
+        }
+        XCTAssertNil(RecordingInputNotice.message(error: nil, running: true, launching: false))
+        for age in [-1.0, 1, 31] {
+            let message = RecordingInputNotice.message(error: ENOENT, running: false, launching: false, updateExitAge: age)
+            XCTAssertEqual(message?.contains("update"), age == 1)
+        }
+        XCTAssertFalse(RecordingInputNotice.message(error: ECONNREFUSED, running: true, launching: true, updateExitAge: 1)!.contains("update"))
+        XCTAssertTrue(RecordingInputNotice.message(error: ENOENT, running: false, launching: false)!.contains("Open Agent Flow"))
+        XCTAssertTrue(RecordingInputNotice.message(error: ENOENT, running: true, launching: true)!.contains("starting"))
+        XCTAssertTrue(RecordingInputNotice.message(error: ECONNREFUSED, running: true, launching: false)!.contains("keyboard"))
+        XCTAssertTrue(RecordingInputNotice.message(error: EACCES, running: true, launching: false)!.contains("access"))
+    }
+
     override func tearDownWithError() throws {
         if let temporaryDirectory {
             try? FileManager.default.removeItem(at: temporaryDirectory)

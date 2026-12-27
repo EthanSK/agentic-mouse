@@ -13443,6 +13443,21 @@
                   "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
                 }
               ]
+            },
+            {
+              "send_user_command": {
+                "payload": {
+                  "command": "agentic_mouse_check_recording_input",
+                  "source": "corsair"
+                }
+              },
+              "repeat": false,
+              "conditions": [
+                {
+                  "type": "expression_if",
+                  "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
+                }
+              ]
             }
           ],
           "to_after_key_up": [
@@ -16547,6 +16562,21 @@
                   "action": "primaryRecordingMouse",
                   "source": "razer",
                   "phase": "down"
+                }
+              },
+              "repeat": false,
+              "conditions": [
+                {
+                  "type": "expression_if",
+                  "expression": "(agentic_mouse_session_unlocked_expires_at > system.now.milliseconds) and (agentic_mouse_session_unlocked_expires_at <= system.now.milliseconds + 15000)"
+                }
+              ]
+            },
+            {
+              "send_user_command": {
+                "payload": {
+                  "command": "agentic_mouse_check_recording_input",
+                  "source": "razer"
                 }
               },
               "repeat": false,

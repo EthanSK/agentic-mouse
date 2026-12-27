@@ -605,14 +605,20 @@ final class KarabinerUserCommandReceiver {
               current.type == S_IFSOCK
         else { return false }
 
+        guard connectionError(at: path) == ECONNREFUSED else { return false }
+        return socketIdentity(at: path) == current
+    }
+
+    /// Connecting a datagram socket sends no command and never removes the endpoint.
+    static func connectionError(at path: String) -> Int32? {
         let fd = socket(AF_UNIX, SOCK_DGRAM, 0)
-        guard fd >= 0 else { return false }
+        guard fd >= 0 else { return errno }
         defer { close(fd) }
 
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
         let capacity = MemoryLayout.size(ofValue: address.sun_path)
-        guard path.utf8CString.count <= capacity else { return false }
+        guard path.utf8CString.count <= capacity else { return ENAMETOOLONG }
         path.withCString { source in
             withUnsafeMutablePointer(to: &address.sun_path) { pointer in
                 pointer.withMemoryRebound(to: CChar.self, capacity: capacity) { destination in
@@ -626,8 +632,7 @@ final class KarabinerUserCommandReceiver {
                 Darwin.connect(fd, sockaddrPointer, socklen_t(MemoryLayout<sockaddr_un>.size))
             }
         }
-        guard result == -1, errno == ECONNREFUSED else { return false }
-        return socketIdentity(at: path) == current
+        return result == 0 ? nil : errno
     }
 
     private static func bindDatagramSocket(path: String) throws -> Int32 {

@@ -794,14 +794,23 @@ class KarabinerGeneratorTests(unittest.TestCase):
                 self.assertEqual(len(lease), 1)
                 self.assertEqual(lease[0]["type"], "expression_if")
                 for edge, phase in (("to", "down"), ("to_after_key_up", "up")):
-                    self.assertEqual(route[edge], [{
+                    # Only the down edge has a second, diagnostic-only command.
+                    expected = [{
                         "send_user_command": {
                             "endpoint": "~/Library/Application Support/VoiceInkPlusPlus/MouseInput/p.sock",
                             "payload": {"version": 1, "action": "primaryRecordingMouse",
                                         "source": layer.lower(), "phase": phase},
                         },
                         "repeat": False, "conditions": lease,
-                    }])
+                    }]
+                    if phase == "down":
+                        expected.append({
+                            "send_user_command": {"payload": {
+                                "command": "agentic_mouse_check_recording_input", "source": layer.lower()
+                            }},
+                            "repeat": False, "conditions": lease,
+                        })
+                    self.assertEqual(route[edge], expected)
                 blocked = [m for m in sink["manipulators"] if m.get("from", {}).get("key_code") == key and device in m.get("conditions", [])]
                 self.assertEqual(len(blocked), 1)
                 self.assertEqual(blocked[0]["to"], [{"key_code":"vk_none"}])

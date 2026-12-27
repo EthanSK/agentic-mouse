@@ -4299,3 +4299,6 @@ the wheel tap after real unlocked input, especially after a restart.
 ## 2026-12-22 — Codex Close tab uses the wheel button
 
 Ethan replaced the November double-click rule for Codex only. A plain button 8 closes on release, without a timer. Hold it and press the same mouse’s wheel to reopen instead. Keep the physical claim in the generated mode rule ahead of Play/Pause, with a matching native press in the active Codex page. Consume both before dispatch, so a missing or refused reopen cannot turn into a close on release. The keyboard and pointing interfaces differ on the Corsair. Exercise both automatic and manual entry, fast repeat taps, focus and session loss, and the existing Chrome classifier separately.
+
+### 2026-12-27 — Recording button feedback
+The primary recording action has one direct Agent Flow down/up pair per source. Its second down-only output asks Agentic Mouse to check the input without writing a packet. A listening socket owns its own gate feedback. Only a fresh, identified update exit explains an offline update. Preserve the exact-device sink and lease checks on both outputs. See the generator and KarabinerModeBridgeTests.

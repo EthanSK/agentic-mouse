@@ -12,6 +12,11 @@
         "payload": {"version": 1, "action": "primaryRecordingMouse", "source": "$binding_source", "phase": "down"}
       },
       "repeat": false
+    }, {
+      "send_user_command": {
+        "payload": {"command": "agentic_mouse_check_recording_input", "source": "$binding_source"}
+      },
+      "repeat": false
     }],
     "to_after_key_up": [{
       "send_user_command": {

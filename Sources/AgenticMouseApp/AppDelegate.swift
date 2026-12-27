@@ -166,6 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             gestureTrace.record(horizontal ? .scrollHorizontal : .scrollVertical, .sent)
         }
     }
+    private let recordingInputNotice = RecordingInputNotice()
     private var userCommandReceiver: KarabinerUserCommandReceiver?
     private let floatingMouseLeaseWriter = FloatingMouseKarabinerLeaseWriter()
     private lazy var floatingMouseClutch = FloatingMouseClutchController(
@@ -862,6 +863,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func handleSessionLocked() {
+        recordingInputNotice.reset()
         keyboardScroll.stop()
         vsCodeModeGestureClassifiers.values.forEach { $0.cancel() }
         vsCodeEyesReceiptObserver.invalidate()
@@ -894,6 +896,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func handleSessionUnlocked() {
+        recordingInputNotice.reset()
         vsCodeEyesReceiptObserver.refresh()
         // Never restore a mode, page, legend, selection, or pending text after
         // authentication. A fresh short lease enables only the ordinary map.
@@ -3510,6 +3513,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Pending updates recheck after the complete command transition,
                 // including a Default held-wheel release. No pending offer is a no-op.
                 defer { self.updater?.resumeIfIdle() }
+                if RecordingInputNotice.matches(data) {
+                    self.recordingInputNotice.check(inputTime: inputTime)
+                    return
+                }
                 if self.floatingMouseClutch.handle(data, inputTime: inputTime) { return }
                 if let command = try? VSCodeEyesBeginGate.Command.decode(data) {
                     let admitted = self.vsCodeEyesBeginGate.handle(command)
