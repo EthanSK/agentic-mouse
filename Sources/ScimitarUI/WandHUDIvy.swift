@@ -1,11 +1,12 @@
 import AppKit
 import ImageIO
+import ScimitarKit
 import SwiftUI
 
 /// The Receiver owns both the switch and the artwork. An older or absent
 /// Receiver leaves the wheel exactly as it was. Retry a missing atlas when
 /// the HUD next opens, never on a pointer sample.
-struct WandIvyArt {
+struct WandIvyArt: Sendable {
     let mature: CGImage
     let young: CGImage
     let ladybird: CGImage
@@ -20,6 +21,27 @@ struct WandIvyArt {
         self.mature = mature
         self.young = young
         self.ladybird = ladybird
+    }
+
+    // One atlas owns its renderings. NSCache serializes access to immutable
+    // keys and images, even if two displays request the same wheel at once.
+    private final class Canopies: NSCache<NSNumber, CGImage>, @unchecked Sendable {}
+    private let canopies: Canopies = {
+        let result = Canopies()
+        result.countLimit = 3
+        result.totalCostLimit = 34 * 1024 * 1024
+        return result
+    }()
+
+    func canopy(count: Int) -> CGImage? {
+        let key = NSNumber(value: count)
+        if let old = canopies.object(forKey: key) { return old }
+        guard let image = WandIvyCanopy.render(art: self, count: count,
+            size: WandWheelMetrics.wheelSize,
+            inner: (WandWheelMetrics.centerRadius + WandWheelMetrics.innerRadius) / 2,
+            rim: WandWheelMetrics.outerRadius + WandWheelMetrics.gap / 2) else { return nil }
+        canopies.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
+        return image
     }
 
     @MainActor private static var cached: WandIvyArt?
@@ -37,11 +59,129 @@ struct WandIvyArt {
     }
 }
 
-/// Ethan wants ivy embedded in the HUD outline. Put it behind the native
-/// glass so opening a fan always reveals the whole title and the real target.
+/// Each Home card gets its colour from a scene lit for that action. A single
+/// decoded sheet supplies stable CGImages throughout a drag or a fan opening.
+/// The control, not its current place around the wheel, owns the landscape.
+struct WandHomeScenes: Sendable {
+    static let installed = Bundle.main.url(forResource: "Realivy", withExtension: "png")
+        .flatMap { WandHomeScenes(url: $0) }
+    private let tiles: [PhysicalCell: CGImage]
+
+    init?(url: URL) {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let atlas = CGImageSourceCreateImageAtIndex(source, 0,
+                    [kCGImageSourceShouldCacheImmediately: true] as CFDictionary),
+              atlas.width == atlas.height, atlas.width >= 1024 else { return nil }
+        let cells: [PhysicalCell] = [
+            .clipboardWheelControl, PhysicalCell(rawValue: 7)!, .wandSpace, .youtubeScrubWheelControl,
+            .modeExit, .keysModeEntry, .modePickerEntry, .frontmostAppModeSelector,
+            .wandLevels, .wandHandwriting, .wandPlayPause, .wandCodexNewChat, .switchApp
+        ]
+        var images: [PhysicalCell: CGImage] = [:]
+        for (index, cell) in cells.enumerated() {
+            let x = index % 4, y = index / 4
+            let bounds = CGRect(x: x * atlas.width / 4 + 2, y: y * atlas.height / 4 + 2,
+                                width: atlas.width / 4 - 4, height: atlas.height / 4 - 4)
+            guard let tile = atlas.cropping(to: bounds) else { return nil }
+            images[cell] = tile
+        }
+        tiles = images
+    }
+
+    func scene(for cell: PhysicalCell, in layout: WandRadialLayout) -> CGImage? {
+        guard layout.center == .switchApp, layout.ring.contains(.clipboardWheelControl),
+              cell == layout.center || layout.ring.contains(cell) else { return nil }
+        return tiles[cell]
+    }
+}
+
+/// Bake only the stationary leaves and vines. Three ladybirds animate
+/// independently, so moving the pointer never repaints the canopy.
+private enum WandIvyCanopy {
+    static func render(art: WandIvyArt, count: Int, size: CGFloat, inner: CGFloat, rim: CGFloat) -> CGImage? {
+        let width = Int(size * 2)
+        guard count > 0, let canvas = CGContext(data: nil, width: width, height: width,
+            bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        canvas.scaleBy(x: 2, y: 2)
+        canvas.interpolationQuality = .high
+        canvas.setLineCap(.round)
+        let center = size / 2
+        func position(_ a: CGFloat, _ r: CGFloat) -> CGPoint {
+            CGPoint(x: center + r * sin(a), y: center + r * cos(a))
+        }
+        func stalk(_ path: CGPath, _ vine: Bool) {
+            let shade = vine ? CGColor(red: 0.05, green: 0.19, blue: 0.07, alpha: 1)
+                             : CGColor(red: 0.12, green: 0.09, blue: 0.04, alpha: 1)
+            let light = vine ? CGColor(red: 0.52, green: 0.73, blue: 0.22, alpha: 1)
+                             : CGColor(red: 0.45, green: 0.46, blue: 0.19, alpha: 1)
+            canvas.addPath(path)
+            canvas.setStrokeColor(shade)
+            canvas.setLineWidth(vine ? 2.7 : 4.7)
+            canvas.strokePath()
+            canvas.addPath(path)
+            canvas.setStrokeColor(light)
+            canvas.setLineWidth(vine ? 1.3 : 2.1)
+            canvas.strokePath()
+        }
+        func leaf(_ a: CGFloat, _ r: CGFloat, _ side: CGFloat, _ turn: CGFloat, _ new: Bool) {
+            let p = position(a, r)
+            canvas.saveGState()
+            canvas.translateBy(x: p.x, y: p.y)
+            canvas.rotate(by: turn - a)
+            canvas.setShadow(offset: CGSize(width: 0, height: -1), blur: 2,
+                             color: CGColor(gray: 0, alpha: 0.6))
+            canvas.draw(new ? art.young : art.mature,
+                        in: CGRect(x: -side / 2, y: -side * 0.2, width: side, height: side))
+            canvas.restoreGState()
+        }
+        // The circular stems stay in the two gutters. The arms follow the
+        // true angular boundaries, including submenus with fewer wedges.
+        for radius in [inner, rim] {
+            for phase in [-1.0, 1.0] as [CGFloat] {
+                let path = CGMutablePath()
+                for step in 0...360 {
+                    let angle = CGFloat(step) * .pi / 180
+                    let p = position(angle, radius + phase * 2.3 * sin(9 * angle))
+                    if step == 0 { path.move(to: p) } else { path.addLine(to: p) }
+                }
+                stalk(path, phase > 0)
+            }
+        }
+        let arc = CGFloat.pi * 2 / CGFloat(count)
+        for k in 0..<count {
+            let a = (CGFloat(k) + 0.5) * arc
+            for phase in [-1.0, 1.0] as [CGFloat] {
+                let path = CGMutablePath()
+                for j in 0...72 {
+                    let r = inner + CGFloat(j) * (rim - inner) / 72
+                    let twist = 3.2 * sin((r - inner) * .pi / 48 + CGFloat(k) * .pi)
+                    let p = position(a + phase * twist / r, r)
+                    if j == 0 { path.move(to: p) } else { path.addLine(to: p) }
+                }
+                stalk(path, phase > 0)
+            }
+            let side: CGFloat = k.isMultiple(of: 2) ? 1 : -1
+            for j in 0..<5 {
+                let t = CGFloat(j) / 4
+                let tilt = side * (j.isMultiple(of: 2) ? 1 : -1) * (0.8 - t * 0.22)
+                leaf(a, inner + 31 + t * 126, 21 + 19 * t, tilt, (j + k).isMultiple(of: 3))
+            }
+            leaf(a, inner, 29, 0.56 * side, true)
+            leaf(a, rim - 3, 55 + 4 * sin(a * 3), side * 0.7, false)
+            leaf(a, rim - 2, 48, -side * 1.05, true)
+            leaf(a, rim - 6, 42, side * 2.42, false)
+        }
+        guard let image = canvas.makeImage() else { return nil }
+        return image
+    }
+}
+
+/// Realivy mode. Grow over the glass edges but under the focus outline.
 struct WandHUDIvy: NSViewRepresentable, Equatable {
     let reduceMotion: Bool
-    func makeNSView(context: Context) -> WandIvyView { WandIvyView(art: .installed()) }
+    let count: Int
+    func makeNSView(context: Context) -> WandIvyView { WandIvyView(art: .installed(), count: count) }
     func updateNSView(_ view: WandIvyView, context: Context) { view.setMotion(!reduceMotion) }
     static func dismantleNSView(_ view: WandIvyView, coordinator: ()) { view.stop() }
 }
@@ -51,7 +191,7 @@ final class WandIvyView: NSView {
     private var paths: [(CALayer, CGPath)] = []
     private var permitsMotion = false
 
-    init(art: WandIvyArt?) {
+    init(art: WandIvyArt?, count: Int = WandRingOrder.home.count) {
         let size = WandWheelMetrics.wheelSize
         super.init(frame: NSRect(x: 0, y: 0, width: size, height: size))
         setAccessibilityElement(false)
@@ -59,86 +199,53 @@ final class WandIvyView: NSView {
         wantsLayer = true
         garden.frame = bounds
         layer?.addSublayer(garden)
-        grow(art)
+        grow(art, count: count)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    /// The stems emerge from behind the cards. Ladybirds trace the same
-    /// curves as the stems, including their little changes of direction.
-    private func grow(_ art: WandIvyArt) {
-        let centre = bounds.midX
-        let rim = WandWheelMetrics.outerRadius
-        let seed = CGFloat.random(in: 0..<(2 * .pi))
-        let stems = CGMutablePath()
-        let tendrils = CGMutablePath()
-        let leaves = CALayer()
-        leaves.frame = bounds
-
-        func point(_ angle: CGFloat, _ radius: CGFloat) -> CGPoint {
-            CGPoint(x: centre + sin(angle) * radius, y: centre + cos(angle) * radius)
+    /// Ladybirds move around the rim without covering words or the opening
+    /// app icon. The natural curves stay put when the user changes direction.
+    private func grow(_ art: WandIvyArt, count: Int) {
+        let size = bounds.width
+        let centre = size / 2
+        let rim = WandWheelMetrics.outerRadius + WandWheelMetrics.gap / 2
+        let picture = CALayer()
+        picture.frame = bounds
+        picture.contentsScale = 2
+        garden.addSublayer(picture)
+        // The still canopy is reused across all displays and HUD openings.
+        // Ignore a completed render when its view has already gone away.
+        Task { @MainActor [weak picture] in
+            let image = await Task.detached(priority: .userInitiated) {
+                art.canopy(count: count)
+            }.value
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            picture?.contents = image
+            CATransaction.commit()
         }
-        func sprig(_ angle: CGFloat, _ size: CGFloat, _ tilt: CGFloat, young: Bool, root: CGPoint) {
-            let leaf = CALayer()
-            leaf.contents = young ? art.young : art.mature
-            leaf.minificationFilter = .trilinear
-            leaf.bounds = CGRect(x: 0, y: 0, width: size, height: size)
-            leaf.anchorPoint = CGPoint(x: 0.5, y: 0.2)
-            leaf.position = root
-            leaf.setAffineTransform(CGAffineTransform(rotationAngle: -angle + tilt))
-            leaves.addSublayer(leaf)
-        }
-
-        for (i, start) in [-1.73, 0.55, 2.63].enumerated() {
-            let origin = CGFloat(start) + sin(seed + CGFloat(i)) * 0.24
-            let span: CGFloat = [2.08, 1.96, 1.82][i]
+        for i in 0..<3 {
             let path = CGMutablePath()
-            for k in 0...160 {
-                let t = CGFloat(k) / 160
-                let angle = origin + span * t
-                let wave = sin(angle * 8 + seed)
-                let reach = (30 + 7 * wave + 4 * cos(angle * 17)) * sin(t * .pi)
-                let root = point(angle, rim - 8 + reach)
-                if k == 0 { path.move(to: root) } else { path.addLine(to: root) }
-                guard k % 10 == 5 else { continue }
-                let tilt = (k / 10).isMultiple(of: 2) ? -0.94 : 0.52
-                let size = 26 + 17 * sin(t * .pi) + 5 * wave
-                sprig(angle, size, tilt + wave * 0.31, young: t > 0.82, root: root)
-                if k % 30 == 15 {
-                    let tip = point(angle + 0.062, rim + reach + 14)
-                    tendrils.move(to: root)
-                    tendrils.addCurve(to: tip, control1: point(angle + 0.07, rim + reach - 7),
-                                     control2: point(angle - 0.01, rim + reach + 15))
-                    sprig(angle, 0.67 * size, -tilt, young: true, root: tip)
-                    sprig(angle, 0.39 * size, tilt - 0.5, young: false, root: tip)
-                }
+            for j in 0...144 {
+                let a = (CGFloat(i) + CGFloat(j) / 144) * (CGFloat.pi * 2 / 3)
+                let radius = rim + 2.3 * sin(9 * a)
+                let p = CGPoint(x: centre + sin(a) * radius, y: centre + cos(a) * radius)
+                if j == 0 { path.move(to: p) } else { path.addLine(to: p) }
             }
-            stems.addPath(path)
             let rider = CALayer()
             let bug = CALayer()
             bug.contents = art.ladybird
             bug.minificationFilter = .trilinear
-            bug.bounds = CGRect(x: 0, y: 0, width: 22, height: 22)
+            bug.bounds = CGRect(x: 0, y: 0, width: 24, height: 24)
             bug.setAffineTransform(CGAffineTransform(rotationAngle: -.pi / 2))
             rider.addSublayer(bug)
             rider.opacity = 0
             paths.append((rider, path))
+            garden.addSublayer(rider)
         }
-
-        for (width, color, path) in [(4.0, 0x1b3825, stems), (1.5, 0x89ac4e, stems), (1.6, 0x7b9b36, tendrils)] {
-            let vine = CAShapeLayer()
-            vine.path = path
-            vine.strokeColor = CGColor(red: CGFloat(color >> 16) / 255, green: CGFloat((color >> 8) & 255) / 255,
-                                       blue: CGFloat(color & 255) / 255, alpha: 1)
-            vine.fillColor = nil
-            vine.lineWidth = width
-            vine.lineCap = .round
-            garden.addSublayer(vine)
-        }
-        garden.addSublayer(leaves)
-        for (rider, _) in paths { garden.addSublayer(rider) }
     }
 
     func setMotion(_ allowed: Bool) {

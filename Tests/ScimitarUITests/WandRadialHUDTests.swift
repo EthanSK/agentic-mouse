@@ -161,6 +161,12 @@ final class WandRadialHUDTests: XCTestCase {
         XCTAssertNil(WandIvyArt(try image(width: 16)))
         let art = try XCTUnwrap(WandIvyArt(try image(width: 48)))
         XCTAssertEqual(art.ladybird.width, 16)
+        let canopy = try XCTUnwrap(art.canopy(count: 12))
+        XCTAssertTrue(art.canopy(count: 12) === canopy)
+        XCTAssertFalse(art.canopy(count: 10) === canopy, "Align the dividers to this menu")
+        let other = try XCTUnwrap(WandIvyArt(try image(width: 48)))
+        XCTAssertFalse(other.canopy(count: 12) === canopy, "Never reuse a different atlas")
+        XCTAssertNil(art.canopy(count: 0))
         let view = WandIvyView(art: art)
         let layers = try XCTUnwrap(view.garden.sublayers)
         func moving() -> [CALayer] { layers.filter { $0.animation(forKey: "crawl") != nil } }
@@ -1636,6 +1642,42 @@ final class WandFinalVisualQATests: XCTestCase {
                           cornerWidth: 92, cornerHeight: 92, transform: nil))
         cg.fillPath()
         return NSImage(cgImage: cg.makeImage()!, size: NSSize(width: 512, height: 512))
+    }
+
+    @MainActor
+    func testRealivyHomeUsesTheSameTargetsAndThirteenDistinctLandscapes() throws {
+        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let art = try XCTUnwrap(WandHomeScenes(url: repo.appendingPathComponent("Resources/Realivy.png")))
+        let snapshot = page(.chrome)
+        let home = try XCTUnwrap(snapshot.wandRadialLayout)
+        let cells = [try XCTUnwrap(home.center)] + home.ring
+        let scenes = try cells.map { try XCTUnwrap(art.scene(for: $0, in: home)) }
+        XCTAssertEqual(cells.count, 13)
+        XCTAssertEqual(Set(scenes.map { ObjectIdentifier($0) }).count, cells.count)
+        for (cell, image) in zip(cells, scenes) {
+            XCTAssertTrue(image === art.scene(for: cell, in: home))
+            XCTAssertEqual(image.width, image.height)
+            XCTAssertGreaterThanOrEqual(image.width, 300)
+        }
+        for child in home.outer { XCTAssertNil(art.scene(for: child.cell, in: home)) }
+        let other = WandRadialLayout(center: .modeExit, ring: WandRingOrder.codex)
+        for cell in other.cells { XCTAssertNil(art.scene(for: cell, in: other)) }
+        XCTAssertNil(WandHomeScenes(url: repo.appendingPathComponent("Resources/missing.png")))
+        let model = ModeHUDViewModel(source: .wand)
+        model.apply(snapshot)
+        func draw(_ enabled: Bool) throws -> NSBitmapImageRep {
+            model.wandNatureTrail = enabled
+            return try bitmap(WandRadialWheel(model: model, reduceMotion: true, usesNativeGlass: false, homeScenes: art))
+        }
+        let flat = try draw(false)
+        let island = try draw(true)
+        XCTAssertEqual(island.size, flat.size)
+        XCTAssertEqual(model.wandRadialLayout, home)
+        let again = try draw(false)
+        XCTAssertEqual(flat.representation(using: .png, properties: [:]) == again.representation(using: .png, properties: [:]), true)
+        XCTAssertFalse(flat.representation(using: .png, properties: [:]) == island.representation(using: .png, properties: [:]))
+        XCTAssertEqual(model.wandRadialLayout, home)
     }
 
     @MainActor

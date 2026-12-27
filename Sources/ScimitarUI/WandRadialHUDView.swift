@@ -12,6 +12,7 @@ struct WandRadialWheel: View {
     /// Live HUDs show native glass through each card; offscreen renders use
     /// the shared neutral stand-in, like `ModeHUDView`.
     var usesNativeGlass = true
+    var homeScenes: WandHomeScenes? = nil
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -47,6 +48,9 @@ struct WandRadialWheel: View {
             }, uniquingKeysWith: { first, _ in first }),
             locked: model.wandReviewSelection
         )
+        let landscapes = model.isActive && model.wandNatureTrail && contrast != .increased
+            && !reduceTransparency && geometry.layout.center == .switchApp
+            ? (homeScenes ?? WandHomeScenes.installed) : nil
         let drawsCenter = plan.center != nil && (geometry.layout.center.map { item(for: $0) != nil } ?? false)
         let drawnRing = geometry.layout.ring.indices.filter { item(for: geometry.layout.ring[$0]) != nil && $0 < plan.ring.count }
         let drawnOuter = geometry.layout.outer.indices.filter { item(for: geometry.layout.outer[$0].cell) != nil }
@@ -55,12 +59,15 @@ struct WandRadialWheel: View {
         let glass = WandCardGlass.isOn(native: usesNativeGlass, reduceTransparency: reduceTransparency,
                                        increasedContrast: contrast == .increased)
         ZStack {
-            if usesNativeGlass, model.isActive, model.wandNatureTrail {
-                WandHUDIvy(reduceMotion: reduceMotion)
+            if usesNativeGlass, model.isActive, model.wandNatureTrail,
+               !geometry.layout.ring.isEmpty, contrast != .increased {
+                WandHUDIvy(reduceMotion: reduceMotion, count: geometry.layout.ring.count)
                     .equatable()
+                    .id(geometry.layout.ring.count)
                     .frame(width: geometry.size, height: geometry.size)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
+                    .zIndex(1.5)
             }
             // Exactly the cards drawn below, so no gutter or corner is backed.
             if glass, #available(macOS 26.0, *) {
@@ -87,7 +94,8 @@ struct WandRadialWheel: View {
                                shape: .disc(WandCenterDiscShape(radius: WandWheelMetrics.centerRadius)),
                                text: card.text, wheelCenter: geometry.center, artworkFrame: geometry.centerBounds,
                                reduceMotion: reduceMotion, liveMotif: usesNativeGlass, isGlass: glass,
-                               header: center == .switchApp ? Self.versionLabel(model.appVersion) : nil)
+                               header: center == .switchApp ? Self.versionLabel(model.appVersion) : nil,
+                               landscape: landscapes?.scene(for: center, in: geometry.layout))
                     .wandCardLift(WandCardLift.pose(for: .center, lifted: lifted == .center, in: geometry),
                                   reduceMotion: reduceMotion)
                     .zIndex(lifted == .center ? 1 : 0)
@@ -98,7 +106,8 @@ struct WandRadialWheel: View {
                                    shape: .wedge(WandWedgeShape(wedge: geometry.wedge(at: index))),
                                    text: plan.ring[index].text, wheelCenter: geometry.center,
                                    artworkFrame: geometry.bounds(at: index),
-                                   reduceMotion: reduceMotion, liveMotif: usesNativeGlass, isGlass: glass)
+                                   reduceMotion: reduceMotion, liveMotif: usesNativeGlass, isGlass: glass,
+                                   landscape: landscapes?.scene(for: cell, in: geometry.layout))
                         .wandCardLift(WandCardLift.pose(for: .ring(index), lifted: lifted == .ring(index), in: geometry),
                                       reduceMotion: reduceMotion)
                         .zIndex(lifted == .ring(index) ? 1 : 0)
@@ -502,6 +511,7 @@ private struct WandRadialCard: View {
     /// Native glass shows through this card. False keeps the solid card.
     var isGlass = false
     var header: String? = nil
+    var landscape: CGImage? = nil
     /// Only outer cards fold away. Every other card is always itself.
     var folding: WandCardFolding? = nil
 
@@ -518,8 +528,10 @@ private struct WandRadialCard: View {
         let reviewSelected = look.reviewSelected
         let fill = reviewSelected ? Color(wheel: item.accent)
             : (isReview ? Color(red: 0.055, green: 0.075, blue: 0.10) : Color(wheel: colors.fill))
-        let foreground = reviewSelected ? Color.black : (isReview ? Color.white : Color(wheel: colors.foreground))
-        let foregroundIsDark = reviewSelected || (!isReview && colors.foreground.relativeLuminance < 0.5)
+        let scene = isReview || look.switchPreview != nil ? nil : landscape
+        let foreground = scene != nil && colors.foreground.relativeLuminance < 0.5 ? Color.white
+            : reviewSelected ? Color.black : (isReview ? Color.white : Color(wheel: colors.foreground))
+        let foregroundIsDark = reviewSelected || (scene == nil && !isReview && colors.foreground.relativeLuminance < 0.5)
 
         // The locked review card stays solid: it is the one that must stand out.
         let glass = isGlass && !reviewSelected && style == .boldOpaque
@@ -540,6 +552,23 @@ private struct WandRadialCard: View {
             } else {
                 shape.fill(cardFill(fill, selected: selected, strong: isReview || colors.usesStrongDestinationFill))
             }
+            if let scene {
+                Image(decorative: scene, scale: 1)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+                    .frame(width: artworkFrame.width, height: artworkFrame.height)
+                    .position(x: artworkFrame.midX, y: artworkFrame.midY)
+                    .clipShape(picture)
+                    .accessibilityHidden(true)
+                // Keep local light at the edges and hold contrast under the
+                // title. The hue is in the landscape itself.
+                picture.fill(RadialGradient(colors: [.black.opacity(0.66), .black.opacity(0.51),
+                                                       .black.opacity(0.15)],
+                     center: UnitPoint(x: artworkFrame.midX / (2 * wheelCenter.x),
+                                       y: artworkFrame.midY / (2 * wheelCenter.y)),
+                     startRadius: 18, endRadius: max(artworkFrame.width, artworkFrame.height) * 0.58))
+            }
             if let icon {
                 Image(nsImage: icon)
                     .resizable()
@@ -552,7 +581,7 @@ private struct WandRadialCard: View {
                     .contrast(1.08)
                     .blur(radius: ModeHUDAppBackdropMetrics.blurRadius)
                     .clipShape(picture)
-                    .opacity(glass ? WandCardGlass.action.middle : 1)
+                    .opacity(scene != nil ? 0.53 : (glass ? WandCardGlass.action.middle : 1))
                 picture.fill(Color.black.opacity(0.28))
                 picture.fill(fill.opacity(0.18))
             }
@@ -564,7 +593,7 @@ private struct WandRadialCard: View {
                 WandSwitchPreviewFace(icon: app, shape: shape, frame: artworkFrame)
             } else {
                 motif(ink: WandMotifInk(fill: reviewSelected || isReview ? item.accent : colors.fill, foregroundIsDark: foregroundIsDark))
-                    .opacity(folding.map { WandFanOut.labelOpacity(at: $0.openness) } ?? 1)
+                    .opacity(scene != nil ? 0.6 : (folding.map { WandFanOut.labelOpacity(at: $0.openness) } ?? 1))
             }
             shape.strokeBorder(Color(wheel: colors.border).opacity(border.opacity * (edge ? 0.7 : 1)),
                                lineWidth: border.lineWidth * (edge ? 0.6 : 1))

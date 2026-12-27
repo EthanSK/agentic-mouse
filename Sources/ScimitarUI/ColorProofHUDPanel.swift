@@ -148,6 +148,8 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
 
     public func setWandNatureTrail(_ enabled: Bool) {
         guard source == .wand, model.wandNatureTrail != enabled else { return }
+        // Decode once on enabling the effect, away from the input lane.
+        if enabled { DispatchQueue.global(qos: .utility).async { _ = WandHomeScenes.installed } }
         model.wandNatureTrail = enabled
     }
 
