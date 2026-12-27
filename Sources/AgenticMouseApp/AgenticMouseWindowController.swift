@@ -21,10 +21,11 @@ final class AgenticMouseWindowController: NSWindowController, NSWindowDelegate {
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 560, height: 540)
-        window.maxSize = NSSize(width: 720, height: 1400)
+        window.maxSize = NSSize(width: 1152, height: 1600)
         window.collectionBehavior = [.fullScreenNone]
         window.tabbingMode = .disallowed
-        window.contentView = NSHostingView(rootView: AgenticMouseControlView(state: state))
+        window.contentView = NSHostingView(rootView: AgenticMouseControlView(state: state)
+            .windowZoom(minWidth: 560, minHeight: 540))
         super.init(window: window)
         window.delegate = self
         if !window.setFrameUsingName("AgenticMouseMainWindow") { window.center() }
