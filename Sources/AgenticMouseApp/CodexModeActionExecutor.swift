@@ -63,7 +63,6 @@ final class CodexModeActionExecutor {
     private let cancelReasoningRequest: @MainActor () -> Bool
     private var responseSpeedPending = false
     private var reasoningEffortPending = false
-    private let claudeSessionOpener = CodexClaudeSessionOpener()
 
     init(
         targetProcessResolver: @escaping TargetProcessResolver = {
@@ -159,7 +158,6 @@ final class CodexModeActionExecutor {
                 description: "Accessibility permission is required for Codex shortcuts"
             ))
         }
-        if action != .openClaudeSession { claudeSessionOpener.cancel() }
         let result: Result<Void, ActionError>
         switch action {
         case .newTask:
@@ -180,13 +178,6 @@ final class CodexModeActionExecutor {
             result = postForegroundShortcut(Self.closeTabShortcut)
         case .pressEnter:
             result = postShortcut(Self.submitShortcut)
-        case .openClaudeSession:
-            return claudeSessionOpener.open(
-                requestAllowed: { [inputAllowed, accessibilityTrusted] in
-                    inputAllowed() && accessibilityTrusted() && requestAllowed()
-                },
-                feedback: feedback ?? { _ in }
-            )
         }
 
         guard case .success = result, let feedback else { return result }
@@ -203,7 +194,6 @@ final class CodexModeActionExecutor {
     func cancelPendingActions() {
         cancelResponseSpeed()
         cancelReasoningEffort()
-        cancelPendingVerifications()
     }
 
     func cancelReasoningEffort() {
@@ -219,14 +209,6 @@ final class CodexModeActionExecutor {
         // This is cancellation only, so it remains safe after the lock gate
         // closes. An unused click must never launch the external handler.
         _ = requestResponseSpeed(.cancel)
-    }
-
-    func cancelPendingVerifications() {
-        claudeSessionOpener.cancel()
-    }
-
-    func cancelClaudeSession() {
-        claudeSessionOpener.cancel()
     }
 
     /// Ethan: "just click the speed button". Use the existing completed-hold

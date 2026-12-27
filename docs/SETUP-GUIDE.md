@@ -107,7 +107,7 @@ In Codex mode, click the empty chat box and press **11** on either mouse to past
 
 Claude's Speak to Claude action is on shared cell 11 in Claude mode. In Claude Settings, open Desktop app (General in some versions), find Voice shortcut, choose Custom and set Command–Shift–Option–Space. Test that keyboard shortcut with Claude frontmost, then use the printed-button map for your mouse. It opens Claude's Quick Entry voice prompt; it does not start voice in the current Code session or mute a microphone. If your Claude version does not expose that shortcut, leave the optional action unused.
 
-Codex's Claude Session action requires a separate plugin that provides New tab → More tools… → Open Claude session. Installing Claude Desktop does not add it. The [Codex integration guide](../Integrations/Codex/README.md) records the missing verified public installer for that optional plugin. Without it, use Choose App → Claude for the standalone app.
+Opening Claude Session inside Codex requires a separate plugin. Choose Open Claude session from Codex’s New tab menu. Installing Claude Desktop does not add it. The [Codex integration guide](../Integrations/Codex/README.md) records the missing verified public installer for that optional plugin. Without it, use Choose App → Claude for the standalone app.
 
 Codex speed and reasoning use native controls with configured Cycle speed and Increase/Decrease reasoning effort shortcuts. No running Codex Model Bar is required. Intelligence on Demand uses Codex's Option–Space floating-window binding; test the physical keyboard shortcut first if the mouse action does nothing.
 

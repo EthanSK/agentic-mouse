@@ -145,10 +145,13 @@ final class SiteProbe {
             guard phase == .press else { return true }
             if target == .claude, cell != ClaudeMode.pinToggleCell,
                ClaudeModeAction.action(for: cell) == nil { return false }
-            let legend = target == .codex
-                ? CodexMode.legend(for: source, from: target.definition.legend)
-                : target.definition.legend
-            effect = legend.first { $0.cell == cell }?.actionTitle
+            // Probe the same action the app sends, independently of the caption.
+            // Found by Claude Opus 5.6. Fixed by GPT-6.3 Astra.
+            if target == .codex, let action = CodexModeAction.action(for: cell) {
+                effect = action.title
+                return true
+            }
+            effect = target.definition.legend.first { $0.cell == cell }?.actionTitle
             return effect != "Spare"
         }
         coordinator.onChromeWebsiteInput = { [unowned self] _, action in

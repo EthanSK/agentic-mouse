@@ -302,9 +302,13 @@ Companion 0.1.2 must be activated before the paired native update. An already
 active companion needs extension restart; do not terminate a live debugger to
 activate it without Ethan's current permission for that debugger.
 
+## 2026-12-27 — One Codex action per physical position
+
+A mouse-specific lookup after the printed number was already translated split cell 7. The native and simulator tests required the mismatch. Keep the lookup independent of the source. Resolve the action from the physical position and use the same legend for both mice. Leave the separate Claude app, Wand and side-chat command alone. The [shared-controls check](Tests/ShowcaseTests/shared-controls.mjs) compares every exported mode and Default overlay. Run it on the installed SetupMap.json too. The old build fails on Codex cell 7. The actual routing audit also checks the first matching shortcut under automatic and manual entry.
+
 ## 2026-11-14 — Open Claude Session from Razer 9 in Codex mode
 
-**Superseded interpretation — 2026-12-02:** The Razer-only scope described below was an implementation error, not an approved difference between mice. Ethan named the button on the mouse he happened to be looking at. The shared physical-cell rule already required the corresponding action on both mice. The handoff added a Razer-only restriction, and the implementation and its test preserved that mistake. Treat that override and the test requiring Corsair to retain Enter as existing defects; do not use this historical note to override AGENTS.md. The notes below describe the old implementation, not the desired mapping. The runtime correction remains outstanding.
+**Superseded interpretation — 2026-12-02:** The Razer-only scope described below was an implementation error, not an approved difference between mice. Ethan named the button on the mouse he happened to be looking at. The shared physical-cell rule already required the corresponding action on both mice. The handoff added a Razer-only restriction, and the implementation and its test preserved that mistake. Treat that override and the test requiring Corsair to retain Enter as existing defects; do not use this historical note to override AGENTS.md. The notes below describe the old implementation, not the desired mapping. See the shared cell correction above for the subsequent code change.
 
 Ethan selected the standalone Claude Session plugin tab for Razer 9. The action is separate from Codex's built-in side chat and the Claude model bridge. Resolve the source-specific action through `CodexModeAction.action(for:source:)`, and compose the same Razer override into the active HUD snapshot. The other source legends retain their existing Enter action.
 

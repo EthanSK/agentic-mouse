@@ -7,29 +7,35 @@ import XCTest
 
 @MainActor
 final class CodexModeActionExecutorTests: XCTestCase {
-    func testClaudeSessionCannotOpenAfterModeExitOrWithoutInputPermission() {
-        var eventCount = 0
-        var inputAllowed = true
-        var trusted = true
-        let executor = CodexModeActionExecutor(
-            targetProcessResolver: { 42 },
-            postEvent: { _, _, _, _ in eventCount += 1; return true },
-            accessibilityTrusted: { trusted },
-            inputAllowed: { inputAllowed }
-        )
-        guard case .failure = executor.perform(.openClaudeSession, requestAllowed: { false }) else {
-            return XCTFail("Leaving the source mode must cancel the picker request")
+    func testSharedCodexButtonRespectsInputPermissionOnBothMice() throws {
+        for (source, printed) in [(MouseSource.corsair, 7), (.razer, 9)] {
+            let cell = try XCTUnwrap(PhysicalCell.fromPrintedSide(printed, source: source))
+            let action = try XCTUnwrap(CodexModeAction.action(for: cell))
+            XCTAssertEqual(action, .pressEnter)
+            var events: [Bool] = []
+            for (unlocked, trusted) in [(false, true), (true, false), (true, true)] {
+                let executor = CodexModeActionExecutor(
+                    targetProcessResolver: { 42 },
+                    postEvent: { pid, keyCode, flags, down in
+                        XCTAssertEqual(pid, 42)
+                        XCTAssertEqual(keyCode, 36)
+                        XCTAssertTrue(flags.isEmpty)
+                        events.append(down)
+                        return true
+                    },
+                    accessibilityTrusted: { trusted },
+                    inputAllowed: { unlocked }
+                )
+                let result = executor.perform(action)
+                if unlocked && trusted {
+                    try result.get()
+                    XCTAssertEqual(events, [true, false])
+                } else {
+                    XCTAssertThrowsError(try result.get())
+                    XCTAssertTrue(events.isEmpty)
+                }
+            }
         }
-        inputAllowed = false
-        guard case .failure = executor.perform(.openClaudeSession) else {
-            return XCTFail("Locked input must never open a tab")
-        }
-        inputAllowed = true
-        trusted = false
-        guard case .failure = executor.perform(.openClaudeSession) else {
-            return XCTFail("Untrusted input must never open a tab")
-        }
-        XCTAssertEqual(eventCount, 0)
     }
 
     func testSpeedLegendClearsTheMarkerAfterExplicitSuccess() throws {

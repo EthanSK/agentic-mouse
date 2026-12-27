@@ -201,7 +201,9 @@ bash "${REPO_ROOT}/Scripts/update-app-version.sh" \
 # Derive the in-app reference from the same inert native graph as the website,
 # bound to this candidate's version, never a second editable button list. — GPT-6.1 Sol
 (cd "${REPO_ROOT}" && "${BIN_PATH}/agentic-mouse-site" --info-plist "${APP_DIR}/Contents/Info.plist") > "${APP_DIR}/Contents/Resources/SetupMap.json"
-python3 -m json.tool "${APP_DIR}/Contents/Resources/SetupMap.json" > /dev/null
+# Local installs can precede the full test suite. Reject split actions in the
+# actual packaged map before signing or advancing the version. — GPT-6.3 Astra
+node "${REPO_ROOT}/Tests/ShowcaseTests/shared-controls.mjs" "${APP_DIR}/Contents/Resources/SetupMap.json"
 SUPERVISOR_MARKETING_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "${SUPERVISOR_APP_DIR}/Contents/Info.plist")"
 SUPERVISOR_BUILD_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "${SUPERVISOR_APP_DIR}/Contents/Info.plist")"
 if [[ "${SUPERVISOR_MARKETING_VERSION}" != "${PACKAGE_MARKETING_VERSION}" \

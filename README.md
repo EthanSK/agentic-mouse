@@ -42,7 +42,7 @@ Agentic Mouse handles this shortcut in Codex and Agent Flow too. If you use Code
 
 ## Codex native controls
 
-Razer 9 in Codex mode opens the standalone Claude Session plugin through Codex's **New tab → More tools… → Open Claude session** picker. Its HUD card says **Claude session**. Install that plugin separately and link a Claude Desktop Code pop-out in the new tab. Corsair 7 and the wand retain Enter. The command uses the current Codex window's native menu and Accessibility controls.
+Corsair 7 and Razer 9 both send Enter in Codex mode. Corsair 4 and Razer 6 open a Codex side chat with Command-Option-S. To open the separate [Claude Session plugin](Integrations/Codex/README.md#claude-session-optional), use Codex’s New tab menu.
 
 Speed and reasoning use the embedded CodexNativeControls library. **Codex Model Bar does not need to be installed or running.** Both apps share the configured shortcut reader, intended-chat focus handoff, private key pairs and cancellation code at build time; Mouse sends its own commands directly to Codex.
 
@@ -95,7 +95,7 @@ YouTube control needs the separate **AgentFlow YouTube Bridge** Chrome extension
 
 These models and options were checked against my purchase confirmations. FlexiSpot's linked shop page now sells the 2026 revision; my desk is the 2025 model.
 
-The mice share a physical action layout, with their own printed numbers and mirrored presentation. I can switch hands without changing how I work.
+Each thumb position has one shared action. For example, Corsair 6 and Razer 4 are the same position. Changing either changes both. The mouse determines the printed labels and which way the layout faces. Keypad follows the printed digits and Keys mirrors the left and right arrows for the left hand. The [same check](Tests/ShowcaseTests/shared-controls.mjs) compares the exported layouts for every mode and app before signing and in the simulator tests.
 
 ## Reproduce the setup with your agent
 

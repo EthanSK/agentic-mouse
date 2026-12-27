@@ -1,6 +1,12 @@
+// Exercise native button effects and navigation in the simulator with make test-site. — GPT-6.3 Astra
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { assertSharedControls } from "./shared-controls.mjs";
 import { MouseSimulator } from "../../docs/simulator.mjs";
 
 const map = JSON.parse(
@@ -24,12 +30,31 @@ test("Codex button 11 shows Paste “/voice” on both mice", () => {
   }
 });
 
-test("Codex Enter cell shows and simulates the source-specific action", () => {
-  for (const [source, title] of [["corsair", "Enter"], ["razer", "Claude session"]]) {
-    const control = map.sources[source].modes.codex.controls.find((item) => item.cell === 7);
-    assert.equal(control.title, title);
-    assert.equal(control.effect, title);
+test("Every mode and app-specific Default page shares both mice’s actions", () => {
+  assertSharedControls(map.sources);
+});
+
+test("A mouse-only change fails the check even if the caption still matches", () => {
+  for (const group of ["modes", "defaults"]) {
+    const sources = structuredClone(map.sources);
+    const name = group === "modes" ? "codex" : Object.keys(sources.razer.defaults)[0];
+    const button = sources.razer[group][name].controls.find(item => item.cell === 7);
+    button.effect = "different action";
+    assert.throws(() => assertSharedControls(sources), /Mouse mismatch.*cell 7/);
   }
+});
+
+test("The packaging command rejects a split through a linked checkout", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "agentic-mouse-controls-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  symlinkSync(fileURLToPath(new URL(".", import.meta.url)), join(root, "linked"));
+  const candidate = structuredClone(map);
+  candidate.sources.razer.modes.codex.controls.find(item => item.cell === 7).effect = "different action";
+  const file = join(root, "SetupMap.json");
+  writeFileSync(file, JSON.stringify(candidate));
+  const result = spawnSync(process.execPath, [join(root, "linked", "shared-controls.mjs"), file], { encoding: "utf8" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Mouse mismatch in modes\/codex at cell 7/);
 });
 
 test("native graph has complete physical grids and resolvable destinations for both hands", () => {

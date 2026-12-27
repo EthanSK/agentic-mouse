@@ -70,6 +70,7 @@ class NativeModeRouteTests(unittest.TestCase):
         by_id = {b["id"]: b for b in self.bindings["bindings"]}
         checked = 0
         total = 0
+        codex_routes = {}
         for source, native in self.native["sources"].items():
             metadata = self.bindings["modePicker"]
             page_var = metadata["pageVariablesBySource"][source]
@@ -80,6 +81,8 @@ class NativeModeRouteTests(unittest.TestCase):
                 page = self.pages.get(mode, self.pages["appSpecific"])
                 manual_selection = 1 if mode == "codex" else 3 if mode in ("chrome", "websites") else 4 if mode == "vsCode" else 2
                 contexts = [(manual_selection, "test.foreground", "manual")]
+                if mode == "codex":
+                    contexts.append((manual_selection, self.bundles[mode], "manual-foreground"))
                 if default_bundle:
                     contexts = [(0, default_bundle, "default-app-context")]
                 if mode in self.bundles or mode == "websites":
@@ -114,6 +117,37 @@ class NativeModeRouteTests(unittest.TestCase):
                                      if "send_user_command" in e and admitted(e.get("conditions", []), after, device, bundle)]
                             release = [e["send_user_command"]["payload"] for e in route.get("to_after_key_up", [])
                                        if "send_user_command" in e and admitted(e.get("conditions", []), after, device, bundle)]
+                            if mode == "codex":
+                                # Compare the admitted commands, not just what the HUD says. Only
+                                # the physical input owner differs between the mice. — GPT-6.3 Astra
+                                phases = []
+                                for phase, events in (("press", press), ("release", release)):
+                                    # The camera also observes Corsair 1 passively. Check that exact
+                                    # signal separately and compare every remaining app command.
+                                    if source == "corsair" and cell == 1:
+                                        observer = {"command": "agentic_mouse_floating_clutch",
+                                                    "phase": phase, "source": "corsair1"}
+                                        self.assertEqual(events.count(observer), 1)
+                                        events = [e for e in events if e != observer]
+                                    for event in events:
+                                        self.assertEqual(event["source"], source)
+                                    phases.append([{k: v for k, v in event.items() if k != "source"}
+                                                   for event in events])
+                                keys = [(e["key_code"], e.get("modifiers"), e.get("repeat", True))
+                                        for e in route["to"] if "key_code" in e
+                                        and admitted(e.get("conditions", []), after, device, bundle)]
+                                codex_routes.setdefault((journey, cell), {})[source] = (phases, keys)
+                            if mode == "codex" and cell in (4, 7):
+                                # Both devices must take the same first matching route. Only a
+                                # foreground native side chat posts its own key. — GPT-6.3 Astra
+                                native_chat = cell == 4 and bundle == self.bundles["codex"]
+                                payload = {"command": "agentic_mouse_mode_picker", "source": source,
+                                           "action": "selectNative" if native_chat else "select",
+                                           "physical_cell": cell, "phase": "press"}
+                                self.assertEqual(press, [payload])
+                                self.assertEqual(release, [{**payload, "phase": "release"}])
+                                self.assertEqual(keys, [("semicolon", ["left_command", "left_option"], False)]
+                                                 if native_chat else [])
                             if page and (not destination or (mode == "codex" and cell == 2)):
                                 for p in press:
                                     if p.get("action") == "select":
@@ -145,5 +179,9 @@ class NativeModeRouteTests(unittest.TestCase):
                                 self.assertIn({**expected, "phase": "release"}, release,
                                               "The actual admitted hold route has no matching key-up")
                                 checked += 1
+        self.assertEqual(set(codex_routes), {(journey, cell) for cell in range(1, 13)
+                                             for journey in ("manual", "manual-foreground", "automatic")})
+        for key, routes in codex_routes.items():
+            self.assertEqual(routes["corsair"], routes["razer"], key)
         self.assertGreaterEqual(checked, 40, "Audit accidentally omitted held controls")
         print(f"Native route audit: {total} source/page/context/cell cases; {checked} wheel hold lifetimes")

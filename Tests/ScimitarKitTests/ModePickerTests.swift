@@ -433,7 +433,7 @@ final class ModePickerTests: XCTestCase {
             XCTAssertEqual(action.hudControlStatus, .normal, "Codex action \(action)")
         }
         for (source, label) in [(MouseSource.corsair, "Corsair 4"), (.razer, "Razer 6")] {
-            let legend = CodexMode.legend(for: source, from: CodexMode.definition.legend)
+            let legend = CodexMode.definition.legend
             let sideChat = legend.first { $0.cell == CodexModeAction.openSideChat.cell }
             XCTAssertEqual(sideChat?.actionTitle, "Open side chat")
             XCTAssertEqual(sideChat?.printedControlLabel(on: source), label)
@@ -2224,7 +2224,7 @@ final class ModePickerTests: XCTestCase {
                     if item.cell.isAppSpecificModeExit {
                         XCTAssertEqual(item.appBackdrop?.bundleIdentifier, CodexMode.bundleIdentifier)
                     } else {
-                        let expected = CodexMode.legend(for: source, from: CodexMode.definition.legend)
+                        let expected = CodexMode.definition.legend
                         XCTAssertEqual(item, expected.first { $0.cell == item.cell })
                     }
                 }
@@ -2845,7 +2845,7 @@ final class ModePickerTests: XCTestCase {
 
                 coordinator.handle(.init(action: .select, source: source, physicalCell: voicePasteCell))
                 XCTAssertEqual(presses, [voicePasteCell])
-                XCTAssertEqual(CodexModeAction.action(for: voicePasteCell, source: source), .pasteVoiceCommand)
+                XCTAssertEqual(CodexModeAction.action(for: voicePasteCell), .pasteVoiceCommand)
                 XCTAssertEqual(hud.snapshots.last?.selection?.title, "Paste “/voice”")
                 XCTAssertNil(coordinator.activeWheelControl)
                 coordinator.handle(.init(action: .select, source: source, physicalCell: voicePasteCell, phase: .release))
@@ -2994,22 +2994,21 @@ final class ModePickerTests: XCTestCase {
         XCTAssertNotEqual(CodexMode.definition.legend[11].actionTitle, "Choose another app")
     }
 
-    func testRazerClaudeSessionReplacesOnlyCodexEnterAndItsLegend() {
-        let cell = CodexModeAction.pressEnter.cell
-        XCTAssertEqual(cell.printedSide(on: .razer), 9)
-        XCTAssertEqual(CodexModeAction.action(for: cell, source: .razer), .openClaudeSession)
-        for source in [MouseSource.corsair, .wand] {
-            XCTAssertEqual(CodexModeAction.action(for: cell, source: source), .pressEnter)
+    func testCodexHasOneActionPerCellAcrossBothPrintedLayouts() throws {
+        XCTAssertEqual(PhysicalCell.fromPrintedSide(6, source: .corsair),
+                       PhysicalCell.fromPrintedSide(4, source: .razer))
+        for action in CodexModeAction.allCases {
+            let cell = action.cell
+            XCTAssertEqual(CodexModeAction.action(for: cell), action, "Duplicate Codex cell")
+            for source in [MouseSource.corsair, .razer] {
+                let printed = try XCTUnwrap(cell.printedSide(on: source))
+                let input = try XCTUnwrap(PhysicalCell.fromPrintedSide(printed, source: source))
+                XCTAssertEqual(CodexModeAction.action(for: input), action)
+                let card = try XCTUnwrap(CodexMode.definition.legend.first { $0.cell == input })
+                XCTAssertEqual(card.actionTitle, action.title)
+            }
         }
-        let baseline = CodexMode.definition.legend
-        let razer = CodexMode.legend(for: .razer, from: baseline)
-        XCTAssertEqual(razer.first { $0.cell == cell }?.actionTitle, "Claude session")
-        XCTAssertEqual(razer.filter { $0.cell != cell }, baseline.filter { $0.cell != cell })
-        XCTAssertEqual(CodexMode.legend(for: .corsair, from: baseline), baseline)
-        XCTAssertEqual(CodexMode.legend(for: .wand, from: baseline), baseline)
-        XCTAssertEqual(ClaudeModeAction.action(for: cell), .pressEnter)
-        XCTAssertEqual(CodexModeAction.action(for: PhysicalCell(rawValue: 9)!, source: .razer), nil)
-        XCTAssertEqual(CodexModeAction.action(for: PhysicalCell(rawValue: 11)!, source: .razer), .pasteVoiceCommand)
+        XCTAssertEqual(ClaudeModeAction.action(for: CodexModeAction.pressEnter.cell), .pressEnter)
     }
 
     func testCellThreeNeverHidesAnActiveModeLegend() {

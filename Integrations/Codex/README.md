@@ -24,7 +24,8 @@ No Codex restart is required.
 
 Verify with multiple side chats open and a side-chat composer focused: each
 wheel detent must select the adjacent main-sidebar task, leaving side-tab
-selection unchanged. The transport is shared by Corsair 6 and Razer 4.
+selection unchanged. Use Corsair 9 or Razer 7 for Chats Selection.
+Corsair 6 and Razer 4 adjust reasoning effort.
 
 ## Voice
 
@@ -48,14 +49,14 @@ Other keyboard layouts and app versions still need the checks in the
 
 ## Claude Session (optional)
 
-The Claude Session mouse control needs the separate **Claude Session** Codex
-plugin and its **New tab → More tools… → Open Claude session** entry.
-Installing Claude Desktop alone does not add that plugin. Agentic Mouse only
-opens its existing menu entry.
+The separate **Claude Session** Codex plugin adds **Open Claude session**
+to Codex’s New tab menu. To open it manually, choose **New tab** and select
+that item, under **More tools…** if needed. Installing Claude Desktop alone
+does not add the plugin.
 
 This guide does not yet provide a verified public installer for the local
 development plugin used in Ethan's setup. If the menu entry is missing, leave
-this optional control unused. Use **Choose App → Claude** to control the
+this optional plugin out of your mouse setup. Use **Choose App → Claude** to control the
 standalone [Claude for Mac](https://claude.com/download) instead. The separate
 claude-in-codex model bridge and similarly named plugins are different projects;
 do not install one as a substitute for this menu entry.

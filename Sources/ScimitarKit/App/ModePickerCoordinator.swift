@@ -375,7 +375,7 @@ public final class ModePickerCoordinator {
         pageGeneration &+= 1
         appSpecificDefinition = definition
         // The first snapshot and entry callbacks need the same app/source
-        // identity as later snapshots, including Razer's Claude Session card.
+        // identity as later snapshots.
         appSpecificTarget = target
         followsFrontmostApp = followsFrontmost
         lastSelection = nil
@@ -1269,9 +1269,7 @@ public final class ModePickerCoordinator {
         if isWandHome { return wandHomeSnapshot() }
         if (page == .appSelector || page == .appSpecific || page == .chromeWebsites),
            let definition = appSpecificDefinition {
-            var legend = appSpecificTarget == .codex
-                ? CodexMode.legend(for: source ?? .corsair, from: definition.legend)
-                : definition.legend
+            var legend = definition.legend
             // The mice share Chrome's page and already play and pause with the
             // wheel click, so only the wand gets this extra card.
             if source == .wand, page == .appSpecific, appSpecificTarget == .chrome {

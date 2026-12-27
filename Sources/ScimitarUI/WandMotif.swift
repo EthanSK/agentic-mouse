@@ -165,7 +165,7 @@ enum WandMotif: String, CaseIterable {
         (["new "], .create),
         (["spaces", "space left", "space right", "tab", "scroll", "history", "chats"], .panels),
         (["space"], .space),
-        (["side chat", "claude session"], .create),
+        (["side chat"], .create),
         (["enter", "return", "reply"], .enter),
         (["voice", "dictation", "speak"], .voice),
         (["terminal", "palette", "devtools"], .terminal),

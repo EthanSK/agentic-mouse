@@ -1,6 +1,6 @@
 // Compare both projections of every native page, including each app's Default overlay. — GPT-6.3 Astra
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 // Only normalize the explicit handedness and printed-label rules. Compare every
@@ -47,7 +47,10 @@ export function assertSharedControls({ corsair, razer }) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Node resolves symlinks in import.meta.url but can keep them in argv[1].
+// Found by Claude Opus 5.6. Fixed by GPT-6.3 Astra.
+const entry = process.argv[1];
+if (entry && entry !== "-" && import.meta.url === pathToFileURL(realpathSync(entry)).href) {
   const { sources } = JSON.parse(readFileSync(process.argv[2], "utf8"));
   assertSharedControls(sources);
   console.log("All mode and app-specific Default controls match.");
