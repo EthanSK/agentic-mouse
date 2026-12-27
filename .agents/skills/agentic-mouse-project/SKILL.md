@@ -1,13 +1,13 @@
 ---
 name: agentic-mouse-project
-description: Mandatory Agentic Mouse project contracts for physical controls, runtime modes, HUDs, app-specific mappings, Magic Wand, tests and related source. Use before Agentic Mouse project work, including interpreting or handing off a Corsair X or Razer Y button request.
+description: Mandatory Agentic Mouse project contracts for physical controls, runtime modes, HUDs, app-specific mappings, Magic Wand, tests and related source. Use before Agentic Mouse project work, including single-mouse button requests, handoffs and checking differences between mice (for example Corsair 6 / Razer 4).
 ---
 
 # Agentic Mouse project contracts
 
 ## Continuous improvement
 
-Preserve Ethan's requirements and unrelated edits. Improve these contracts when verified durable project lessons or user-requested changes warrant it; keep conditional details in the relevant reference, avoid duplicate sources and validate the result. Mark agent-initiated changes with a dated Self-improved note and evidence; distinguish Ethan's requested corrections.
+When installed, read and follow Skill Factory’s shared guidance at `~/.codex/skills/skill-factory/references/continuous-improvement.md` before updating this skill. Preserve Ethan's requirements and unrelated edits. Improve these contracts when verified durable project lessons or user-requested changes warrant it; keep conditional details in the relevant reference, avoid duplicate sources and validate the result. Mark agent-initiated changes with a dated Self-improved note and evidence; distinguish Ethan's requested corrections.
 
 ## Skill usage announcement
 
@@ -17,7 +17,11 @@ Read [user-preferences.md](user-preferences.md) only when an earlier choice or o
 
 ## Shared mouse-button requests
 
-Apply the [shared physical-cell rule in AGENTS.md](../../../AGENTS.md) before interpreting, implementing or handing off a named Corsair or Razer button. Ethan is just naming the number on the mouse he happens to be looking at; resolve the corresponding positions and carry the shared action for both mice through the handoff. Never turn that label into a device-only restriction or treat an existing conflicting override or test as approval to diverge. User reaffirmed — 2026-12-02.
+Before interpreting, implementing, testing or handing off a button request, read and follow the [shared physical-cell rule in AGENTS.md](../../../AGENTS.md). Ethan is naming the mouse he happens to be using. “If I say put it on Corsair 6, it also means put it on Razer 4” without a second request. Resolve either printed number through [PhysicalCell](../../../Sources/ScimitarKit/App/PhysicalCell.swift). Carry the shared position and both printed numbers through any handoff. Choosing an action never adds a device restriction.
+
+“They should be using the same code, it's just maps at the final layer to different buttons.” Define the action once by physical cell. Keep device translation at the input and display edges. Use the same action for dispatch, HUD, setup and simulator. Preserve independent device state and the explicitly requested exceptions in [physical controls](references/physical-controls.md). Existing overrides and tests are no authority to split an action.
+
+For a mapping change or mismatch, check actual dispatch on both mouse paths and run `make test-site`. Run the [all-page comparison](../../../Tests/ShowcaseTests/shared-controls.mjs) on both the export and the installed app with `node Tests/ShowcaseTests/shared-controls.mjs <map>`. Use `.build.noindex/site/simulator-data.json` and `/Applications/AgenticMouse.app/Contents/Resources/SetupMap.json` respectively. When fixing a split, reproduce it with the check first. An instruction edit or a tracked issue alone leaves the runtime defect open. User reaffirmed — 2026-12-02 and 2026-12-27.
 
 ## Read the applicable contracts
 
