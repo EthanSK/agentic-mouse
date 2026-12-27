@@ -26,7 +26,7 @@ public enum CodexModeAction: String, CaseIterable, Equatable, Sendable {
         switch self {
         case .newTask: return "New chat"
         case .togglePin: return "Pin/Unpin"
-        case .pasteVoiceCommand: return "Paste \(CodexMode.voiceCommand)"
+        case .pasteVoiceCommand: return "Paste “\(CodexMode.voiceCommand)”"
         case .toggleVoiceMode: return "Voice mode"
         case .openSideChat: return "Open side chat"
         case .closeTab: return "⌘W Close tab"
@@ -64,7 +64,7 @@ public enum CodexModeAction: String, CaseIterable, Equatable, Sendable {
 }
 
 public enum CodexMode {
-    // Ethan wants to press Enter himself. The label and paste share the exact command. — GPT-6.3 Astra
+    // Ethan wants the wheel to quote the command next to Voice mode. Paste just the command and leave Enter to him. — GPT-6.3 Astra
     public static let voiceCommand = "/voice"
 
     public static func legend(for source: MouseSource, from legend: [ModeHUDLegendItem]) -> [ModeHUDLegendItem] {

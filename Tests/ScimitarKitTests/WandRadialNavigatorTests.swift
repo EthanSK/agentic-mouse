@@ -57,6 +57,49 @@ final class WandRadialNavigatorTests: XCTestCase {
         }
     }
 
+    func testEarlierAndNearestFirstReachAtTheSame125PercentGain() throws {
+        for nearest in [false, true] {
+            for smooth in [false, true] {
+                let raw: [String: Any] = ["command":"agentic_mouse_wand_control","version":1,"phase":"appearance",
+                    "newColors":false,"aimPercent":125,"smoothHUDSelection":smooth,"nearestHUDSelection":nearest]
+                func decode(_ values: [String:Any]) throws -> WandHUDAppearanceCommand? {
+                    try WandHUDAppearanceCommand.decodeIfPresent(JSONSerialization.data(withJSONObject: values))
+                }
+                let prefs = try XCTUnwrap(decode(raw))
+                XCTAssertTrue(try XCTUnwrap(decode(raw.filter { $0.key != "nearestHUDSelection" })).nearestOnReach)
+                XCTAssertThrowsError(try decode(raw.merging(["nearestHUDSelection": 0]) { _, b in b }))
+                XCTAssertEqual(prefs.smoothHUDSelection, smooth)
+                let scale = Double(prefs.aimPercent) / 100
+                for wheel in [home, layout(ringCount:10)] {
+                    var origin = WandRadialNavigator(layout:wheel, start:wheel.center!)!
+                    origin.nearestOnReach = prefs.nearestOnReach
+                    let top = wheel.nearestIndex(toAngle:0)!
+                    let right = wheel.nearestIndex(toAngle:wheel.sectorWidth)!
+                    var lift = origin
+                    lift.apply(deltaX:scale,deltaY:0)
+                    for _ in 0..<22 { lift.apply(deltaX:0,deltaY:-0.2*scale) }
+                    XCTAssertEqual(lift.ringIndex, nearest ? top : right)
+                    var straight = origin
+                    straight.apply(deltaX:0, deltaY:-4.4*scale)
+                    XCTAssertEqual(straight.ringIndex,top)
+                    var turn = origin
+                    let path = Array(repeating:8.0,count:8) + Array(repeating:40.0,count:5) + Array(repeating:0.0,count:4)
+                    for heading in path where turn.ringIndex == nil {
+                        let a = heading * Double.pi / 180
+                        turn.apply(deltaX:sin(a)*0.32*scale,deltaY:-cos(a)*0.32*scale)
+                    }
+                    XCTAssertEqual(turn.ringIndex, nearest && wheel.ring.count == 12 ? right : top)
+                    let selected = turn.focusedCell
+                    for _ in 0..<5 {
+                        turn.apply(deltaX:0.01,deltaY:-0.01)
+                        turn.apply(deltaX:-0.01,deltaY:0.01)
+                        XCTAssertEqual(turn.focusedCell,selected)
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: Layout
 
     func testTwelveCardHomePutsEachNumberedCardAtItsClockHour() {

@@ -97,13 +97,13 @@ public final class DefaultMapHintCoordinator {
 
     /// Shows a top-level one-shot failure only when the user already has this
     /// source's persistent Default legend open.
-    public func flashActionProblem(
+    @discardableResult public func flashActionProblem(
         source: MouseSource,
         message: String
-    ) {
-        guard source == ownedSource else { return }
-        guard isAvailable(), isShowingHint else { return }
+    ) -> Bool {
+        guard source == ownedSource, isAvailable(), isShowingHint, hud.isVisible else { return false }
         hud.flashProblem(message)
+        return true
     }
 
     /// Temporarily hides the panel for a mode and returns the exact source to

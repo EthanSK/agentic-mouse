@@ -59,55 +59,55 @@ final class WandSlowAimingTests: XCTestCase {
     }
 
     // MARK: Ethan's skipped card
-    // Same physical path through 1, 12 and 11 o'clock. Space and Clipboard
-    // now flank New Codex chat. The Utility page still checks the original neighbours.
+    // Same physical path through 1, 12 and 11 o'clock. Enter and New Codex
+    // chat now flank Clipboard. The Utility page still checks the original neighbours.
 
-    func testASlowLeftTurnFromSpaceShowsNewChatBeforeClipboard() {
+    func testASlowLeftTurnFromEnterShowsClipboardBeforeNewChat() {
         for frontmost in [AppSpecificTarget.chrome, .vsCode] {
             let layout = coordinator(frontmost).wandRadialLayout
-            var nav = WandRadialNavigator(layout: layout, start: .wandSpace)!
+            var nav = WandRadialNavigator(layout: layout, start: PhysicalCell(rawValue: 7)!)!
             let run = drive(&nav, dx: -0.4, dy: 0.09, samples: 17)
             XCTAssertLessThan(run.smallestRadius, tuning.reachDegrees,
                               "\(frontmost): the turn cuts inside the ring, where the card used to freeze")
             XCTAssertGreaterThan(run.smallestRadius, tuning.centerReturnDegrees, "\(frontmost): never back to the centre")
-            XCTAssertEqual(run.visited, [.wandSpace, .wandCodexNewChat, .clipboardWheelControl],
-                           "\(frontmost): Space, then New Codex chat, then Copy/Paste")
-            XCTAssertGreaterThanOrEqual(run.samples[.wandCodexNewChat] ?? 0, 4,
-                                        "\(frontmost): New Codex chat stays long enough to stop on")
+            XCTAssertEqual(run.visited, [PhysicalCell(rawValue: 7)!, .clipboardWheelControl, .wandCodexNewChat],
+                           "\(frontmost): Enter, then Copy/Paste, then New Codex chat")
+            XCTAssertGreaterThanOrEqual(run.samples[.clipboardWheelControl] ?? 0, 4,
+                                        "\(frontmost): Copy/Paste stays long enough to stop on")
         }
     }
 
     func testTurningBackRetracesTheSameCards() {
         let layout = coordinator(.chrome).wandRadialLayout
-        var nav = WandRadialNavigator(layout: layout, start: .wandSpace)!
+        var nav = WandRadialNavigator(layout: layout, start: PhysicalCell(rawValue: 7)!)!
         drive(&nav, dx: -0.4, dy: 0.09, samples: 17)
-        XCTAssertEqual(nav.focusedCell, .clipboardWheelControl)
+        XCTAssertEqual(nav.focusedCell, .wandCodexNewChat)
         let back = drive(&nav, dx: 0.4, dy: -0.09, samples: 17)
-        XCTAssertEqual(back.visited, [.clipboardWheelControl, .wandCodexNewChat, .wandSpace])
-        XCTAssertGreaterThanOrEqual(back.samples[.wandCodexNewChat] ?? 0, 4)
+        XCTAssertEqual(back.visited, [.wandCodexNewChat, .clipboardWheelControl, PhysicalCell(rawValue: 7)!])
+        XCTAssertGreaterThanOrEqual(back.samples[.clipboardWheelControl] ?? 0, 4)
     }
 
-    func testStoppingOnNewChatKeepsIt() {
+    func testStoppingOnClipboardKeepsIt() {
         let layout = coordinator(.chrome).wandRadialLayout
-        var nav = WandRadialNavigator(layout: layout, start: .wandSpace)!
+        var nav = WandRadialNavigator(layout: layout, start: PhysicalCell(rawValue: 7)!)!
         var turned = 0
-        while nav.focusedCell != .wandCodexNewChat, turned < 30 {
+        while nav.focusedCell != .clipboardWheelControl, turned < 30 {
             nav.apply(deltaX: -0.4 + tremor(), deltaY: 0.09 + tremor())
             turned += 1
         }
-        XCTAssertEqual(nav.focusedCell, .wandCodexNewChat)
+        XCTAssertEqual(nav.focusedCell, .clipboardWheelControl)
         let still = drive(&nav, dx: 0, dy: 0, samples: 60)
-        XCTAssertEqual(still.visited, [.wandCodexNewChat], "a held-still wand stays where it stopped")
+        XCTAssertEqual(still.visited, [.clipboardWheelControl], "a held-still wand stays where it stopped")
     }
 
     func testAnUnchangedReadingCannotContinueABatchedTurn() {
         let layout = coordinator(.chrome).wandRadialLayout
-        var nav = WandRadialNavigator(layout: layout, start: .wandSpace)!
+        var nav = WandRadialNavigator(layout: layout, start: PhysicalCell(rawValue: 7)!)!
         // One delivered diagonal turn reaches the inner band. The next
         // readings can contain exactly the same cumulative position.
         nav.apply(deltaX: -7, deltaY: 2.56)
         let stopped = nav.focusedCell
-        XCTAssertEqual(stopped, .wandCodexNewChat)
+        XCTAssertEqual(stopped, .clipboardWheelControl)
         for _ in 0..<20 {
             XCTAssertFalse(nav.apply(deltaX: 0, deltaY: 0))
             XCTAssertEqual(nav.focusedCell, stopped, "unchanged input must not replay a pending selection")
@@ -177,7 +177,7 @@ final class WandSlowAimingTests: XCTestCase {
         let layout = coordinator(.chrome).wandRadialLayout
         var nav = WandRadialNavigator(layout: layout, start: .switchApp)!
         // Up toward 8°, bending right toward 40°, then straight up: the
-        // reach finally happens at about 17°, just past New Codex chat's own
+        // reach finally happens at about 17°, just past the noon card's own
         // sector. The preview should catch up before the first selection.
         let path = Array(repeating: 8.0, count: 8) + Array(repeating: 40.0, count: 5) + Array(repeating: 0.0, count: 4)
         var shown: PhysicalCell?
@@ -204,15 +204,15 @@ final class WandSlowAimingTests: XCTestCase {
             shown = aim
             stickBeforeReach = WandRadialLayout.angle(x: nav.positionX, y: nav.positionY) * 180 / .pi
         }
-        XCTAssertGreaterThan(stickBeforeReach, 15, "the raw stick was already past New Codex chat's sector")
-        XCTAssertEqual(nav.focusedCell, .wandSpace, "the final angle lands on Space, as previewed")
+        XCTAssertGreaterThan(stickBeforeReach, 15, "the raw stick was already past the noon card's sector")
+        XCTAssertEqual(nav.focusedCell, PhysicalCell(rawValue: 7)!, "the final angle lands on Enter, as previewed")
 
         var decisive = WandRadialNavigator(layout: layout, start: .switchApp)!
         let utility = 30 * Double.pi / 180 - 0.05
         for _ in 0..<4 { decisive.apply(deltaX: sin(utility) * 0.8, deltaY: -cos(utility) * 0.8) }
-        XCTAssertEqual(decisive.pointerFocus.aim, .wandSpace, "pointing clearly at Space aims at Space")
+        XCTAssertEqual(decisive.pointerFocus.aim, PhysicalCell(rawValue: 7)!, "pointing clearly at Enter aims at Enter")
         decisive.apply(deltaX: sin(utility) * 3, deltaY: -cos(utility) * 3)
-        XCTAssertEqual(decisive.focusedCell, .wandSpace)
+        XCTAssertEqual(decisive.focusedCell, PhysicalCell(rawValue: 7)!)
     }
 
     func testTremorOnABoundaryAtTheCentreNeverFlickersTheAim() {

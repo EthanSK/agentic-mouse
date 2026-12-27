@@ -329,6 +329,35 @@ final class WandHoldToShowTests: XCTestCase {
         XCTAssertFalse(target.isActive, "then it ends")
     }
 
+    func testOnlyAnAcceptedTapFromClosedAsksForTheAppFlash() {
+        var flashes: [(phases: [String], visible: Bool)] = []
+        control.onQuickSwitch = { [unowned self] in flashes.append((buttonPhases, hud.isVisible)) }
+        tap(holdFromClosed())
+        XCTAssertEqual(flashes.count, 1)
+        XCTAssertEqual(flashes.first?.phases, ["press", "release"], "the switch is already sent")
+        XCTAssertEqual(flashes.first?.visible, true, "asked for just before the HUD hides")
+        tap(holdFromClosed())
+        XCTAssertEqual(flashes.count, 2, "each repeated tap has its own")
+        lingerOut()
+
+        // A HUD left open keeps showing its cards.
+        releaseHold(holdFromClosed())
+        tap(hold())
+        XCTAssertTrue(control.isOpen)
+        control.handle(.init(.dismiss, id: nextID("dismiss")))
+        // Another card used by the opening hold is not an app switch.
+        let id = holdFromClosed()
+        aim(id, at: .wandPlayPause)
+        releaseHold(id)
+        XCTAssertTrue(control.isConcealed)
+        lingerOut()
+        // macOS was never asked to switch, so there is nothing to show.
+        target.onWandButtonPhase = { _, _, _, _ in false }
+        target.onWandHomeInput = { _ in false }
+        tap(holdFromClosed())
+        XCTAssertEqual(flashes.count, 2)
+    }
+
     func testHardOpeningTapsIgnoreJoltsAndEachSwitchAppThenClose() {
         // The first repeat reopens during concealment; the next follows its
         // expiry. A release classified as a tap never activates the jolt's card.
@@ -1747,7 +1776,7 @@ final class WandHoldToShowTests: XCTestCase {
     func testTheRingNewCodexChatCardIsAOneShotAction() {
         let id = holdFromClosed()
         let layout = target.wandRadialLayout
-        XCTAssertEqual(layout.ringIndex(of: .wandCodexNewChat), 11, "New Codex chat at noon")
+        XCTAssertEqual(layout.ringIndex(of: .wandCodexNewChat), 10, "New Codex chat at 11 o'clock")
         XCTAssertNil(layout.outerIndex(of: .wandCodexNewChat))
         let goal = WandRadialNavigator.restingPosition(of: .wandCodexNewChat, in: layout)
         for step in 1...10 { control.handle(.init(.motion, id: id, sequence: step, x: goal.x * Double(step) / 10, y: goal.y * Double(step) / 10)) }

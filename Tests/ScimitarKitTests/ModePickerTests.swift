@@ -2846,7 +2846,7 @@ final class ModePickerTests: XCTestCase {
                 coordinator.handle(.init(action: .select, source: source, physicalCell: voicePasteCell))
                 XCTAssertEqual(presses, [voicePasteCell])
                 XCTAssertEqual(CodexModeAction.action(for: voicePasteCell, source: source), .pasteVoiceCommand)
-                XCTAssertEqual(hud.snapshots.last?.selection?.title, "Paste /voice")
+                XCTAssertEqual(hud.snapshots.last?.selection?.title, "Paste “/voice”")
                 XCTAssertNil(coordinator.activeWheelControl)
                 coordinator.handle(.init(action: .select, source: source, physicalCell: voicePasteCell, phase: .release))
                 XCTAssertEqual(presses, [voicePasteCell])
@@ -2933,7 +2933,7 @@ final class ModePickerTests: XCTestCase {
         XCTAssertEqual(CodexMode.chatHistoryWheelCell.printedSide(on: .razer), 7)
         XCTAssertEqual(
             CodexModeAction.pasteVoiceCommand.title,
-            "Paste /voice"
+            "Paste “/voice”"
         )
         XCTAssertEqual(CodexModeAction.togglePin.cell.printedSide(on: .razer), 3)
         XCTAssertEqual(CodexModeAction.togglePin.cell.printedSide(on: .corsair), 1)
@@ -2977,7 +2977,7 @@ final class ModePickerTests: XCTestCase {
         XCTAssertEqual(CodexMode.definition.legend[4].actionTitle, "New chat")
         XCTAssertEqual(CodexMode.definition.legend[0].actionTitle, "Pin/Unpin")
         XCTAssertEqual(CodexMode.definition.legend[2].actionTitle, "Cycle speed · Speed")
-        XCTAssertEqual(CodexMode.definition.legend[10].actionTitle, "Paste /voice")
+        XCTAssertEqual(CodexMode.definition.legend[10].actionTitle, "Paste “/voice”")
         XCTAssertEqual(CodexMode.definition.legend[3].actionTitle, "Open side chat")
         XCTAssertEqual(CodexMode.definition.legend[9].actionTitle, "Exit Codex mode")
         XCTAssertEqual(CodexMode.definition.legend[5].actionTitle, "Reasoning Effort")

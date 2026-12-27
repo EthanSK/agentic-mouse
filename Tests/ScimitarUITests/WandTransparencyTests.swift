@@ -24,8 +24,7 @@ final class WandTransparencyTests: XCTestCase {
             renderer.scale = 1
             let image = try XCTUnwrap(renderer.nsImage)
             let bitmap = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(image.tiffRepresentation)))
-            // The panel's outermost corners, outside the wand footer's text
-            // (whose lounging-distance type reaches the old 35-point samples).
+            // The panel's outermost corners, clear of every card and the mice's footer.
             for (x,y) in [(12,12),(bitmap.pixelsWide-13,12),
                           (12,bitmap.pixelsHigh-13),(bitmap.pixelsWide-13,bitmap.pixelsHigh-13)] {
                 let alpha = try XCTUnwrap(bitmap.colorAt(x:x,y:y)).alphaComponent

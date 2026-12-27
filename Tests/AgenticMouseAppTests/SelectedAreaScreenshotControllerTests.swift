@@ -7,6 +7,34 @@ import XCTest
 
 @MainActor
 final class SelectedAreaScreenshotControllerTests: XCTestCase {
+    func testProblemNoticesAreQuietOnRepeatAndIndependentOfRecordingChecks() {
+        var feedback = BlockedActionFeedback()
+        XCTAssertTrue(feedback.admit("Recording", recording: true, now: 0))
+        XCTAssertTrue(feedback.isRecordingNotice)
+        XCTAssertTrue(feedback.admit("Screenshot", recording: false, now: 1))
+        XCTAssertFalse(feedback.isRecordingNotice)
+        XCTAssertFalse(feedback.admit("Screenshot", recording: false, now: 3))
+        XCTAssertTrue(feedback.admit("Screenshot", recording: false, now: 6))
+    }
+
+    func testNativeScreenshotFailureReportsOnceWithoutReplayingOrReportingCancellation() {
+        let process = RecordingScreenshotProcess()
+        let clipboard = RecordingScreenshotClipboardCoordinator()
+        let controller = SelectedAreaScreenshotController(makeProcess: { process }, clipboardCoordinator: clipboard)
+        var failures = [SelectedAreaScreenshotController.TriggerResult]()
+        controller.onAsynchronousResult = { source, result in
+            XCTAssertEqual(source, .corsair)
+            failures.append(result)
+        }
+        XCTAssertEqual(controller.handlePress(from: .corsair), .started)
+        process.complete(with: .failed("Unavailable"))
+        XCTAssertEqual(failures, [.failed("Unavailable")])
+        XCTAssertEqual(process.runCount, 1)
+        XCTAssertEqual(controller.handlePress(from: .corsair), .started)
+        process.complete(with: .cancelled)
+        XCTAssertEqual(failures.count, 1)
+    }
+
     func testWandTripleClickStartIsIdempotentAndUsesExistingCaptureLifecycle() throws {
         let process=RecordingScreenshotProcess()
         let clipboard=RecordingScreenshotClipboardCoordinator()
@@ -18,7 +46,7 @@ final class SelectedAreaScreenshotControllerTests: XCTestCase {
         var states:[Bool]=[];controller.onStateChange={states.append(controller.isCapturing)}
         XCTAssertEqual(controller.handleWandStart(first),.started)
         XCTAssertNil(controller.handleWandStart(first))
-        XCTAssertNil(controller.handleWandStart(second),"a fresh request cannot cancel an active capture either")
+        XCTAssertEqual(controller.handleWandStart(second), .failed("Finish the current screenshot first."))
         XCTAssertEqual(process.runCount,1);XCTAssertEqual(process.cancelCount,0)
         XCTAssertTrue(controller.isCapturing)
         controller.cancel()
@@ -176,7 +204,7 @@ final class SelectedAreaScreenshotControllerTests: XCTestCase {
         let clipboard = RecordingScreenshotClipboardCoordinator()
         let controller = SelectedAreaScreenshotController(makeProcess: { process }, clipboardCoordinator: clipboard)
         XCTAssertEqual(controller.handlePress(from: .corsair), .started)
-        XCTAssertEqual(controller.handlePaste(from: .razer), .blocked)
+        XCTAssertEqual(controller.handlePaste(from: .razer), .failed("Finish the current screenshot before pasting."))
         XCTAssertEqual(process.cancelCount, 0)
         XCTAssertEqual(clipboard.pasteCount, 0)
         XCTAssertTrue(controller.isCapturing)

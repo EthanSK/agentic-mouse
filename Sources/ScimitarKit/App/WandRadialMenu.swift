@@ -312,14 +312,17 @@ public enum WandRingOrder {
     /// Ethan has more clearance to move up than down. Keep frequent
     /// actions near noon, switching modes and Close near the bottom.
     /// Current App has a dedicated shortcut. On Home it sits immediately
-    /// left of Utility. Keep frequent Play/Pause and New Codex Chat high,
-    /// with Draw to Text straight left and Volume/Brightness below it.
+    /// left of Utility. Copy/Paste is at noon ("make the copy paste thing be
+    /// at the top of the HUD"), with New Codex Chat to its left.
+    /// Ethan usually presses Enter after pasting, so Enter is immediately
+    /// clockwise, followed by Space with Select All outside it.
+    /// Draw to Text is straight left and Volume/Brightness below it.
     /// Keep one order for drawing and aiming. Outer shortcuts follow
     /// their parents, including Select All beyond Space and Zoom beyond Utility.
     public static let home: [PhysicalCell] = [
-        .wandSpace, PhysicalCell(rawValue: 7)!, .youtubeScrubWheelControl, .modeExit,
+        PhysicalCell(rawValue: 7)!, .wandSpace, .youtubeScrubWheelControl, .modeExit,
         .keysModeEntry, .modePickerEntry, .frontmostAppModeSelector, .wandLevels,
-        .wandHandwriting, .wandPlayPause, .clipboardWheelControl, .wandCodexNewChat
+        .wandHandwriting, .wandPlayPause, .wandCodexNewChat, .clipboardWheelControl
     ]
 
     /// The direction of a held stroke chooses the arrow, freeing three slots.
@@ -346,12 +349,13 @@ public enum WandRingOrder {
     // buttons: fixed cell numbers would silently move different actions here.
     public static let codex: [PhysicalCell] = [
         // Ethan reaches upwards most easily. Flank Pin at noon with
-        // Chat selection on its left, then Effort and Speed on its right.
+        // New chat on its left, then Effort and Speed on its right.
+        // He wants Chat selection "at the very bottom".
         CodexMode.reasoningEffortWheelCell, CodexMode.responseSpeedWheelCell,
         CodexModeAction.openSideChat.cell, CodexModeAction.pressEnter.cell,
-        CodexModeAction.newTask.cell, CodexModeAction.closeTab.cell,
+        CodexMode.chatHistoryWheelCell, CodexModeAction.closeTab.cell,
         CodexModeAction.pasteVoiceCommand.cell, CodexModeAction.toggleVoiceMode.cell,
-        CodexMode.chatHistoryWheelCell, CodexModeAction.togglePin.cell,
+        CodexModeAction.newTask.cell, CodexModeAction.togglePin.cell,
     ]
 
     public static func order(page: ModePickerPage, isHome: Bool, appTarget: AppSpecificTarget?) -> [PhysicalCell]? {
@@ -496,6 +500,9 @@ public struct WandRadialTuning: Equatable, Sendable {
 
 /// Pure weapon-wheel cursor over one `WandRadialLayout`.
 public struct WandRadialNavigator: Equatable, Sendable {
+    // Ethan wants to compare the original sticky first reach at the same
+    // sensitivity. This affects only the first choice from the centre.
+    public var nearestOnReach = true
     public let layout: WandRadialLayout
     public let tuning: WandRadialTuning
     /// Virtual stick, in degrees of wand rotation, screen axes.
@@ -668,16 +675,12 @@ public struct WandRadialNavigator: Equatable, Sendable {
             // On the centre: the stick aims at one ring card, and only a
             // deliberate reach chooses it.
             outerIndex = nil
-            // A little sideways pressure while opening can preview the
-            // neighbour. Ethan wants a straight lift to reach the top.
-            // Judge the first reach by the current angle, then protect
-            // that actual selection from shake as before. — GPT-6.3 Astra
-            if length >= tuning.reachDegrees, let nearest = layout.nearestIndex(toAngle: theta) {
-                ringIndex = nearest
+            updateAim(theta: theta, length: length)
+            if length >= tuning.reachDegrees, let choice = nearestOnReach
+                ? layout.nearestIndex(toAngle: theta) : aimIndex {
+                ringIndex = choice
                 aimIndex = nil
                 resolveOuter(length: length, theta: theta)
-            } else {
-                updateAim(theta: theta, length: length)
             }
             return
         }
@@ -715,7 +718,7 @@ public struct WandRadialNavigator: Equatable, Sendable {
         // Keep the preview steady near the centre. Ease out this margin
         // over the last quarter of travel so the outline and the first
         // selection agree even after an off-axis start. — GPT-6.3 Astra
-        let margin = hysteresisRadians * min(1, max(0, 4 * (1 - length / tuning.reachDegrees)))
+        let margin = nearestOnReach ? hysteresisRadians * min(1, max(0, 4 * (1 - length / tuning.reachDegrees))) : hysteresisRadians
         if let aimIndex,
            abs(WandRadialLayout.angularDifference(theta, layout.angle(at: aimIndex)))
             <= layout.sectorWidth / 2 + margin {

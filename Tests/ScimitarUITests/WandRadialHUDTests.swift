@@ -227,7 +227,7 @@ final class WandRadialHUDTests: XCTestCase {
         XCTAssertEqual(layout.ring.count, others.count)
         // Ethan's grouped order (2026-10-30), from one definition.
         XCTAssertEqual(layout.ring, WandRingOrder.home)
-        XCTAssertEqual(layout.ring.last, .wandCodexNewChat, "New Codex chat at noon")
+        XCTAssertEqual(layout.ring.last, .clipboardWheelControl, "Copy and Paste at noon")
         XCTAssertEqual(layout.ring.firstIndex(of: .frontmostAppModeSelector), layout.ring.firstIndex(of: .modePickerEntry).map { $0 + 1 },
                        "Current App is immediately left of Utility")
         XCTAssertEqual(layout.outer.map(\.cell), [.wandSelectAll, .wandSpeed, .wandYouTubePlayPause, .wandUndo, .wandZoom, .wandNextTrack],
@@ -673,7 +673,7 @@ final class WandRadialHUDTests: XCTestCase {
 
         if let directory = ProcessInfo.processInfo.environment["WAND_RADIAL_VISUAL_OUTPUT"] {
             // ImageRenderer cannot draw AppKit's native glass, so inspection
-            // renders show the wheel and footer over a dark stand-in.
+            // renders show the wheel over a dark stand-in.
             try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
             // Each case's fitted text, beside its PNG, so the shared fitting
             // rules can be judged card by card (size, rows, tilt, arrows).
@@ -682,8 +682,8 @@ final class WandRadialHUDTests: XCTestCase {
                 report += Self.typographyReport(name: name, snapshot: snapshot)
             }
             try report.write(toFile: (directory as NSString).appendingPathComponent("typography.txt"), atomically: true, encoding: .utf8)
-            // The wand footer (notification / mode / gesture hint) under the wheel.
-            for (name, feedback) in [("footer-home-rest", nil), ("footer-feedback", ModeHUDFeedback(message: "Copied", tone: .confirmed))] {
+            // Nothing under the wheel at rest; a result message when there is one.
+            for (name, feedback) in [("home-rest", nil), ("home-feedback", ModeHUDFeedback(message: "Copied", tone: .confirmed))] {
                 let model = ModeHUDViewModel(source: .wand, appIconProvider: NoRadialIconProvider())
                 model.apply(home)
                 model.feedback = feedback
@@ -883,16 +883,13 @@ final class WandWheelTypographyTests: XCTestCase {
                 let normalized = item.displayTitle(on: .wand).split(separator: " ").joined(separator: " ")
                 XCTAssertEqual(unwrapped(text.lines.map(\.text).joined(separator: " ")), unwrapped(normalized), "whole words, in order")
                 XCTAssertLessThanOrEqual(text.lines.count, WandCardTypography.maximumLines)
-                // In "Paste /voice" the slash belongs to the command, even on a new line.
-                let isVoicePaste = normalized == CodexModeAction.pasteVoiceCommand.title
-                if isVoicePaste {
-                    XCTAssertTrue(text.lines.contains { $0.text.split(separator: " ").contains(Substring(CodexMode.voiceCommand)) })
+                if normalized == CodexModeAction.pasteVoiceCommand.title {
+                    XCTAssertTrue(text.lines.contains { $0.text.contains("“\(CodexMode.voiceCommand)”") },
+                                  "The slash and both quotes stay with the command on one line")
                 }
                 for line in text.lines {
                     XCTAssertLessThanOrEqual(line.measured, line.room + 0.01, "\(line.text) fits its line")
-                    if !(isVoicePaste && line.text == CodexMode.voiceCommand) {
-                        XCTAssertFalse(["·", "/", "+"].contains(String(line.text.prefix(1))), "no line starts with a separator: \(line.text)")
-                    }
+                    XCTAssertFalse(["·", "/", "+"].contains(String(line.text.prefix(1))), "no line starts with a separator: \(line.text)")
                 }
                 XCTAssertEqual(text.label.text, item.printedControlLabel(on: .wand).uppercased(), "the printed label stays underneath")
                 XCTAssertGreaterThan(text.label.center.y, text.lines.last!.center.y)
@@ -1302,25 +1299,26 @@ struct WandMorphReplay {
     /// The five focus changes Ethan sees, on the real home layout.
     static func journeys(_ geometry: WandWheelGeometry) -> [(String, [State], [State])] {
         let layout = geometry.layout
-        let chat = layout.ringIndex(of: .wandCodexNewChat)!, clipboard = layout.ringIndex(of: .clipboardWheelControl)!
-        let space = layout.ringIndex(of: .wandSpace)!
+        // Three neighbours across the top: 11, 12 and 1 o'clock.
+        let eleven = layout.ringIndex(of: .wandCodexNewChat)!, noon = layout.ringIndex(of: .clipboardWheelControl)!
+        let enter = layout.ringIndex(of: PhysicalCell(rawValue: 7)!)!
         func ring(_ i: Int, angle: Double? = nil) -> WandWedge {
             geometry.wedge(at: i, angle: angle).expanded(by: WandWheelMetrics.focusOutset)
         }
         func scaled(_ v: CGPoint, _ k: CGFloat) -> CGPoint { CGPoint(x: v.x * k, y: v.y * k) }
-        let a = layout.angle(at: chat), radial = WandWedge.radial(a)
-        // Centre drop leaning out toward New Codex chat, then arriving there.
-        let centre = State(progress: 0, angle: a, pull: scaled(radial, 0.95), wedge: ring(chat))
-        let onChat = State(progress: 1, angle: a, pull: .zero, wedge: ring(chat))
-        // The chat card drawn in toward the centre, then the centre leaning back.
-        let leaving = State(progress: 1, angle: a, pull: scaled(radial, -0.95), wedge: ring(chat))
-        let back = State(progress: 0, angle: a, pull: scaled(radial, 0.3), wedge: ring(chat))
-        // Clipboard (11 o'clock) to New Codex chat (12) and on across 12 o'clock to Space.
-        let k = layout.angle(at: clipboard), next = layout.angle(at: space) + 2 * Double.pi
-        let onClipboard = State(progress: 1, angle: k, pull: scaled(WandWedge.tangent(k), 0.95), wedge: ring(clipboard))
-        let arrivedChat = State(progress: 1, angle: a, pull: scaled(WandWedge.tangent(a), -0.9), wedge: ring(chat))
-        let towardSpace = State(progress: 1, angle: a, pull: scaled(WandWedge.tangent(a), 0.95), wedge: ring(chat))
-        let onSpace = State(progress: 1, angle: next, pull: scaled(WandWedge.tangent(next), -0.9), wedge: ring(space, angle: next))
+        let a = layout.angle(at: noon), radial = WandWedge.radial(a)
+        // Centre drop leaning out toward Clipboard at noon, then arriving there.
+        let centre = State(progress: 0, angle: a, pull: scaled(radial, 0.95), wedge: ring(noon))
+        let onNoon = State(progress: 1, angle: a, pull: .zero, wedge: ring(noon))
+        // The noon card drawn in toward the centre, then the centre leaning back.
+        let leaving = State(progress: 1, angle: a, pull: scaled(radial, -0.95), wedge: ring(noon))
+        let back = State(progress: 0, angle: a, pull: scaled(radial, 0.3), wedge: ring(noon))
+        // New Codex chat (11 o'clock) to Clipboard (12) and on across 12 o'clock to Enter.
+        let k = layout.angle(at: eleven), next = layout.angle(at: enter) + 2 * Double.pi
+        let onEleven = State(progress: 1, angle: k, pull: scaled(WandWedge.tangent(k), 0.95), wedge: ring(eleven))
+        let arrivedNoon = State(progress: 1, angle: a, pull: scaled(WandWedge.tangent(a), -0.9), wedge: ring(noon))
+        let towardEnter = State(progress: 1, angle: a, pull: scaled(WandWedge.tangent(a), 0.95), wedge: ring(noon))
+        let onEnter = State(progress: 1, angle: next, pull: scaled(WandWedge.tangent(next), -0.9), wedge: ring(enter, angle: next))
         // Keys still owns Undo. Its bearing is independent of the top three cards.
         let keys = layout.ringIndex(of: .keysModeEntry)!
         let keysAngle = layout.angle(at: keys)
@@ -1329,14 +1327,14 @@ struct WandMorphReplay {
         let outer = geometry.outerWedge(at: undo).expanded(by: WandWheelMetrics.focusOutset)
         let keysOut = State(progress: 1, angle: keysAngle, pull: scaled(WandWedge.radial(keysAngle), 0.95), wedge: ring(keys))
         let onUndo = State(progress: 1, angle: layout.outerAngle(at: undo), pull: scaled(WandWedge.radial(keysAngle), -0.5), wedge: outer)
-        // A fast reversal: centre toward New Codex chat, retargeted back after 80 ms.
-        let out = run(centre, onChat, seconds: 0.08, step: 0.001)
+        // A fast reversal: centre toward noon, retargeted back after 80 ms.
+        let out = run(centre, onNoon, seconds: 0.08, step: 0.001)
         let reversal = out + run(out.last!, back, step: 0.001).dropFirst()
         return [
-            ("centre-to-ring", [centre], run(centre, onChat, step: 0.001)),
+            ("centre-to-ring", [centre], run(centre, onNoon, step: 0.001)),
             ("ring-to-centre", [leaving], run(leaving, back, step: 0.001)),
-            ("ring-neighbours-across-12", [onClipboard], run(onClipboard, arrivedChat, step: 0.001)
-                + run(arrivedChat, towardSpace, step: 0.001).dropFirst() + run(towardSpace, onSpace, step: 0.001).dropFirst()),
+            ("ring-neighbours-across-12", [onEleven], run(onEleven, arrivedNoon, step: 0.001)
+                + run(arrivedNoon, towardEnter, step: 0.001).dropFirst() + run(towardEnter, onEnter, step: 0.001).dropFirst()),
             ("ring-to-outer", [keysOut], run(keysOut, onUndo, step: 0.001)),
             ("reversal", [centre], Array(reversal)),
         ]
@@ -1509,12 +1507,18 @@ final class WandFinalVisualQATests: XCTestCase {
                        y: points.map(\.y).reduce(0, +) / CGFloat(points.count))
     }
 
-    /// Ethan asked earlier for text "more centered in the wedges". Codex's
-    /// bottom-wedge New chat fit on one row only against the outer arc.
+    /// Ethan asked earlier for text "more centered in the wedges". New chat in
+    /// a bottom wedge fit on one row only against the outer arc. Chat selection
+    /// is at the bottom now, so put New chat back there to keep the rule tested.
     func testAnExtraRowWinsOnlyWhereItClearlyCentresTheTitle() {
-        let codex = page(.codex, open: [2])
+        var codex = page(.codex, open: [2])
+        let shown = codex.wandRadialLayout!
+        let swap = [CodexModeAction.newTask.cell: CodexMode.chatHistoryWheelCell,
+                    CodexMode.chatHistoryWheelCell: CodexModeAction.newTask.cell]
+        codex.wandRadialLayout = WandRadialLayout(center: shown.center, ring: shown.ring.map { swap[$0] ?? $0 }, outer: shown.outer)
         let (geometry, plan) = plan(codex)
         let index = geometry.layout.ringIndex(of: CodexModeAction.newTask.cell)!
+        XCTAssertGreaterThan(geometry.layout.direction(at: index).y, 0.99, "straight down")
         let text = plan.ring[index].text!
         XCTAssertEqual(text.lines.map(\.text), ["New", "chat"])
         XCTAssertEqual(text.titleSize, plan.sharedSize, "centred at the same size, not shrunk")
@@ -1572,51 +1576,116 @@ final class WandFinalVisualQATests: XCTestCase {
         }
     }
 
-    /// The wand footer floats over the desktop: its version and gesture text
-    /// must read over both a dark and a light desktop. The mice keep theirs.
+    /// An sRGB bitmap at one pixel per point. App icons can promote
+    /// ImageRenderer's own output to HDR, which these limits do not describe.
     @MainActor
-    func testWandFooterTextReadsOverDarkAndLightDesktops() throws {
-        XCTAssertTrue(ModeHUDFooterType(source: .wand).floatsOverDesktop)
+    private func bitmap(_ content: some View) throws -> NSBitmapImageRep {
+        var rendered: CGImage?
+        ImageRenderer(content: content).render { size, draw in
+            guard let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height),
+                bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            draw(context)
+            rendered = context.makeImage()
+        }
+        return NSBitmapImageRep(cgImage: try XCTUnwrap(rendered))
+    }
+
+    /// The strongest alpha in the row under the wheel.
+    private func strongestUnderTheWheel(_ bitmap: NSBitmapImageRep) -> CGFloat {
+        let bottom = bitmap.pixelsHigh - Int(WandWheelMetrics.panelPadding)
+        var strongest: CGFloat = 0
+        for y in (bottom - 18)..<bottom {
+            for x in stride(from: 0, to: bitmap.pixelsWide, by: 2) {
+                strongest = max(strongest, bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0)
+            }
+        }
+        return strongest
+    }
+
+    /// Ethan: "Codex mode and info at the bottom of the HUD. We don't need
+    /// that floating there." Result messages still appear, without moving the
+    /// wheel. The mice keep their footer.
+    @MainActor
+    func testNothingFloatsUnderTheWandWheelExceptAResult() throws {
+        for snapshot in [page(.chrome), page(.codex, open: [2]), page(.chrome, open: [9]), page(.chrome, open: [12])] {
+            let model = ModeHUDViewModel(source: .wand)
+            model.apply(snapshot)
+            let resting = try bitmap(ModeHUDView(model: model, usesNativeGlass: false))
+            XCTAssertLessThan(strongestUnderTheWheel(resting), 0.02, "\(snapshot.modeTitle): no mode, gesture or version line")
+            model.feedback = ModeHUDFeedback(message: "Copied", tone: .confirmed)
+            let reporting = try bitmap(ModeHUDView(model: model, usesNativeGlass: false))
+            XCTAssertGreaterThan(strongestUnderTheWheel(reporting), 0.8, "a result is still shown")
+            XCTAssertEqual(reporting.pixelsHigh, resting.pixelsHigh, "and never moves the wheel")
+        }
         for source in MouseSource.allCases where source != .wand {
             XCTAssertEqual(ModeHUDFooterType(source: source), ModeHUDFooterType(source: .corsair))
             XCTAssertFalse(ModeHUDFooterType(source: source).floatsOverDesktop)
         }
-        let snapshot = page(.chrome)
-        for (name, background) in [("dark", Color(white: 0.08)), ("light", Color(white: 0.96))] {
-            let model = ModeHUDViewModel(source: .wand)
-            model.apply(snapshot)
-            let renderer = ImageRenderer(content: ModeHUDView(model: model, usesNativeGlass: false).background(background))
-            renderer.scale = 2
-            // The real app icons can promote ImageRenderer's automatic output to
-            // HDR/PQ. Measure this SDR contrast contract in an explicit sRGB
-            // destination, rather than comparing PQ code values with SDR limits.
-            var rendered: CGImage?
-            renderer.render { size, draw in
-                guard let context = CGContext(data: nil, width: Int(size.width * 2), height: Int(size.height * 2),
-                    bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
-                context.scaleBy(x: 2, y: 2)
-                draw(context)
-                rendered = context.makeImage()
-            }
-            let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(rendered))
-            // The right half of the footer row holds the gesture key and version.
-            var brightest: CGFloat = 0, darkest: CGFloat = 1
-            for y in stride(from: bitmap.pixelsHigh - 90, to: bitmap.pixelsHigh - 40, by: 2) {
-                for x in stride(from: bitmap.pixelsWide / 2, to: bitmap.pixelsWide - 40, by: 2) {
-                    guard let colour = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
-                    let luminance = 0.2126 * colour.redComponent + 0.7152 * colour.greenComponent + 0.0722 * colour.blueComponent
-                    brightest = max(brightest, luminance); darkest = min(darkest, luminance)
-                }
-            }
-            if name == "dark" { XCTAssertGreaterThan(brightest, 0.75, "light text over a dark desktop") }
-            else { XCTAssertLessThan(darkest, 0.35, "a dark halo edges the text over a light desktop") }
-            if let directory = ProcessInfo.processInfo.environment["WAND_RADIAL_VISUAL_OUTPUT"] {
-                try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-                try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-                    .write(to: URL(fileURLWithPath: directory).appendingPathComponent("footer-over-\(name).png"))
-            }
+    }
+
+    /// Shaped like a macOS app icon: a rounded tile inside a clear margin.
+    private var tileIcon: NSImage {
+        // Supply a real bitmap, like the app icon cache. A drawing-handler
+        // representation can render as a white placeholder in ImageRenderer.
+        let cg = CGContext(data: nil, width: 512, height: 512, bitsPerComponent: 8, bytesPerRow: 0,
+                           space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        cg.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
+        cg.addPath(CGPath(roundedRect: CGRect(x: 50, y: 50, width: 412, height: 412),
+                          cornerWidth: 92, cornerHeight: 92, transform: nil))
+        cg.fillPath()
+        return NSImage(cgImage: cg.makeImage()!, size: NSSize(width: 512, height: 512))
+    }
+
+    @MainActor
+    func testTheSwitchedAppIconFillsTheWholeCircleAndNothingOutsideIt() throws {
+        let radius = WandWheelMetrics.centerRadius
+        let flash = try bitmap(WandAppSwitchFlash(icon: tileIcon, reduceMotion: true))
+        // Compare the tile to itself after the display's colour conversion.
+        // A tinted or missing rim cannot match the fully opaque red centre.
+        let pixel = Int(radius)
+        let centre = try XCTUnwrap(flash.colorAt(x: pixel, y: pixel)?.usingColorSpace(.sRGB))
+        XCTAssertGreaterThan(centre.redComponent - centre.greenComponent, 0.72)
+        XCTAssertGreaterThan(centre.alphaComponent, 0.99)
+        for step in 0..<16 {
+            let angle = Double(step) * .pi / 8
+            let x = Int(radius + cos(angle) * (radius - 7)), y = Int(radius + sin(angle) * (radius - 7))
+            let colour = try XCTUnwrap(flash.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+            XCTAssertGreaterThan(colour.redComponent, 0.9, "the icon reaches the rim at step \(step)")
+            XCTAssertEqual(colour.greenComponent, centre.greenComponent, accuracy: 0.015)
+            XCTAssertEqual(colour.blueComponent, centre.blueComponent, accuracy: 0.015)
+            XCTAssertEqual(colour.redComponent, centre.redComponent, accuracy: 0.015)
+            XCTAssertGreaterThan(colour.alphaComponent, 0.99)
         }
+        XCTAssertLessThan(try XCTUnwrap(flash.colorAt(x: 2, y: 2)).alphaComponent, 0.05, "cut out by the circle")
+    }
+
+    @MainActor
+    func testTheAppFlashReplacesTheWheelInPlace() throws {
+        let model = ModeHUDViewModel(source: .wand)
+        model.apply(page(.chrome))
+        let open = try bitmap(ModeHUDView(model: model, usesNativeGlass: false))
+        let middle = (x: open.pixelsWide / 2, y: Int(WandWheelMetrics.panelPadding + WandWheelMetrics.wheelSize / 2))
+        let ring = middle.y - Int((WandWheelMetrics.innerRadius + WandWheelMetrics.outerRadius) / 2)
+        XCTAssertGreaterThan(try XCTUnwrap(open.colorAt(x: middle.x, y: ring)).alphaComponent, 0.5)
+        XCTAssertTrue(model.wandCardContains(.zero))
+
+        // Before macOS confirms the app there is a plain disc, never a guess.
+        model.resetAfterHide()
+        model.wandAppSwitch = WandAppSwitch()
+        let waiting = try bitmap(ModeHUDView(model: model, usesNativeGlass: false))
+        let plain = try XCTUnwrap(waiting.colorAt(x: middle.x, y: middle.y)?.usingColorSpace(.sRGB))
+        XCTAssertGreaterThan(plain.alphaComponent, 0.8)
+        XCTAssertLessThan(plain.redComponent, 0.15)
+
+        model.wandAppSwitch = WandAppSwitch(icon: tileIcon)
+        let flash = try bitmap(ModeHUDView(model: model, usesNativeGlass: false))
+        XCTAssertEqual(flash.size, open.size, "the centre stays exactly where it was")
+        XCTAssertGreaterThan(try XCTUnwrap(flash.colorAt(x: middle.x, y: middle.y)?.usingColorSpace(.sRGB)).redComponent, 0.9)
+        XCTAssertLessThan(try XCTUnwrap(flash.colorAt(x: middle.x, y: ring)).alphaComponent, 0.02, "no other card")
+        XCTAssertLessThan(strongestUnderTheWheel(flash), 0.02)
+        XCTAssertFalse(model.wandCardContains(.zero), "a picture, not something to grab")
     }
 }
 

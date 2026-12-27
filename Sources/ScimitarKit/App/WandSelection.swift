@@ -831,6 +831,7 @@ public struct WandSelectionPolicy: Equatable, Sendable {
 /// * Any lost release, unexpected new gesture, cancel, lock or timeout closes
 ///   the mode without performing the outlined action.
 public final class WandSelectionController {
+    public var nearestOnReach = true
     public enum Phase: Equatable, Sendable {
         case idle
         case navigating
@@ -1092,6 +1093,7 @@ public final class WandSelectionController {
 
         switch state {
         case .navigating(_, var navigator):
+            navigator.nearestOnReach = nearestOnReach
             navigator.apply(deltaX: filteredX, deltaY: filteredY)
             state = .navigating(gesture, navigator)
             target.setPointerFocus(navigator.pointerFocus)

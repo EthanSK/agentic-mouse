@@ -21,8 +21,10 @@ public struct WandHUDAppearanceCommand: Equatable, Sendable {
     public let keepFollowUpsOpen: Bool
     public let smoothHUDSelection: Bool
     public let natureTrail: Bool
+    public let nearestOnReach: Bool
     public init(newColors: Bool, aimPercent: Int = 100, keepFollowUpsOpen: Bool = false, trailIntensity: Int = 0, movable: Bool = true,
-                smoothHUDSelection: Bool = false, natureTrail: Bool = false) {
+                smoothHUDSelection: Bool = false, natureTrail: Bool = false, nearestOnReach: Bool = true) {
+        self.nearestOnReach = nearestOnReach
         self.natureTrail = natureTrail
         self.smoothHUDSelection = smoothHUDSelection
         self.movable = movable
@@ -38,7 +40,7 @@ public struct WandHUDAppearanceCommand: Equatable, Sendable {
         guard let value = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               value["command"] as? String == "agentic_mouse_wand_control",
               value["phase"] as? String == "appearance" else { return nil }
-        guard data.count <= 512, Set(value.keys).isSubset(of: ["command", "version", "phase", "newColors", "aimPercent", "keepFollowUpsOpen", "trailIntensity", "movable", "smoothHUDSelection", "natureTrail"]),
+        guard data.count <= 512, Set(value.keys).isSubset(of: ["command", "version", "phase", "newColors", "aimPercent", "keepFollowUpsOpen", "trailIntensity", "movable", "smoothHUDSelection", "natureTrail", "nearestHUDSelection"]),
               let version = value["version"] as? NSNumber, CFGetTypeID(version) != CFBooleanGetTypeID(),
               version.doubleValue == 1,
               // JSON 0 and 1 also read as Bool, so ask for a real true or false.
@@ -62,13 +64,17 @@ public struct WandHUDAppearanceCommand: Equatable, Sendable {
         guard let nature = (value["natureTrail"] ?? false) as? NSNumber,
               CFGetTypeID(nature) == CFBooleanGetTypeID()
         else { throw WandSelectionCommandError.invalidField("natureTrail") }
+        // Receivers before the separate aiming switch expect build 520 behaviour.
+        guard let nearest = (value["nearestHUDSelection"] ?? true) as? NSNumber,
+              CFGetTypeID(nearest) == CFBooleanGetTypeID()
+        else { throw WandSelectionCommandError.invalidField("nearestHUDSelection") }
         let raw = value["aimPercent"] ?? 100
         guard let n = raw as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(),
               let percent = Int(exactly: n.doubleValue), (50...200).contains(percent)
         else { throw WandSelectionCommandError.invalidField("aimPercent") }
         return Self(newColors: flag.boolValue, aimPercent: percent, keepFollowUpsOpen: keep.boolValue,
                     trailIntensity: level, movable: movable.boolValue, smoothHUDSelection: smooth.boolValue,
-                    natureTrail: nature.boolValue)
+                    natureTrail: nature.boolValue, nearestOnReach: nearest.boolValue)
     }
 }
 

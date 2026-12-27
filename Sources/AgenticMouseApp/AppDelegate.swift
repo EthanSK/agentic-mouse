@@ -352,10 +352,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.log.info("selected-area screenshot ready from \(url.lastPathComponent)")
             case .failure(let error):
                 self?.log.notice("selected-area screenshot preparation failed: \(error.localizedDescription)")
-                self?.defaultMapHintCoordinators[source]?.flashActionProblem(
-                    source: source,
-                    message: error.localizedDescription
-                )
+                self?.explainBlockedAction(source, error.localizedDescription)
             }
         }
         controller.onCompletion = { [weak self] result in
@@ -2201,6 +2198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self,self.mouseCommandsAllowed,AXIsProcessTrusted() else{return false}
             return self.wandHeldKeys.switchAppStep(direction)
         }
+        persistent.onQuickSwitch = {[weak self] in self?.modeHUDPresenters[.wand]?.flashAppSwitchOnHide()}
         var showingWandHUD = false
         persistent.onContext = { [weak self, weak coordinator, weak persistent] active in
             guard let self else { return }
@@ -2211,8 +2209,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.wandReviewIndicator.update(mode:selected)
             // The Keys repeat hint is only true while the wand HUD is open,
             // and the open HUD's centre already says "Double click to close"
-            // (2026-10-30). A second floating capsule over the HUD footer would
-            // repeat it on top of the footer, so the open HUD owns it alone.
+            // (2026-10-30). A second floating capsule would only repeat it, so
+            // the open HUD owns it alone.
             WandContextSender.send(active:active,movableWindows:self.modeHUDPresenters[.wand]?.movableWindowNumbers ?? [],releasedAdjustment:active ? persistent?.releasedAdjustmentID:nil,appMode:active && coordinator?.page == .appSpecific ? coordinator?.appSpecificTarget?.rawValue : nil,reviewMode:active ? persistent?.reviewMode : nil,reviewSelection:selected,screenshotActive:self.mouseCommandsAllowed && self.selectedAreaScreenshotController.isCapturing,switchAppAdjusting:self.mouseCommandsAllowed && AXIsProcessTrusted() && self.wandHeldKeys.isSwitchAppHeld && persistent?.switchAppAdjusting == true)
         }
         wandPersistentController = persistent
@@ -2904,14 +2902,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 step.direction,
                 linesPerRatchet: linesPerRatchet
             ) else {
-                self.defaultMapHintCoordinators[step.source]?.flashActionProblem(
-                    source: step.source,
-                    message: "Horizontal Scroll could not be posted"
-                )
-                self.flashWheelActionFeedback(
-                    step,
-                    outcome: .couldNotBeSent
-                )
+                self.explainBlockedAction(step.source, "Couldn’t send Horizontal Scroll. Try scrolling again.")
                 return
             }
             self.log.info(
@@ -3490,6 +3481,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         count == 1 ? "RATCHET" : "RATCHETS"
     }
 
+    // Ethan wants to know what stopped a press even with the legend hidden.
+    // Never open it or let a stale failure cross the session boundary.
+    private func explainBlockedAction(_ source: MouseSource, _ message: String) {
+        guard mouseCommandsAllowed else { return }
+        if defaultMapHintCoordinators[source]?.flashActionProblem(source: source, message: message) == true { return }
+        if modePickerCoordinators[source]?.isActive == true, let hud = modeHUDPresenters[source], hud.isVisible {
+            hud.flashProblem(message)
+            return
+        }
+        recordingInputNotice.notice.show(message)
+    }
+
     private func performNextWindow(_ action: ModeUtilityAction, source: MouseSource) {
         switch modeUtilityActionExecutor.perform(action, source: source) {
         case .success:
@@ -3497,6 +3500,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .failure(let error):
             gestureTrace?.record(.nextWindow, .failed, source: source)
             log.notice("Next window shortcut failed: \(error)")
+            guard error != .clipboardInputBlocked else { return }
+            explainBlockedAction(source, error == .clipboardAccessibilityPermissionMissing
+                ? "Allow Agentic Mouse in Accessibility to switch windows."
+                : "Couldn’t send Next Window. Try the keyboard shortcut.")
         }
     }
 
@@ -3674,6 +3681,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         self.wandTrailIntensity = command.trailIntensity
                         self.modeHUDPresenters[.wand]?.setWandTrailIntensity(command.trailIntensity)
                         self.wandPersistentController?.setHUDAimPercent(command.aimPercent)
+                        self.wandPersistentController?.nearestOnReach = command.nearestOnReach
+                        self.wandSelectionController?.nearestOnReach = command.nearestOnReach
                         self.wandPersistentController?.keepFollowUpsOpen = command.keepFollowUpsOpen
                         self.smoothHUDSelection = command.smoothHUDSelection
                         self.modeHUDPresenters[.wand]?.setSmoothHUDSelection(command.smoothHUDSelection)
@@ -3744,10 +3753,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
             log.info("YouTube −5 sec requested from top-level " + source.displayName)
         case .failure:
-            feedback = ModeHUDFeedback(
-                message: "YouTube −5 sec could not be requested",
-                tone: .notConfirmed
-            )
+            explainBlockedAction(source, "Couldn’t request a five-second rewind. Check Agent Flow Bridge.")
+            return
         }
         if source == .wand, modePickerCoordinators[source]?.isWandHome == true {
             modeHUDPresenters[source]?.flashFeedback(feedback)
@@ -3765,17 +3772,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .success:
             log.info("ordinary Forward click posted from top-level " + source.displayName)
         case .failure(.accessibilityPermissionMissing):
-            defaultMapHintCoordinators[source]?.flashActionProblem(
-                source: source,
-                message: "Accessibility permission is required for Forward"
-            )
+            explainBlockedAction(source, "Allow Agentic Mouse in Accessibility to use Forward.")
         case .failure(.inputBlocked):
             break
         case .failure(.eventCreationFailed):
-            defaultMapHintCoordinators[source]?.flashActionProblem(
-                source: source,
-                message: "Forward could not be posted"
-            )
+            explainBlockedAction(source, "Couldn’t send Forward. Try using the app’s Forward button.")
         }
     }
 
@@ -3807,13 +3808,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 )
             )
         case .blocked:
-            log.notice("screenshot request blocked by session or active selection")
+            log.notice("screenshot request blocked by session")
         case .failed(let message):
             log.notice("selected-area screenshot unavailable: \(message)")
-            defaultMapHintCoordinators[source]?.flashActionProblem(
-                source: source,
-                message: message
-            )
+            explainBlockedAction(source, message)
         }
     }
 
@@ -4121,7 +4119,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func workspaceAppActivated(_ notification: Notification) {
         // As in Menu Bar Dock, use the activation itself. Reading frontmost
         // again at this point can still return the app we just left.
-        appIconProvider.rememberForSwitcher(notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)
+        let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        appIconProvider.rememberForSwitcher(app)
+        modeHUDPresenters[.wand]?.appDidActivate(app)
         refreshKeyboardScroll()
     }
 

@@ -31,7 +31,7 @@ final class GlobalInputLaunchSessionUnlockProof: LaunchSessionUnlockProofObservi
         switch bundleIdentifier {
         case "com.apple.loginwindow", "com.apple.ScreenSaver.Engine", "com.apple.ScreenSaver":
             return true
-        case nil:
+        case nil, "":
             return true
         default:
             return false

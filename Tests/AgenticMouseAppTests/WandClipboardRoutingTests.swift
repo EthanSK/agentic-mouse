@@ -145,8 +145,17 @@ final class WandClipboardRoutingTests: XCTestCase {
         XCTAssertTrue(persistent.isOpen)
     }
 
-    /// A single wedge types one Space through the shared action.
+    /// After Paste, the next two clockwise wedges send Enter and Space
+    /// through the same single-action release path.
     func testHomeSpaceCardTypesOneSpace() {
+        checkTypingCard(.wandSpace, index: 1)
+    }
+
+    func testHomeEnterNextToPasteSendsEnterOnce() {
+        checkTypingCard(PhysicalCell(rawValue: 7)!, index: 0)
+    }
+
+    private func checkTypingCard(_ card: PhysicalCell, index: Int) {
         let clock=ManualClock(now:100)
         let target=ModePickerCoordinator(lease:WandModeLease(),hud:RecordingModeHUDPresenter(),
             scheduler:ManualTickScheduler(),log:Log(category:"test",sink:NullLogSink()))
@@ -155,19 +164,19 @@ final class WandClipboardRoutingTests: XCTestCase {
         let persistent=WandPersistentController(target:target,scheduler:ManualTickScheduler(),clock:clock)
         persistent.handle(.init(.open,id:"outer-open"))
         let layout=target.wandRadialLayout
-        XCTAssertEqual(layout.ringIndex(of: .wandSpace), 0)
-        let goal=WandRadialNavigator.restingPosition(of:.wandSpace,in:layout)
+        XCTAssertEqual(layout.ringIndex(of: card), index)
+        let goal=WandRadialNavigator.restingPosition(of:card,in:layout)
         persistent.handle(.init(.navigate,id:"outer-aim"))
         var sequence=0
         for step in 1...10 {
             sequence=step
             persistent.handle(.init(.motion,id:"outer-aim",sequence:step,x:goal.x*Double(step)/10,y:goal.y*Double(step)/10))
         }
-        XCTAssertEqual(persistent.focusedCell,.wandSpace)
+        XCTAssertEqual(persistent.focusedCell,card)
         persistent.handle(.init(.park,id:"outer-aim",sequence:sequence+1))
         persistent.handle(.init(.choose,id:"outer-use"))
-        XCTAssertEqual(home,[.wandSpace])
-        XCTAssertFalse(persistent.isOpen,"the hold that opened the HUD types one Space, then closes it")
+        XCTAssertEqual(home,[card])
+        XCTAssertFalse(persistent.isOpen,"the hold that opened the HUD sends one key, then closes it")
     }
 
 }

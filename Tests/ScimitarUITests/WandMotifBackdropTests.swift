@@ -312,7 +312,7 @@ final class WandMotifBackdropTests: XCTestCase {
             for (index, cell) in layout.cells.enumerated() {
                 let model = ModeHUDViewModel(source: .wand)
                 model.apply(try page(.chrome, open: open, focus: cell))
-                // One of each footer and the failure banner, across the first pages.
+                // One of each result message and the failure banner, across the first pages.
                 if index < 3 { model.feedback = ModeHUDFeedback(message: "Copied", tone: [.confirmed, .informational, .notConfirmed][index]) }
                 if index == 3 { model.problem = "Couldn’t send this step" }
                 try save(ModeHUDView(model: model, usesNativeGlass: false).environment(\.colorScheme, .dark).background(Color(white: 0.11)),

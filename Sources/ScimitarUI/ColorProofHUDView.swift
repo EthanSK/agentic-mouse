@@ -24,6 +24,7 @@ final class ModeHUDViewModel: ObservableObject {
     @Published var previousAppIcons: [NSImage] = []
     @Published var appIcons: [PhysicalCell: NSImage] = [:]
     func wandCardContains(_ point: CGPoint) -> Bool {
+        guard wandAppSwitch == nil else { return false }
         let layout = wandRadialLayout ?? .inferred(legend:legend)
         let radius = hypot(point.x, point.y)
         func visible(_ cell:PhysicalCell) -> Bool { legend.contains { $0.cell == cell } }
@@ -62,6 +63,9 @@ final class ModeHUDViewModel: ObservableObject {
     /// Set by the presenter once the wand has been waiting for a touch.
     @Published var wandShowsTouchHint = false
     @Published var wandShowingFollowUps = false
+    /// Set when a closed-HUD app switch shows where it went, until something
+    /// else is shown. It takes the place of the whole wheel.
+    @Published var wandAppSwitch: WandAppSwitch?
     private var appliedSnapshot: ModeHUDSnapshot?
     /// The centre's live pull has a radius even while its outline is still
     /// arriving. A changing preview during that inward motion must not rotate
@@ -266,10 +270,16 @@ public final class WorkspaceModeHUDAppIconProvider: ModeHUDAppIconProviding {
         return running
     }
 
-    public func rememberForSwitcher(_ app: NSRunningApplication?) {
-        guard workspace != nil, let app, !app.isTerminated, app.activationPolicy == .regular,
+    /// The app as the switcher knows it: running, ordinary, and not this one.
+    func switcherBackdrop(for app: NSRunningApplication?) -> ModeHUDAppBackdrop? {
+        guard let app, !app.isTerminated, app.activationPolicy == .regular,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
-              let id = app.bundleIdentifier else { return }
+              let id = app.bundleIdentifier else { return nil }
+        return ModeHUDAppBackdrop(bundleIdentifier: id, applicationPath: app.bundleURL?.path)
+    }
+
+    public func rememberForSwitcher(_ app: NSRunningApplication?) {
+        guard workspace != nil, let id = switcherBackdrop(for: app)?.bundleIdentifier else { return }
         if history.record(id, running: Set(regularApps().keys)) {
             UserDefaults.standard.set(history.identifiers, forKey: WandRecentApplications.key)
         }
@@ -603,7 +613,7 @@ struct ModeHUDView: View {
         }
     }
 
-    /// Ethan's circular wand HUD: cards and footer float over the desktop.
+    /// Ethan's circular wand HUD: its cards float over the desktop.
     /// His "square background" was the shared outer glass and perimeter;
     /// only the mouse grid retains that panel background. The same glass now
     /// shows through each wheel card alone (`WandWheelBacking`).
@@ -612,8 +622,13 @@ struct ModeHUDView: View {
             if let problem = model.problem, !problem.isEmpty {
                 problemBanner(problem)
             }
-            WandRadialWheel(model: model, reduceMotion: reduceMotion, usesNativeGlass: usesNativeGlass)
-            footer
+            if let appSwitch = model.wandAppSwitch {
+                WandAppSwitchFlash(icon: appSwitch.icon, reduceMotion: reduceMotion)
+                    .frame(width: WandWheelMetrics.wheelSize, height: WandWheelMetrics.wheelSize)
+            } else {
+                WandRadialWheel(model: model, reduceMotion: reduceMotion, usesNativeGlass: usesNativeGlass)
+            }
+            wandFeedback
         }
         .padding(.vertical, WandWheelMetrics.panelPadding)
         .padding(.horizontal, WandWheelMetrics.panelPadding + WandWheelMetrics.sideRoom)
@@ -749,23 +764,37 @@ struct ModeHUDView: View {
         }
     }
 
+    /// Ethan, of the wand's mode, gesture and version line: "We don't need
+    /// that floating there. That's ugly, mate." At rest this row is empty. It
+    /// keeps its height so the wheel stays where it was, and where he dragged
+    /// it, when a short result message comes and goes.
+    private var wandFeedback: some View {
+        let type = ModeHUDFooterType(source: .wand)
+        return HStack(spacing: 9) {
+            if let feedback = model.feedback, model.wandAppSwitch == nil {
+                HStack(spacing: 9) { feedbackLine(feedback, type) }
+                    .background { wandNotice(.notice(for: feedback.tone), ink: feedbackInk(feedback.tone), clip: .capsule, beats: 2)
+                        // Drawn past the words, so the row keeps its layout.
+                        .padding(.horizontal, -13).padding(.vertical, -7) }
+            } else {
+                Text(" ")
+                    .font(.system(size: type.title, weight: .bold, design: .rounded))
+                    .accessibilityHidden(true)
+            }
+            Spacer()
+        }
+    }
+
+    /// The physical mice's footer. The wand has only `wandFeedback`.
     private var footer: some View {
         let type = ModeHUDFooterType(source: model.source)
         return HStack(spacing: 9) {
             if let feedback = model.feedback {
-                if type.floatsOverDesktop {
-                    HStack(spacing: 9) { feedbackLine(feedback, type) }
-                        .background { wandNotice(.notice(for: feedback.tone), ink: feedbackInk(feedback.tone), clip: .capsule, beats: 2)
-                            // Drawn past the words, so the footer keeps its layout.
-                            .padding(.horizontal, -13).padding(.vertical, -7) }
-                } else {
-                    feedbackLine(feedback, type)
-                }
+                feedbackLine(feedback, type)
             } else {
                 Text(model.modeTitle.uppercased())
                     .font(.system(size: type.title, weight: .bold, design: .rounded))
                     .foregroundStyle(displayAccent)
-                    .modifier(ModeHUDFooterLegibility(isOn: type.floatsOverDesktop))
             }
 
             Spacer()
@@ -773,17 +802,15 @@ struct ModeHUDView: View {
             if model.legend.contains(where: { $0.gesture != nil }) {
                 Text(ModeHUDCopy.gestureHint(for: model.source).uppercased())
                     .font(.system(size: type.hint, weight: .medium, design: .rounded))
-                    .foregroundStyle(footerSecondary(type))
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                    .modifier(ModeHUDFooterLegibility(isOn: type.floatsOverDesktop))
             }
 
             Text("\(model.source.displayName.uppercased())  ·  \(model.appVersion.uppercased())")
                 .font(.system(size: type.version, weight: .semibold, design: .monospaced))
-                .foregroundStyle(footerSecondary(type))
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .modifier(ModeHUDFooterLegibility(isOn: type.floatsOverDesktop))
         }
     }
 
@@ -816,14 +843,6 @@ struct ModeHUDView: View {
             WandMotifBackdrop(content: .pill(motif, ink: ink, clip: clip, quiet: 0.4, beats: beats), live: usesNativeGlass)
             shape.strokeBorder(ink.color.opacity(0.5), lineWidth: 1)
         }
-    }
-
-    /// The mice's footer sits on their panel and keeps the system secondary
-    /// colour. The wand's floats straight over the desktop with no panel
-    /// behind it, where `.secondary` follows the system appearance and can
-    /// vanish (black on a dark desktop), so it is light with a dark halo.
-    private func footerSecondary(_ type: ModeHUDFooterType) -> AnyShapeStyle {
-        type.floatsOverDesktop ? AnyShapeStyle(Color.white.opacity(0.88)) : AnyShapeStyle(.secondary)
     }
 
     private func feedbackColor(_ tone: ModeHUDFeedback.Tone) -> Color {
@@ -985,10 +1004,11 @@ private extension Color {
     }
 }
 
-/// Footer type sizes. The physical mice keep their desk-distance footer; the
-/// wand's notification, mode and gesture-hint lines are read from a lounging
-/// distance (Ethan, 2026-10-30), so they are larger. A long notification may
-/// shrink back to the mice's size rather than truncate.
+/// Footer type sizes. The physical mice keep their desk-distance footer. The
+/// wand shows only short result messages there, read from a lounging distance
+/// (Ethan, 2026-10-30), so they are larger. A long one may shrink back to the
+/// mice's size rather than truncate. The wand's `hint` and `version` are not
+/// drawn.
 struct ModeHUDFooterType: Equatable {
     let feedback: CGFloat
     let title: CGFloat
@@ -1010,11 +1030,10 @@ struct ModeHUDFooterType: Equatable {
     }
 }
 
-/// Legible over any desktop, applied only where the footer floats without a
-/// panel. Card text sits on its own coloured glass, so its light halo is
-/// enough there; footer text can sit on a white desktop, so it carries a
-/// firmer dark edge (stacked tight shadows) plus the same soft glow. No
-/// backdrop is drawn: the wand has no panel behind its footer.
+/// Legible over any desktop, applied only to the wand's result messages,
+/// which float without a panel. Card text sits on its own coloured glass, so
+/// its light halo is enough there; a message carries a firmer dark edge
+/// (stacked tight shadows) plus the same soft glow.
 struct ModeHUDFooterLegibility: ViewModifier {
     let isOn: Bool
     func body(content: Content) -> some View {

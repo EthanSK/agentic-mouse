@@ -5,8 +5,7 @@ import AppKit
 /// A listening receiver owns all further decisions, including the unlock gate.
 @MainActor
 final class RecordingInputNotice {
-    private var panel: NSPanel?
-    private var lastNotice: TimeInterval?
+    let notice = BlockedActionNotice()
     private var sessionStart: TimeInterval = 0
 
     private var updateExit: (pid: pid_t, time: TimeInterval)?
@@ -53,9 +52,7 @@ final class RecordingInputNotice {
     func reset() {
         sessionStart = ProcessInfo.processInfo.systemUptime
         updateExit = nil
-        lastNotice = nil
-        panel?.orderOut(nil)
-        panel = nil
+        notice.reset()
     }
 
     func check(inputTime: TimeInterval) {
@@ -65,19 +62,51 @@ final class RecordingInputNotice {
             .appendingPathComponent("Library/Application Support/VoiceInkPlusPlus/MouseInput/p.sock").path
         guard let error = KarabinerUserCommandReceiver.connectionError(at: path) else {
             updateExit = nil
-            panel?.orderOut(nil)
-            panel = nil
+            notice.recordingAvailable()
             return
         }
-        guard now - (lastNotice ?? -5) >= 5 else { return }
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.ethansk.VoiceInkPlusPlus")
             .filter { !$0.isTerminated }
         if apps.contains(where: { $0.processIdentifier != updateExit?.pid }) { updateExit = nil }
         guard let text = Self.message(error: error, running: !apps.isEmpty,
                                       launching: apps.count == 1 && !apps[0].isFinishedLaunching,
-                                      updateExitAge: updateExit.map { Date().timeIntervalSince1970 - $0.time }),
-              let screen = NSScreen.main else { return }
-        lastNotice = now
+                                      updateExitAge: updateExit.map { Date().timeIntervalSince1970 - $0.time }) else { return }
+        notice.show(text, recording: true)
+    }
+}
+
+/// One quiet panel for explicit failures. A successful recording probe
+/// must never dismiss a different action’s explanation.
+struct BlockedActionFeedback {
+    private var last: (message: String, recording: Bool, time: TimeInterval)?
+    var isRecordingNotice: Bool { last?.recording == true }
+
+    mutating func admit(_ text: String, recording: Bool, now: TimeInterval) -> Bool {
+        if let last, last.message == text, last.recording == recording, now - last.time < 5 { return false }
+        last = (text, recording, now)
+        return true
+    }
+}
+
+@MainActor
+final class BlockedActionNotice {
+    private var panel: NSPanel?
+    private var feedback = BlockedActionFeedback()
+
+    func recordingAvailable() {
+        if feedback.isRecordingNotice { reset() }
+    }
+
+    func reset() {
+        panel?.orderOut(nil)
+        panel = nil
+        feedback = BlockedActionFeedback()
+    }
+
+    func show(_ text: String, recording: Bool = false) {
+        guard let screen = NSScreen.main,
+              feedback.admit(text, recording: recording, now: ProcessInfo.processInfo.systemUptime) else { return }
+        panel?.orderOut(nil)
         // A non-activating, click-through panel also works with notifications muted.
         let label = NSTextField(wrappingLabelWithString: text)
         label.font = .systemFont(ofSize: 15, weight: .medium)

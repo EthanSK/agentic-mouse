@@ -1,3 +1,4 @@
+import AppKit
 @testable import AgenticMouseApp
 import ScimitarKit
 import XCTest
@@ -130,6 +131,50 @@ final class SessionSecurityControllerTests: XCTestCase {
         proof.emit()
         XCTAssertTrue(controller.isUnlocked)
         XCTAssertEqual(lease.activateCount, 2)
+    }
+
+    func testStandaloneProcessMayReportItselfButNotAnEnclosingBundle() {
+        let tool = URL(fileURLWithPath: "/tmp/example-helper", isDirectory: false)
+        let app = URL(fileURLWithPath: "/Applications/Example.app", isDirectory: true)
+        XCTAssertTrue(WorkspaceSessionActivityObserver.isStandalone(executable: tool, bundleURL: tool, policy: .regular))
+        let sameFile = URL(fileURLWithPath: "/tmp/./example-helper", isDirectory: false)
+        XCTAssertTrue(WorkspaceSessionActivityObserver.isStandalone(executable: tool, bundleURL: sameFile, policy: .regular))
+        XCTAssertTrue(WorkspaceSessionActivityObserver.isStandalone(executable: tool, bundleURL: sameFile, policy: .accessory))
+        XCTAssertFalse(WorkspaceSessionActivityObserver.isStandalone(executable: tool, bundleURL: sameFile, policy: .prohibited))
+        XCTAssertTrue(WorkspaceSessionActivityObserver.isStandalone(executable: tool, bundleURL: nil, policy: .regular))
+        XCTAssertFalse(WorkspaceSessionActivityObserver.isStandalone(executable: tool, bundleURL: app, policy: .regular))
+        XCTAssertFalse(WorkspaceSessionActivityObserver.isStandalone(executable: app, bundleURL: app, policy: .regular))
+        XCTAssertFalse(WorkspaceSessionActivityObserver.isStandalone(executable: nil, bundleURL: nil, policy: .regular))
+    }
+
+    func testBareForegroundToolNeitherTearsDownNorOpensTheMouseLease() {
+        let center = NotificationCenter()
+        let observer = WorkspaceSessionActivityObserver(center: center)
+        var locks = 0
+        var unlocks = 0
+        var proofs = 0
+        observer.onSessionResignedActive = { locks += 1 }
+        observer.onSessionBecameActive = { unlocks += 1 }
+        observer.onSessionMayBeAvailable = { proofs += 1 }
+        observer.start()
+        defer { observer.stop() }
+
+        observer.handleActivatedBundleIdentifier(nil, activeBareTool: true)
+        XCTAssertEqual(locks, 0)
+        XCTAssertTrue(GlobalInputLaunchSessionUnlockProof.blocksSession(nil))
+        XCTAssertTrue(GlobalInputLaunchSessionUnlockProof.blocksSession(""))
+        center.post(name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        XCTAssertEqual(locks, 1, "An activation with no process must clear permission")
+        for bundle in [nil, "", "com.apple.loginwindow", "com.apple.ScreenSaver.Engine", "com.apple.ScreenSaver"] {
+            observer.handleActivatedBundleIdentifier(bundle)
+            observer.handleActivatedBundleIdentifier(nil, activeBareTool: true)
+        }
+        XCTAssertEqual(locks, 6)
+        XCTAssertEqual(proofs, 0)
+        XCTAssertEqual(unlocks, 0)
+        observer.handleActivatedBundleIdentifier("com.apple.finder")
+        XCTAssertEqual(proofs, 1)
+        XCTAssertEqual(unlocks, 0)
     }
 
     func testLoginWindowActivationLocksImmediatelyAndRequiresProofAfterLeaving() {

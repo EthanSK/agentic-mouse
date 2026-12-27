@@ -410,10 +410,10 @@ final class DefaultMapHintCoordinatorTests: XCTestCase {
     }
 
     func testTopLevelActionProblemNeverOpensAHiddenDefaultLegend() {
-        coordinator.flashActionProblem(
+        XCTAssertFalse(coordinator.flashActionProblem(
             source: .corsair,
             message: "Screenshot could not be copied"
-        )
+        ))
 
         XCTAssertFalse(hud.isVisible)
         XCTAssertFalse(coordinator.isShowingHint)
@@ -423,10 +423,10 @@ final class DefaultMapHintCoordinatorTests: XCTestCase {
     func testTopLevelActionProblemUsesAnAlreadyVisibleDefaultLegend() {
         coordinator.handleToggle(source: .corsair)
 
-        coordinator.flashActionProblem(
+        XCTAssertTrue(coordinator.flashActionProblem(
             source: .corsair,
             message: "Screenshot could not be copied"
-        )
+        ))
 
         XCTAssertEqual(hud.problems, ["Screenshot could not be copied"])
         XCTAssertTrue(hud.isVisible)

@@ -104,14 +104,33 @@ final class WorkspaceSessionActivityObserver: NSObject, SessionActivityObserving
         }
     }
 
+    // NSRunningApplication can report the executable itself as the bundle
+    // URL of a standalone tool. An enclosing app bundle remains distinct.
+    static func isStandalone(executable: URL?, bundleURL: URL?, policy: NSApplication.ActivationPolicy) -> Bool {
+        // An accessory tool can become active from its window without a Dock icon.
+        guard policy == .regular || policy == .accessory else { return false }
+        guard let executable, executable.isFileURL, !executable.hasDirectoryPath else { return false }
+        return bundleURL == nil || bundleURL?.standardizedFileURL == executable.standardizedFileURL
+    }
+
     @objc private func applicationDidActivate(_ notification: Notification) {
         guard let application = notification.userInfo?[NSWorkspace.applicationUserInfoKey]
                 as? NSRunningApplication
-        else { return }
-        handleActivatedBundleIdentifier(application.bundleIdentifier)
+        else { handleActivatedBundleIdentifier(nil); return }
+        let bundle = application.bundleIdentifier
+        handleActivatedBundleIdentifier(bundle, activeBareTool:
+            bundle == nil && application.processIdentifier > 1 && application.isActive &&
+            !application.isTerminated && application == NSWorkspace.shared.frontmostApplication &&
+            Self.isStandalone(executable: application.executableURL, bundleURL: application.bundleURL, policy: application.activationPolicy))
     }
 
-    func handleActivatedBundleIdentifier(_ bundleIdentifier: String?) {
+    func handleActivatedBundleIdentifier(_ bundleIdentifier: String?, activeBareTool: Bool = false) {
+        // An unbundled foreground tool can own the keyboard on an already
+        // unlocked desktop. Clearing the lease here would swallow both the
+        // recording button and its availability check before either app saw it.
+        // Never grant, restore or renew a lease on this evidence. After launch,
+        // lock or sleep the ordinary input proof still requires a normal app.
+        if bundleIdentifier == nil, activeBareTool { return }
         if GlobalInputLaunchSessionUnlockProof.blocksSession(bundleIdentifier) {
             loginWindowOwnsSession = true
             onSessionResignedActive?()

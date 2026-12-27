@@ -111,6 +111,7 @@ public struct WandPersistentCommand: Equatable {
 /// | dotted (selected) wheel   | nothing (reset the wand)   | adjusts it with a listening glow     |
 /// | open home, on Switch App  | moves the outline          | chooses apps; release switches       |
 public final class WandPersistentController {
+    public var nearestOnReach = true
     public static let followUpLinger: TimeInterval = 2
     /// Unit conversion, not a second sensitivity curve: at the reference HIGH
     /// gain, the existing seven-degree detent spans 604.8 mouse counts. The
@@ -139,6 +140,9 @@ public final class WandPersistentController {
     // from the next free hover must not redirect a delayed tap or Close.
     private var releaseTarget: (cell:PhysicalCell,generation:UInt64)?
     public var onSwitchAppStep: ((WheelChordDirection)->Bool)?
+    /// A tap from closed has just asked macOS to switch app. Called right
+    /// before the HUD is hidden, so the presenter can show where it went.
+    public var onQuickSwitch: (()->Void)?
     public var onContext: ((Bool)->Void)?
     private let target: WandModeControlling
     private let scheduler: TickScheduler
@@ -580,6 +584,7 @@ public final class WandPersistentController {
                     nav=reseated
                 }
                 let redirected = hold?.navigation == nil
+                nav.nearestOnReach = nearestOnReach
                 nav.apply(deltaX:(redirected ? command.offset.x:dx) * aimScale,
                           deltaY:(redirected ? command.offset.y:dy) * aimScale)
                 current.navigation=nav;selected=nav.focusedCell
@@ -856,6 +861,7 @@ public final class WandPersistentController {
             return
         }
         if target.isWandHome, cell == .switchApp, gestureOpenedHUD {
+            if target.wandAccepted(cell) {onQuickSwitch?()}
             conceal()
             return
         }

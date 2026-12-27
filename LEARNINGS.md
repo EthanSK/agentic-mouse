@@ -1,3 +1,17 @@
+## 2026-12-27 — A foreground change should not discard a proven desktop
+
+A running bare AppKit tool can have no bundle identifier. A verified active
+regular or accessory tool may leave the current mouse lease alone. It cannot establish one.
+Missing identity alone still fails closed. Keep the recording-input check
+reachability-only. Once a down reaches Agent Flow, its recorder knows the reason
+for refusing it. A cleared Karabiner lease consumes both actions upstream.
+
+A background-only AppKit fixture reported no identifier. Its bundle and
+executable URLs compared unequal even though both pointed at the same file.
+Compare standardized file URLs. Verify the real metadata separately from
+the active-session guard. An accessory app can own the foreground without a
+Dock icon. Keep the test fixture itself inactive.
+
 ## 2026-12-24 — Claude Desktop effort is a keyboard menu
 
 In Claude Desktop 20.1351.0 on the Code tab, Shift-Up and Shift-Down left

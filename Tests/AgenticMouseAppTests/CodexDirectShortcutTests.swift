@@ -61,7 +61,7 @@ final class CodexDirectShortcutTests: XCTestCase {
         executor.cancelPendingActions()
         XCTAssertEqual(keys, [9, 9])
         XCTAssertEqual(phases, [true, false])
-        XCTAssertEqual(feedback, [.sentUnverified("Paste /voice sent — not checked")])
+        XCTAssertEqual(feedback, [.sentUnverified("Paste “/voice” sent — not checked")])
         XCTAssertEqual(restores.count, 1)
         restores.forEach { $0() }
         XCTAssertEqual(board.string(forType: .string), "old clipboard")

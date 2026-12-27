@@ -151,7 +151,7 @@ struct WandRadialWheel: View {
     /// underneath it ... double click to close", since clicks keep the HUD
     /// open. Every page's centre carries it, so the open HUD itself owns the
     /// way out (also while Keys repeats keys, which once needed a separate
-    /// floating "Double-click to exit" capsule over the HUD footer).
+    /// floating "Double-click to exit" capsule).
     ///
     /// Every other card is a picture and its words. Ethan: "I don't like
     /// these icons ... They're too like symboly. I want to use like proper
@@ -299,10 +299,58 @@ struct WandRadialWheel: View {
     }
 
     /// Ethan: "just above switch app ... wand V and then the version number".
-    /// Read the same installed-bundle identity as the footer, never a saved
+    /// Read the same installed-bundle identity as the mice's footer, never a saved
     /// version that can become stale after another app update.
     static func versionLabel(_ version: String) -> String {
         version.hasPrefix("v") ? "wand V\(version.dropFirst())" : "wand \(version)"
+    }
+}
+
+/// The app switch a HUD button tap made from closed. The icon stays nil until
+/// macOS says which app came forward, so it is never a guess.
+struct WandAppSwitch {
+    var icon: NSImage?
+}
+
+/// Ethan: "replace the middle switch app big circle thing with a big icon of
+/// the app as big as possible, but it should cover it and get cut out, masked
+/// by the circle ... like for that flash, you actually have some useful
+/// information." It stands exactly where the centre card was, alone.
+/// — Claude Opus 5.6
+struct WandAppSwitchFlash: View {
+    let icon: NSImage?
+    let reduceMotion: Bool
+    /// macOS draws an app's tile on 824 of its icon's 1024 points. Growing the
+    /// image past that margin lets the tile, not the empty edge, fill the
+    /// circle; the tile's rounded corners fall outside it.
+    static let iconScale: CGFloat = 1.27
+
+    var body: some View {
+        let side = WandWheelMetrics.centerRadius * 2
+        ZStack {
+            // Holds the place for the moment before macOS confirms the app,
+            // and backs icons that have transparent parts.
+            Circle().fill(Color(red: 0.045, green: 0.06, blue: 0.09).opacity(0.86))
+            if let icon {
+                Image(nsImage: icon)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+                    .frame(width: side, height: side)
+                    .scaleEffect(Self.iconScale)
+                    .id(ObjectIdentifier(icon))
+                    // It settles inwards, so the circle is covered throughout.
+                    .transition(.opacity.combined(with: .scale(scale: 1.1)))
+            }
+        }
+        .frame(width: side, height: side)
+        .clipShape(Circle())
+        .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 2))
+        .shadow(color: .black.opacity(0.35), radius: 10)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: icon.map { ObjectIdentifier($0) })
+        .allowsHitTesting(false)
+        // VoiceOver already announces the app macOS brings forward.
+        .accessibilityHidden(true)
     }
 }
 

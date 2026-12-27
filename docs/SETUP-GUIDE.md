@@ -65,6 +65,8 @@ Choose the intended Karabiner profile in Profile. If none exists, create one in 
 
 Run the physical button test. Then use the current map below to check every button in a disposable document. Verify normal pointer movement, scrolling, left/right clicks, wheel click, mode entry and Exit on each mouse. A visible HUD verifies that one route; it does not prove all actions or integrations.
 
+For Screenshot and wheel paste, [set up screenshot saving](https://github.com/EthanSK/AgentFlow/blob/main/SETUP.md#set-up-screenshot-saving) in macOS. Choose a folder Agentic Mouse can read. A clipboard-only screenshot leaves no file for the mouse to pick up. You can use these controls without installing Agent Flow.
+
 ## Speech: Agent Flow
 
 Start [Agent Flow](https://ethansk.github.io/AgentFlow/) and leave it running. Press the recording button to start. The first release keeps recording. Click again to stop. You can choose a separate keyboard shortcut in Agent Flow.

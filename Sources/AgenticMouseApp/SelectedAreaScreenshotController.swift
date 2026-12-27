@@ -524,7 +524,7 @@ final class SelectedAreaScreenshotController {
         guard let id=UUID(uuidString:command.id),!recentWandStarts.contains(id) else { return nil }
         recentWandStarts.append(id)
         if recentWandStarts.count > 64 { recentWandStarts.removeFirst() }
-        guard activeProcess == nil else { return nil }
+        guard activeProcess == nil else { return .failed("Finish the current screenshot first.") }
         return startCapture(from:.wand)
     }
 
@@ -545,7 +545,7 @@ final class SelectedAreaScreenshotController {
 
     func handlePaste(from source: MouseSource) -> TriggerResult {
         guard inputAllowed() else { return .blocked }
-        if isCapturing, activeProcess?.hasCompletedSelection != true { return .blocked }
+        if isCapturing, activeProcess?.hasCompletedSelection != true { return .failed("Finish the current screenshot before pasting.") }
         if isCapturing || clipboardCoordinator.isCapturePending {
             pasteWhenCaptureResolvesForSource = source
             onStateChange?()
@@ -609,6 +609,9 @@ final class SelectedAreaScreenshotController {
                 }
             } else {
                 self.clipboardCoordinator.discardPreparedCapture()
+                if case .failed(let message) = result, self.inputAllowed() {
+                    self.onAsynchronousResult?(completedSource, .failed(message))
+                }
                 self.onCompletion?(result)
             }
             self.onStateChange?()
@@ -634,6 +637,8 @@ final class SelectedAreaScreenshotController {
         switch clipboardCoordinator.pasteScreenshot() {
         case .success:
             return .pasted
+        case .failure(.inputBlocked):
+            return .blocked
         case .failure(let error):
             return .failed(error.localizedDescription)
         }
