@@ -140,8 +140,10 @@ public final class WandPersistentController {
     // from the next free hover must not redirect a delayed tap or Close.
     private var releaseTarget: (cell:PhysicalCell,generation:UInt64)?
     public var onSwitchAppStep: ((WheelChordDirection)->Bool)?
-    /// A tap from closed has just asked macOS to switch app. Called right
-    /// before the HUD is hidden, so the presenter can show where it went.
+    /// Home is about to open for a press whose tap would switch app. Called
+    /// first, so the HUD's very first frame can already show which app.
+    public var onWillOpenHome: (()->Void)?
+    /// A tap from closed has just asked macOS to switch app.
     public var onQuickSwitch: (()->Void)?
     public var onContext: ((Bool)->Void)?
     private let target: WandModeControlling
@@ -220,6 +222,11 @@ public final class WandPersistentController {
     public var keepFollowUpsOpen = false
     public var showingFollowUps: Bool { keepFollowUpsOpen && openingHoldUnfinished && isOpen }
     private var openingHoldUnfinished=false
+    /// Home is open for a press that has not ended, so a tap still switches
+    /// app wherever the outline is. False once that press has been used.
+    public var openingTapSwitchesApp: Bool {
+        isOpen && target.isWandHome && (openingPress || (gestureOpenedHUD && openingHoldUnfinished))
+    }
     /// The opening press reopened a remembered submenu: its tap only showed
     /// it, so a double click from closed still dismisses without acting.
     private var tapOnlyReopened=false
@@ -950,6 +957,8 @@ public final class WandPersistentController {
         selected = .switchApp
         armed=nil;pending=nil;consumeNextTerminal=false
         repeatKeysGeneration=nil
+        // A remembered submenu opens instead of home, and its tap only shows it.
+        if journeyBookmark == nil {onWillOpenHome?()}
         target.enterWandHome(source:.wand,pointerFocus:.init(cell:selected))
         // Ethan: "when I reopen the HUD, it should still be in that submenu.
         // If I double click the HUD button, then that dismisses it properly".

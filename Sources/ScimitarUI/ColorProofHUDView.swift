@@ -24,7 +24,6 @@ final class ModeHUDViewModel: ObservableObject {
     @Published var previousAppIcons: [NSImage] = []
     @Published var appIcons: [PhysicalCell: NSImage] = [:]
     func wandCardContains(_ point: CGPoint) -> Bool {
-        guard wandAppSwitch == nil else { return false }
         let layout = wandRadialLayout ?? .inferred(legend:legend)
         let radius = hypot(point.x, point.y)
         func visible(_ cell:PhysicalCell) -> Bool { legend.contains { $0.cell == cell } }
@@ -63,9 +62,10 @@ final class ModeHUDViewModel: ObservableObject {
     /// Set by the presenter once the wand has been waiting for a touch.
     @Published var wandShowsTouchHint = false
     @Published var wandShowingFollowUps = false
-    /// Set when a closed-HUD app switch shows where it went, until something
-    /// else is shown. It takes the place of the whole wheel.
-    @Published var wandAppSwitch: WandAppSwitch?
+    /// The app a tap of the opening press would switch to, drawn over home's
+    /// centre card. It outlives a hide, because macOS is still fading that
+    /// window out; the next opening replaces it.
+    @Published var wandSwitchPreview: NSImage?
     private var appliedSnapshot: ModeHUDSnapshot?
     /// The centre's live pull has a radius even while its outline is still
     /// arriving. A changing preview during that inward motion must not rotate
@@ -228,6 +228,9 @@ extension ModeHUDAppIconProviding {
 struct WandRecentApplications {
     static let key = "wand.switchApp.recentBundleIDs"
     private(set) var identifiers: [String] = []
+    /// Apps seen in front since launch. Saved entries keep their order, but
+    /// apps used while Agentic Mouse was not running are missing from it.
+    private var seenInFront: Set<String> = []
 
     init(saved: [String]) {
         for id in saved where !id.isEmpty && !identifiers.contains(id) {
@@ -238,6 +241,7 @@ struct WandRecentApplications {
 
     mutating func record(_ id: String, running: Set<String>) -> Bool {
         guard !id.isEmpty, running.contains(id) else { return false }
+        seenInFront.insert(id)
         let updated = [id] + identifiers.filter { $0 != id && running.contains($0) }.prefix(7)
         guard identifiers != updated else { return false }
         identifiers = updated
@@ -246,6 +250,17 @@ struct WandRecentApplications {
 
     func previous(excluding current: String?, running: Set<String>) -> [String] {
         Array(identifiers.lazy.filter { $0 != current && running.contains($0) }.prefix(2))
+    }
+
+    /// The one app ⌘Tab would go to. An app that quit has left macOS's own
+    /// list too, so the next one is right. Nil when this history does not
+    /// agree with the app in front, or only remembers the next app from
+    /// before launch, since either may be out of date.
+    func switchTarget(front: String?, running: Set<String>) -> String? {
+        guard let front, identifiers.first == front,
+              let next = identifiers.dropFirst().first(where: { running.contains($0) }),
+              seenInFront.contains(next) else { return nil }
+        return next
     }
 }
 
@@ -271,7 +286,7 @@ public final class WorkspaceModeHUDAppIconProvider: ModeHUDAppIconProviding {
     }
 
     /// The app as the switcher knows it: running, ordinary, and not this one.
-    func switcherBackdrop(for app: NSRunningApplication?) -> ModeHUDAppBackdrop? {
+    private func switcherBackdrop(for app: NSRunningApplication?) -> ModeHUDAppBackdrop? {
         guard let app, !app.isTerminated, app.activationPolicy == .regular,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
               let id = app.bundleIdentifier else { return nil }
@@ -280,9 +295,28 @@ public final class WorkspaceModeHUDAppIconProvider: ModeHUDAppIconProviding {
 
     public func rememberForSwitcher(_ app: NSRunningApplication?) {
         guard workspace != nil, let id = switcherBackdrop(for: app)?.bundleIdentifier else { return }
+        switchIsSettling = false
         if history.record(id, running: Set(regularApps().keys)) {
             UserDefaults.standard.set(history.identifiers, forKey: WandRecentApplications.key)
         }
+    }
+
+    /// From sending a quick switch until macOS reports the next activation,
+    /// the history still names the old front app, so its answer is backwards.
+    private var switchIsSettling = false
+    public func quickSwitchWasSent() { switchIsSettling = true }
+
+    /// The icon of the app a quick switch goes to, or nil when that is not
+    /// certain. It never falls through to a different app for want of an icon.
+    func switchTargetIcon() -> NSImage? {
+        guard !switchIsSettling, let front = switcherBackdrop(for: workspace?.frontmostApplication) else { return nil }
+        return switchTargetIcon(in: history, front: front.bundleIdentifier, running: regularApps())
+    }
+
+    func switchTargetIcon(in history: WandRecentApplications, front: String?,
+                          running: [String: ModeHUDAppBackdrop]) -> NSImage? {
+        history.switchTarget(front: front, running: Set(running.keys))
+            .flatMap { running[$0] }.flatMap { icon(for: $0) }
     }
 
     func recentIcons(excluding current: ModeHUDAppBackdrop?) -> [NSImage] {
@@ -622,12 +656,7 @@ struct ModeHUDView: View {
             if let problem = model.problem, !problem.isEmpty {
                 problemBanner(problem)
             }
-            if let appSwitch = model.wandAppSwitch {
-                WandAppSwitchFlash(icon: appSwitch.icon, reduceMotion: reduceMotion)
-                    .frame(width: WandWheelMetrics.wheelSize, height: WandWheelMetrics.wheelSize)
-            } else {
-                WandRadialWheel(model: model, reduceMotion: reduceMotion, usesNativeGlass: usesNativeGlass)
-            }
+            WandRadialWheel(model: model, reduceMotion: reduceMotion, usesNativeGlass: usesNativeGlass)
             wandFeedback
         }
         .padding(.vertical, WandWheelMetrics.panelPadding)
@@ -771,7 +800,7 @@ struct ModeHUDView: View {
     private var wandFeedback: some View {
         let type = ModeHUDFooterType(source: .wand)
         return HStack(spacing: 9) {
-            if let feedback = model.feedback, model.wandAppSwitch == nil {
+            if let feedback = model.feedback {
                 HStack(spacing: 9) { feedbackLine(feedback, type) }
                     .background { wandNotice(.notice(for: feedback.tone), ink: feedbackInk(feedback.tone), clip: .capsule, beats: 2)
                         // Drawn past the words, so the row keeps its layout.

@@ -37,9 +37,8 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
     private var delayedScreenReconcileWorkItem: DispatchWorkItem?
     private var delayedSpaceReattachWorkItem: DispatchWorkItem?
     private var screenshotRecoveryWorkItem: DispatchWorkItem?
-    private var appSwitchWorkItem: DispatchWorkItem?
-    /// The next `hide` belongs to an app switch, so it leaves the flash behind.
-    private var flashesAppSwitchOnHide = false
+    /// Waits for the opening `show`, which alone may put it on screen.
+    var preparedSwitchPreview: NSImage?
     private let appIconProvider: WorkspaceModeHUDAppIconProvider
     private let panelIsOnActiveSpace: (NSPanel) -> Bool
     private var displayScope: DisplayScope = .target
@@ -95,15 +94,11 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
         delayedScreenReconcileWorkItem?.cancel()
         delayedSpaceReattachWorkItem?.cancel()
         screenshotRecoveryWorkItem?.cancel()
-        appSwitchWorkItem?.cancel()
         NotificationCenter.default.removeObserver(self)
         workspaceNotificationCenter.removeObserver(self)
     }
 
-    /// Whether the HUD itself is showing. The app switch flash is not the HUD:
-    /// by then it has closed, and nothing may report into it.
-    public var isVisible: Bool { !isFlashingAppSwitch && panels.values.contains { $0.panel.isVisible } }
-    private(set) var isFlashingAppSwitch = false
+    public var isVisible: Bool { panels.values.contains { $0.panel.isVisible } }
 
     /// Recolours an open wand HUD in place. It never opens, moves or resizes
     /// one, and the mouse HUDs ignore it.
@@ -117,7 +112,7 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
     // Receiver asks AppKit which window accepts the original press. Only
     // our live Wand panels qualify. Empty space still belongs to the desktop.
     public var movableWindowNumbers: [Int] {
-        guard source == .wand, wandMovable, !isFlashingAppSwitch else {return []}
+        guard source == .wand, wandMovable else {return []}
         return panels.values.compactMap { $0.panel.isVisible ? $0.panel.windowNumber : nil }
     }
 
@@ -204,9 +199,11 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
 
     public func show(_ snapshot: ModeHUDSnapshot) {
         guard snapshot.source == source else { return }
-        flashesAppSwitchOnHide = false
-        clearAppSwitchFlash()
-        if source == .wand { touchHint.somethingHappened() }
+        if source == .wand {
+            if !model.isActive { model.wandSwitchPreview = preparedSwitchPreview }
+            preparedSwitchPreview = nil
+            touchHint.somethingHappened()
+        }
         model.apply(snapshot)
         displayScope = snapshot.showsOnAllDisplays ? .all : .target
         updatePanelAppearance(for: snapshot)
@@ -224,78 +221,24 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
         if isVisible && !(source == .wand && focusOnly) { reconcilePanels(show: true) }
     }
 
-    // MARK: App switch flash
-
-    /// How long to wait for macOS to bring the app forward, and how long its
-    /// icon then stays. Together they end well before the wand controller's
-    /// two-second linger, so nothing here outlives the switch.
-    static let appSwitchWait: TimeInterval = 0.5
-    static let appSwitchHold: TimeInterval = 0.6
-
-    /// A tap of the HUD button from closed switches app and hides the HUD in
-    /// the same turn. That one hide keeps the panel for a moment to show the
-    /// app. It delays nothing: the switch is already sent, and opening the HUD
-    /// again replaces the flash at once.
-    public func flashAppSwitchOnHide() {
-        guard source == .wand, model.isActive, isVisible, model.problem == nil else { return }
-        flashesAppSwitchOnHide = true
+    /// Ethan: "we can show that app icon just while the HUD is showing, that
+    /// brief moment without having to extend it before it actually switches
+    /// the app." Called just before the opening `show`; it opens nothing.
+    public func prepareSwitchPreview() {
+        guard source == .wand else { return }
+        preparedSwitchPreview = appIconProvider.switchTargetIcon()
     }
 
-    /// macOS brought an app forward. This is the confirmation the flash waits
-    /// for; the recent-apps history has usually loaded the icon already.
-    public func appDidActivate(_ app: NSRunningApplication?) {
-        guard isFlashingAppSwitch, let backdrop = appIconProvider.switcherBackdrop(for: app) else { return }
-        showSwitchedApp(icon: appIconProvider.icon(for: backdrop))
+    /// The opening press is over, or the answer changed, so an open HUD gets
+    /// its Switch App words back. One already closing keeps its last picture.
+    public func endSwitchPreview() {
+        guard showsSwitchPreview else { return }
+        model.wandSwitchPreview = nil
     }
 
-    /// The latest app wins, so quick repeated switches end on the right one.
-    /// An app without an icon ends the flash instead of leaving another's.
-    func showSwitchedApp(icon: NSImage?) {
-        guard isFlashingAppSwitch else { return }
-        guard let icon else { endAppSwitchFlash(); return }
-        model.wandAppSwitch = WandAppSwitch(icon: icon)
-        endAppSwitchFlash(after: Self.appSwitchHold)
-    }
-
-    private func beginAppSwitchFlash() {
-        isFlashingAppSwitch = true
-        model.wandAppSwitch = WandAppSwitch()
-        // Only a picture now: clicks pass through, and nothing appears on hover.
-        for instance in panels.values {
-            HUDScaleHoverCoordinator.shared.unregister(hudPanel: instance.panel)
-            instance.panel.onWandDrop = nil
-        }
-        endAppSwitchFlash(after: Self.appSwitchWait)
-    }
-
-    private func endAppSwitchFlash(after delay: TimeInterval) {
-        appSwitchWorkItem?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.endAppSwitchFlash() }
-        appSwitchWorkItem = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
-    }
-
-    /// The picture stays in the model: macOS fades these windows out, and
-    /// clearing it now would bring the whole wheel back for that fade.
-    private func endAppSwitchFlash() {
-        appSwitchWorkItem?.cancel()
-        appSwitchWorkItem = nil
-        guard isFlashingAppSwitch else { return }
-        isFlashingAppSwitch = false
-        // These panels gave up their controls, so none is reused.
-        discardPanels()
-        displayScope = .target
-    }
-
-    /// Before anything else is drawn, the wheel gets its place back.
-    private func clearAppSwitchFlash() {
-        endAppSwitchFlash()
-        if model.wandAppSwitch != nil { model.wandAppSwitch = nil }
-    }
+    var showsSwitchPreview: Bool { model.isActive && model.wandSwitchPreview != nil }
 
     public func hide() {
-        let flashes = flashesAppSwitchOnHide
-        flashesAppSwitchOnHide = false
         problemDismissWorkItem?.cancel()
         feedbackDismissWorkItem?.cancel()
         delayedScreenReconcileWorkItem?.cancel()
@@ -303,11 +246,6 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
         screenshotRecoveryWorkItem?.cancel()
         if source == .wand { touchHint.clear() }
         model.resetAfterHide()
-        if flashes {
-            beginAppSwitchFlash()
-            return
-        }
-        endAppSwitchFlash()
         discardPanels()
         displayScope = .target
     }
@@ -339,7 +277,9 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
     }
 
     public func flashProblem(_ message: String) {
-        clearAppSwitchFlash()
+        // Never beside a failure, which may be the switch itself.
+        preparedSwitchPreview = nil
+        if model.wandSwitchPreview != nil { model.wandSwitchPreview = nil }
         model.problem = message
         reconcilePanels(show: true)
 

@@ -345,55 +345,45 @@ final class HUDSpaceLifecycleTests: VisibleHUDTestCase {
         XCTAssertFalse(presenter.isVisible)
     }
 
-    func testAppSwitchFlashStaysUntilTheAppIsShownThenLeavesNothingBehind() async throws {
+    func testSwitchPreviewLivesOnlyInsideTheOpeningHUD() {
         let presenter = AppKitModeHUDPresenter(source: .wand, panelIsOnActiveSpace: { _ in true })
         let baseline = visibleHUDPanels()
         let home = DefaultMapLegend.snapshot(source: .wand)
         let icon = NSImage(size: NSSize(width: 512, height: 512))
         func showing() -> Bool { !visibleHUDPanels().subtracting(baseline).isEmpty }
 
-        // An ordinary hide never flashes, even when an app comes forward.
+        presenter.preparedSwitchPreview = icon
+        XCTAssertFalse(showing(), "getting ready opens nothing")
         presenter.show(home)
+        XCTAssertTrue(presenter.showsSwitchPreview)
+        presenter.show(home)
+        XCTAssertTrue(presenter.showsSwitchPreview, "a redraw keeps it")
         presenter.hide()
-        presenter.showSwitchedApp(icon: icon)
-        XCTAssertFalse(presenter.isFlashingAppSwitch)
-        XCTAssertFalse(showing())
+        XCTAssertFalse(presenter.isVisible)
+        XCTAssertFalse(showing(), "it never keeps the HUD on screen")
 
-        // Confirmed: it stays for its moment, then goes.
         presenter.show(home)
-        presenter.flashAppSwitchOnHide()
+        XCTAssertFalse(presenter.showsSwitchPreview, "the last app never comes back by itself")
+        presenter.preparedSwitchPreview = icon
+        presenter.show(home)
+        XCTAssertFalse(presenter.showsSwitchPreview, "a HUD already open never changes to it")
         presenter.hide()
-        XCTAssertTrue(presenter.isFlashingAppSwitch)
-        XCTAssertFalse(presenter.isVisible, "the HUD itself has closed")
-        XCTAssertTrue(showing())
-        presenter.showSwitchedApp(icon: icon)
-        XCTAssertTrue(showing())
-        try await Task.sleep(nanoseconds: 900_000_000)
-        XCTAssertFalse(showing())
-        XCTAssertFalse(presenter.isFlashingAppSwitch)
+        presenter.show(home)
+        XCTAssertFalse(presenter.showsSwitchPreview, "and an unused one is dropped")
+        presenter.hide()
 
-        // No app came forward: it gives up.
+        presenter.preparedSwitchPreview = icon
         presenter.show(home)
-        presenter.flashAppSwitchOnHide()
+        presenter.endSwitchPreview()
+        XCTAssertFalse(presenter.showsSwitchPreview)
+        XCTAssertTrue(presenter.isVisible, "only the picture ends")
         presenter.hide()
-        try await Task.sleep(nanoseconds: 800_000_000)
-        XCTAssertFalse(showing())
 
-        // Opening again, a second hide, or an app without an icon ends it at once.
+        presenter.preparedSwitchPreview = icon
         presenter.show(home)
-        presenter.flashAppSwitchOnHide()
+        presenter.flashProblem("Couldn’t switch app")
+        XCTAssertFalse(presenter.showsSwitchPreview, "a failure is never shown beside it")
         presenter.hide()
-        presenter.show(home)
-        XCTAssertFalse(presenter.isFlashingAppSwitch)
-        XCTAssertTrue(presenter.isVisible)
-        presenter.flashAppSwitchOnHide()
-        presenter.hide()
-        presenter.hide()
-        XCTAssertFalse(showing())
-        presenter.show(home)
-        presenter.flashAppSwitchOnHide()
-        presenter.hide()
-        presenter.showSwitchedApp(icon: nil)
         XCTAssertFalse(showing())
     }
 

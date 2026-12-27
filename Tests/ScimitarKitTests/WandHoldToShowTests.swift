@@ -329,15 +329,51 @@ final class WandHoldToShowTests: XCTestCase {
         XCTAssertFalse(target.isActive, "then it ends")
     }
 
-    func testOnlyAnAcceptedTapFromClosedAsksForTheAppFlash() {
-        var flashes: [(phases: [String], visible: Bool)] = []
-        control.onQuickSwitch = { [unowned self] in flashes.append((buttonPhases, hud.isVisible)) }
+    func testTheOpeningPressKnowsATapSwitchesAppUntilItIsUsed() {
+        var visibleBefore: [Bool] = []
+        var contexts: [Bool] = []
+        control.onWillOpenHome = { [unowned self] in visibleBefore.append(hud.isVisible) }
+        control.onContext = { [unowned self] _ in contexts.append(control.openingTapSwitchesApp) }
+        // The receiver may send `open` first, or the hold alone may open it.
+        for opensFirst in [true, false] {
+            visibleBefore = []; contexts = []; buttonPhases = []
+            let id = opensFirst ? holdFromClosed() : hold()
+            XCTAssertEqual(visibleBefore, [false], "asked once, before the first frame")
+            aim(id, at: .wandPlayPause)
+            control.handle(.init(.park, id: id, sequence: 2))
+            XCTAssertFalse(contexts.isEmpty)
+            XCTAssertFalse(contexts.contains(false), "the app stays shown for the whole press")
+            control.handle(.init(.activate, id: nextID("activate")))
+            XCTAssertEqual(buttonPhases, ["press", "release"], "a tap still switches exactly once")
+            XCTAssertFalse(hud.isVisible, "and still hides at once")
+            XCTAssertFalse(control.openingTapSwitchesApp)
+            lingerOut()
+        }
+        XCTAssertTrue(homeActions.isEmpty)
+
+        // Letting go on the centre leaves the HUD open with its usual words.
+        visibleBefore = []
+        releaseHold(holdFromClosed())
+        XCTAssertTrue(control.isOpen)
+        XCTAssertFalse(control.openingTapSwitchesApp)
+        _ = hold()
+        XCTAssertFalse(control.openingTapSwitchesApp, "a later press did not open the HUD")
+        control.handle(.init(.dismiss, id: nextID("dismiss")))
+        XCTAssertEqual(visibleBefore.count, 1)
+
+        // The current app's own page has no Switch App centre.
+        _ = holdCurrentApp()
+        XCTAssertFalse(control.openingTapSwitchesApp)
+        XCTAssertEqual(visibleBefore.count, 1)
+    }
+
+    func testOnlyAnAcceptedTapFromClosedReportsAQuickSwitch() {
+        var switches: [[String]] = []
+        control.onQuickSwitch = { [unowned self] in switches.append(buttonPhases) }
         tap(holdFromClosed())
-        XCTAssertEqual(flashes.count, 1)
-        XCTAssertEqual(flashes.first?.phases, ["press", "release"], "the switch is already sent")
-        XCTAssertEqual(flashes.first?.visible, true, "asked for just before the HUD hides")
+        XCTAssertEqual(switches, [["press", "release"]], "the switch is already sent")
         tap(holdFromClosed())
-        XCTAssertEqual(flashes.count, 2, "each repeated tap has its own")
+        XCTAssertEqual(switches.count, 2, "each repeated tap has its own")
         lingerOut()
 
         // A HUD left open keeps showing its cards.
@@ -351,11 +387,11 @@ final class WandHoldToShowTests: XCTestCase {
         releaseHold(id)
         XCTAssertTrue(control.isConcealed)
         lingerOut()
-        // macOS was never asked to switch, so there is nothing to show.
+        // macOS was never asked to switch, so there is nothing to wait for.
         target.onWandButtonPhase = { _, _, _, _ in false }
         target.onWandHomeInput = { _ in false }
         tap(holdFromClosed())
-        XCTAssertEqual(flashes.count, 2)
+        XCTAssertEqual(switches.count, 2)
     }
 
     func testHardOpeningTapsIgnoreJoltsAndEachSwitchAppThenClose() {
@@ -1801,14 +1837,19 @@ final class WandHoldToShowTests: XCTestCase {
         hoverAim(at: ordinary)
         tap(hold())
         lingerOut()
+        var homeOpenings = 0
+        control.onWillOpenHome = { homeOpenings += 1 }
         let reopen = holdFromClosed()
         XCTAssertEqual(target.page, .appSpecific)
+        XCTAssertEqual(homeOpenings, 0, "this tap switches nothing, so no app is promised")
+        XCTAssertFalse(control.openingTapSwitchesApp)
         tap(reopen)
         XCTAssertEqual(target.page, .appSpecific, "the reopening tap did not use the start card (Back)")
         XCTAssertTrue(control.isOpen)
         control.handle(.init(.dismiss, id: nextID("dismiss")))
         _ = holdFromClosed()
         XCTAssertTrue(target.isWandHome, "the double click reset to home")
+        XCTAssertEqual(homeOpenings, 1)
     }
 }
 

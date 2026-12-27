@@ -2191,13 +2191,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self,self.mouseCommandsAllowed,AXIsProcessTrusted() else{return false}
             return self.wandHeldKeys.switchAppStep(direction)
         }
-        persistent.onQuickSwitch = {[weak self] in self?.modeHUDPresenters[.wand]?.flashAppSwitchOnHide()}
+        // Show where a tap would go only when that tap can really be sent.
+        persistent.onWillOpenHome = {[weak self] in
+            guard let self,self.mouseCommandsAllowed,AXIsProcessTrusted() else{return}
+            self.modeHUDPresenters[.wand]?.prepareSwitchPreview()
+        }
+        persistent.onQuickSwitch = {[weak self] in self?.appIconProvider.quickSwitchWasSent()}
         var showingWandHUD = false
         persistent.onContext = { [weak self, weak coordinator, weak persistent] active in
             guard let self else { return }
             if active && !showingWandHUD { showWandCursor() }
             showingWandHUD = active
             self.modeHUDPresenters[.wand]?.setWandShowingFollowUps(active && persistent?.showingFollowUps == true)
+            if persistent?.openingTapSwitchesApp != true {self.modeHUDPresenters[.wand]?.endSwitchPreview()}
             let selected = self.mouseCommandsAllowed ? persistent?.selectedReviewMode : nil
             self.wandReviewIndicator.update(mode:selected)
             // The Keys repeat hint is only true while the wand HUD is open,
@@ -4114,7 +4120,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // again at this point can still return the app we just left.
         let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
         appIconProvider.rememberForSwitcher(app)
-        modeHUDPresenters[.wand]?.appDidActivate(app)
+        // If the HUD is still open, a tap would now go somewhere else.
+        modeHUDPresenters[.wand]?.endSwitchPreview()
         refreshKeyboardScroll()
     }
 

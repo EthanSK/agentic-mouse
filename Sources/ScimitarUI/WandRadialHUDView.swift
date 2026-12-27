@@ -306,51 +306,31 @@ struct WandRadialWheel: View {
     }
 }
 
-/// The app switch a HUD button tap made from closed. The icon stays nil until
-/// macOS says which app came forward, so it is never a guess.
-struct WandAppSwitch {
-    var icon: NSImage?
-}
-
 /// Ethan: "replace the middle switch app big circle thing with a big icon of
 /// the app as big as possible, but it should cover it and get cut out, masked
-/// by the circle ... like for that flash, you actually have some useful
-/// information." It stands exactly where the centre card was, alone.
-/// — Claude Opus 5.6
-struct WandAppSwitchFlash: View {
-    let icon: NSImage?
-    let reduceMotion: Bool
+/// by the circle." Only the centre card's face changes: its border, outline,
+/// lift and selection area stay the card's own. — Claude Opus 5.6
+private struct WandSwitchPreviewFace: View {
+    let icon: NSImage
+    let shape: WandCardShape
+    let frame: CGRect
     /// macOS draws an app's tile on 824 of its icon's 1024 points. Growing the
     /// image past that margin lets the tile, not the empty edge, fill the
     /// circle; the tile's rounded corners fall outside it.
-    static let iconScale: CGFloat = 1.27
+    private static let iconScale: CGFloat = 1.27
 
     var body: some View {
-        let side = WandWheelMetrics.centerRadius * 2
         ZStack {
-            // Holds the place for the moment before macOS confirms the app,
-            // and backs icons that have transparent parts.
-            Circle().fill(Color(red: 0.045, green: 0.06, blue: 0.09).opacity(0.86))
-            if let icon {
-                Image(nsImage: icon)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFill()
-                    .frame(width: side, height: side)
-                    .scaleEffect(Self.iconScale)
-                    .id(ObjectIdentifier(icon))
-                    // It settles inwards, so the circle is covered throughout.
-                    .transition(.opacity.combined(with: .scale(scale: 1.1)))
-            }
+            // Behind icons that have transparent parts.
+            shape.fill(Color(red: 0.045, green: 0.06, blue: 0.09))
+            Image(nsImage: icon)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFill()
+                .frame(width: frame.width * Self.iconScale, height: frame.height * Self.iconScale)
+                .position(x: frame.midX, y: frame.midY)
+                .clipShape(shape)
         }
-        .frame(width: side, height: side)
-        .clipShape(Circle())
-        .overlay(Circle().strokeBorder(Color.white.opacity(0.35), lineWidth: 2))
-        .shadow(color: .black.opacity(0.35), radius: 10)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: icon.map { ObjectIdentifier($0) })
-        .allowsHitTesting(false)
-        // VoiceOver already announces the app macOS brings forward.
-        .accessibilityHidden(true)
     }
 }
 
@@ -390,6 +370,8 @@ struct WandCardLook: Equatable {
     let icon: NSImage?
     let frontmostIcon: NSImage?
     let previousAppIcons: [NSImage]
+    /// Home's centre only. The same cell is an ordinary card on other pages.
+    let switchPreview: NSImage?
 
     init(_ model: ModeHUDViewModel, cell: PhysicalCell) {
         source = model.source
@@ -404,6 +386,7 @@ struct WandCardLook: Equatable {
         icon = model.appIcons[cell]
         frontmostIcon = model.appIcons[.frontmostAppModeSelector]
         previousAppIcons = model.previousAppIcons
+        switchPreview = cell == .switchApp && model.wandRadialLayout?.center == cell ? model.wandSwitchPreview : nil
     }
 }
 
@@ -577,8 +560,12 @@ private struct WandRadialCard: View {
                 shape.fill(Color(wheel: item.accent).opacity(0.12))
                 shape.strokeBorder(Color(wheel: item.accent).opacity(0.7), lineWidth: 1.5)
             }
-            motif(ink: WandMotifInk(fill: reviewSelected || isReview ? item.accent : colors.fill, foregroundIsDark: foregroundIsDark))
-                .opacity(folding.map { WandFanOut.labelOpacity(at: $0.openness) } ?? 1)
+            if let app = look.switchPreview {
+                WandSwitchPreviewFace(icon: app, shape: shape, frame: artworkFrame)
+            } else {
+                motif(ink: WandMotifInk(fill: reviewSelected || isReview ? item.accent : colors.fill, foregroundIsDark: foregroundIsDark))
+                    .opacity(folding.map { WandFanOut.labelOpacity(at: $0.openness) } ?? 1)
+            }
             shape.strokeBorder(Color(wheel: colors.border).opacity(border.opacity * (edge ? 0.7 : 1)),
                                lineWidth: border.lineWidth * (edge ? 0.6 : 1))
             if reviewSelected {
@@ -639,8 +626,9 @@ private struct WandRadialCard: View {
     private func label(foreground: Color, reviewSelected: Bool, foregroundIsDark: Bool) -> some View {
         if let text {
             ZStack {
+                // Hidden, not removed, so VoiceOver still reads the card.
                 words(text, foreground: foreground, reviewSelected: reviewSelected, foregroundIsDark: foregroundIsDark)
-                    .opacity(folding.map { WandFanOut.labelOpacity(at: $0.openness) } ?? 1)
+                    .opacity(look.switchPreview != nil ? 0 : folding.map { WandFanOut.labelOpacity(at: $0.openness) } ?? 1)
                 if let folding {
                     foldedPicture(folding, text: text, foreground: foreground, foregroundIsDark: foregroundIsDark)
                         .opacity(WandFanOut.pictureOpacity(at: folding.openness))

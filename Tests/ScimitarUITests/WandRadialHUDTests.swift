@@ -1639,53 +1639,97 @@ final class WandFinalVisualQATests: XCTestCase {
     }
 
     @MainActor
-    func testTheSwitchedAppIconFillsTheWholeCircleAndNothingOutsideIt() throws {
-        let radius = WandWheelMetrics.centerRadius
-        let flash = try bitmap(WandAppSwitchFlash(icon: tileIcon, reduceMotion: true))
-        // Compare the tile to itself after the display's colour conversion.
-        // A tinted or missing rim cannot match the fully opaque red centre.
-        let pixel = Int(radius)
-        let centre = try XCTUnwrap(flash.colorAt(x: pixel, y: pixel)?.usingColorSpace(.sRGB))
-        XCTAssertGreaterThan(centre.redComponent - centre.greenComponent, 0.72)
-        XCTAssertGreaterThan(centre.alphaComponent, 0.99)
-        for step in 0..<16 {
-            let angle = Double(step) * .pi / 8
-            let x = Int(radius + cos(angle) * (radius - 7)), y = Int(radius + sin(angle) * (radius - 7))
-            let colour = try XCTUnwrap(flash.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
-            XCTAssertGreaterThan(colour.redComponent, 0.9, "the icon reaches the rim at step \(step)")
-            XCTAssertEqual(colour.greenComponent, centre.greenComponent, accuracy: 0.015)
-            XCTAssertEqual(colour.blueComponent, centre.blueComponent, accuracy: 0.015)
-            XCTAssertEqual(colour.redComponent, centre.redComponent, accuracy: 0.015)
-            XCTAssertGreaterThan(colour.alphaComponent, 0.99)
-        }
-        XCTAssertLessThan(try XCTUnwrap(flash.colorAt(x: 2, y: 2)).alphaComponent, 0.05, "cut out by the circle")
-    }
-
-    @MainActor
-    func testTheAppFlashReplacesTheWheelInPlace() throws {
+    func testTheOpeningHUDShowsTheAppAcrossTheWholeCentreAndChangesNothingElse() throws {
         let model = ModeHUDViewModel(source: .wand)
         model.apply(page(.chrome))
-        let open = try bitmap(ModeHUDView(model: model, usesNativeGlass: false))
-        let middle = (x: open.pixelsWide / 2, y: Int(WandWheelMetrics.panelPadding + WandWheelMetrics.wheelSize / 2))
-        let ring = middle.y - Int((WandWheelMetrics.innerRadius + WandWheelMetrics.outerRadius) / 2)
-        XCTAssertGreaterThan(try XCTUnwrap(open.colorAt(x: middle.x, y: ring)).alphaComponent, 0.5)
-        XCTAssertTrue(model.wandCardContains(.zero))
+        let usual = try bitmap(ModeHUDView(model: model, usesNativeGlass: false))
+        model.wandSwitchPreview = tileIcon
+        let opening = try bitmap(ModeHUDView(model: model, usesNativeGlass: false))
+        XCTAssertEqual(opening.size, usual.size)
+        XCTAssertTrue(model.wandCardContains(.zero), "still the Switch App card")
 
-        // Before macOS confirms the app there is a plain disc, never a guess.
-        model.resetAfterHide()
-        model.wandAppSwitch = WandAppSwitch()
-        let waiting = try bitmap(ModeHUDView(model: model, usesNativeGlass: false))
-        let plain = try XCTUnwrap(waiting.colorAt(x: middle.x, y: middle.y)?.usingColorSpace(.sRGB))
-        XCTAssertGreaterThan(plain.alphaComponent, 0.8)
-        XCTAssertLessThan(plain.redComponent, 0.15)
+        func colour(_ bitmap: NSBitmapImageRep, angle: Double, radius: CGFloat) throws -> NSColor {
+            let x = CGFloat(bitmap.pixelsWide) / 2 + CGFloat(cos(angle)) * radius
+            let y = WandWheelMetrics.panelPadding + WandWheelMetrics.wheelSize / 2 + CGFloat(sin(angle)) * radius
+            return try XCTUnwrap(bitmap.colorAt(x: Int(x), y: Int(y))?.usingColorSpace(.sRGB))
+        }
+        func assertSame(_ a: NSColor, _ b: NSColor, _ message: String) {
+            XCTAssertEqual(a.redComponent, b.redComponent, accuracy: 0.02, message)
+            XCTAssertEqual(a.greenComponent, b.greenComponent, accuracy: 0.02, message)
+            XCTAssertEqual(a.blueComponent, b.blueComponent, accuracy: 0.02, message)
+            XCTAssertEqual(a.alphaComponent, b.alphaComponent, accuracy: 0.02, message)
+        }
+        let band = (WandWheelMetrics.innerRadius + WandWheelMetrics.outerRadius) / 2
+        for step in 0..<16 {
+            let angle = Double(step) * .pi / 8
+            // The middle, half way out, and just inside the border.
+            for radius in [0, WandWheelMetrics.centerRadius / 2, WandWheelMetrics.centerRadius - 12] {
+                let app = try colour(opening, angle: angle, radius: radius)
+                XCTAssertGreaterThan(app.redComponent - app.greenComponent, 0.6, "step \(step), radius \(radius)")
+                XCTAssertGreaterThan(app.alphaComponent, 0.99)
+            }
+            assertSame(try colour(opening, angle: angle, radius: band),
+                       try colour(usual, angle: angle, radius: band), "the ring is untouched at step \(step)")
+        }
 
-        model.wandAppSwitch = WandAppSwitch(icon: tileIcon)
-        let flash = try bitmap(ModeHUDView(model: model, usesNativeGlass: false))
-        XCTAssertEqual(flash.size, open.size, "the centre stays exactly where it was")
-        XCTAssertGreaterThan(try XCTUnwrap(flash.colorAt(x: middle.x, y: middle.y)?.usingColorSpace(.sRGB)).redComponent, 0.9)
-        XCTAssertLessThan(try XCTUnwrap(flash.colorAt(x: middle.x, y: ring)).alphaComponent, 0.02, "no other card")
-        XCTAssertLessThan(strongestUnderTheWheel(flash), 0.02)
-        XCTAssertFalse(model.wandCardContains(.zero), "a picture, not something to grab")
+        // An opening that ends without a tap gets the usual centre back.
+        model.wandSwitchPreview = nil
+        let after = try bitmap(ModeHUDView(model: model, usesNativeGlass: false))
+        for step in 0..<16 {
+            let angle = Double(step) * .pi / 8
+            assertSame(try colour(after, angle: angle, radius: 60), try colour(usual, angle: angle, radius: 60), "words are back")
+        }
+    }
+
+    func testOnlyHomesCentreCanShowTheApp() {
+        let model = ModeHUDViewModel(source: .wand)
+        model.wandSwitchPreview = tileIcon
+        model.apply(page(.chrome))
+        XCTAssertNotNil(WandCardLook(model, cell: .switchApp).switchPreview)
+        XCTAssertNil(WandCardLook(model, cell: .modeExit).switchPreview)
+        for open in [2, 9, 12] {
+            model.apply(page(.chrome, open: [open]))
+            XCTAssertNil(WandCardLook(model, cell: .switchApp).switchPreview, "page \(open)")
+        }
+    }
+
+    func testThePreviousAppIsNamedOnlyWhenItIsCertain() {
+        let alive: Set<String> = ["A", "B", "C"]
+        XCTAssertNil(WandRecentApplications(saved: []).switchTarget(front: "A", running: alive), "no history")
+        var recent = WandRecentApplications(saved: ["B", "C"])
+        _ = recent.record("A", running: alive)
+        XCTAssertNil(recent.switchTarget(front: "A", running: alive), "B is only remembered from before launch")
+        _ = recent.record("C", running: alive)
+        XCTAssertEqual(recent.switchTarget(front: "C", running: alive), "A")
+        XCTAssertNil(recent.switchTarget(front: "B", running: alive), "another app is in front")
+        XCTAssertNil(recent.switchTarget(front: nil, running: alive))
+        XCTAssertNil(recent.switchTarget(front: "C", running: ["B", "C"]), "A quit, and B is not certain")
+        _ = recent.record("B", running: alive)
+        XCTAssertEqual(recent.switchTarget(front: "B", running: alive), "C")
+        XCTAssertEqual(recent.switchTarget(front: "B", running: ["A", "B"]), "A", "macOS skips an app that quit too")
+        XCTAssertNil(recent.switchTarget(front: "B", running: ["B"]), "nothing to switch to")
+    }
+
+    func testAMissingIconNeverShowsADifferentApp() {
+        var looked: [String] = []
+        let provider = WorkspaceModeHUDAppIconProvider(
+            fileExists: { _ in false },
+            applicationURLForBundleIdentifier: {
+                looked.append($0)
+                return $0 == "B" ? nil : URL(fileURLWithPath: "/Applications/\($0).app")
+            },
+            iconForFile: { _ in NSImage(size: NSSize(width: 32, height: 32)) }
+        )
+        var running: [String: ModeHUDAppBackdrop] = [:]
+        for id in ["A", "B", "C"] { running[id] = ModeHUDAppBackdrop(bundleIdentifier: id, applicationPath: nil) }
+        var recent = WandRecentApplications(saved: [])
+        for id in ["C", "B", "A"] { _ = recent.record(id, running: Set(running.keys)) }
+        XCTAssertNil(provider.switchTargetIcon(in: recent, front: "A", running: running))
+        XCTAssertEqual(looked, ["B"], "C was never considered")
+        running["B"] = nil
+        XCTAssertNotNil(provider.switchTargetIcon(in: recent, front: "A", running: running))
+        XCTAssertEqual(looked, ["B", "C"])
+        XCTAssertNil(provider.switchTargetIcon(), "no workspace, no guess")
     }
 }
 
