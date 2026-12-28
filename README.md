@@ -42,7 +42,7 @@ Agentic Mouse handles this shortcut in Codex and Agent Flow too. If you use Code
 
 ## Codex native controls
 
-Corsair 7 and Razer 9 both send Enter in Codex mode. Corsair 4 and Razer 6 open a Codex side chat with Command-Option-S. To open the separate [Claude Session plugin](Integrations/Codex/README.md#claude-session-optional), use Codex’s New tab menu.
+Corsair 7 and Razer 9 both send Enter in Codex mode. Button 8 on either mouse opens a Codex side chat with Command-Option-S. To open the separate [Claude Session plugin](Integrations/Codex/README.md#claude-session-optional), use Codex’s New tab menu.
 
 Speed and reasoning use the embedded CodexNativeControls library. **Codex Model Bar does not need to be installed or running.** Both apps share the configured shortcut reader, intended-chat focus handoff, private key pairs and cancellation code at build time; Mouse sends its own commands directly to Codex.
 

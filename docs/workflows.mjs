@@ -413,7 +413,7 @@ export function createWorkflows({ map, hand, reducedMotion }) {
     show();
 
     scene.mount({
-      9: {
+      [modes.codex.controls.find(control => control.wheel?.id === "codexChatHistory").cell]: {
         roll(direction) {
           const target = clamp(at + (direction === "up" ? -1 : 1), 0, chats.length - 1);
           const stuck = target === at;

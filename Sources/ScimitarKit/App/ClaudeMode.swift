@@ -18,8 +18,9 @@ public enum ClaudeModeAction: String, CaseIterable, Equatable, Sendable {
         case .pressEnter: return CodexModeAction.pressEnter.cell
         case .toggleFastMode: return CodexMode.responseSpeedWheelCell
         case .chooseEffort: return CodexMode.reasoningEffortWheelCell
-        case .openSideChat: return CodexModeAction.openSideChat.cell
-        case .closePane: return CodexModeAction.closeTab.cell
+        // Preserve Claude’s own layout when Ethan moves Codex’s tab controls. — GPT-6.3 Astra
+        case .openSideChat: return PhysicalCell(rawValue: 4)!
+        case .closePane: return PhysicalCell(rawValue: 8)!
         }
     }
 
@@ -59,7 +60,7 @@ public enum ClaudeMode {
     public static let accent = RGBColor(red: 222, green: 121, blue: 82)
     // Match Codex muscle memory while using Claude's own native commands.
     public static let pinToggleCell = CodexMode.pinToggleCell
-    public static let tabsWheelCell = CodexMode.chatHistoryWheelCell
+    public static let tabsWheelCell = PhysicalCell(rawValue: 9)!
 
     public static let definition = AppSpecificModeDefinition(
         title: "Claude mode",

@@ -27,7 +27,14 @@ test("the native HUD preserves each hand's physical order and printed repair mar
         }
         if (mode === "default" && card.cell === 11) {
           assert.deepEqual(card.hint, ["Tap · Hold to choose", "11 + wheel click → next window"]);
+        } else if (mode === "codex" && card.cell === 4) {
+          assert.equal(card.printed, hand === "corsair" ? 4 : 6);
+          assert.equal(control.wheel.id, "codexChatHistory");
         } else if (mode === "codex" && card.cell === 8) {
+          assert.equal(card.printed, 8);
+          assert.equal(card.title, "Open side chat");
+        } else if (mode === "codex" && card.cell === 9) {
+          assert.equal(card.printed, hand === "corsair" ? 9 : 7);
           assert.deepEqual(card.hint, ["Hold + wheel click → Reopen tab"]);
           assert.equal(control.effect, "⌘W Close tab");
         } else if (mode === "claude" && card.cell === 6) {

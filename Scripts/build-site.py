@@ -53,7 +53,11 @@ def build(revision=None):
         if item.suffix in {".html", ".js", ".mjs", ".css"}:
             content = item.read_text()
             if item == ROOT / "docs/index.html":
-                content = content.replace("__STARTING_GRID__", grid.decode())
+                # Chats Selection follows the exported position shared by both mice. — GPT-6.3 Astra
+                chat_cell, = {control["cell"] for source in data["sources"].values()
+                              for control in source["modes"]["codex"]["controls"]
+                              if (control.get("wheel") or {}).get("id") == "codexChatHistory"}
+                content = content.replace("__STARTING_GRID__", grid.decode()).replace("__CODEX_CHAT_CELL__", str(chat_cell))
             destination.write_text(content.replace("__SITE_VERSION__", version).replace("__AGENT_SETUP_LINK__", guides["homeAgentLink"]))
         else:
             shutil.copyfile(item, destination)

@@ -432,7 +432,7 @@ final class ModePickerTests: XCTestCase {
         for action in CodexModeAction.allCases {
             XCTAssertEqual(action.hudControlStatus, .normal, "Codex action \(action)")
         }
-        for (source, label) in [(MouseSource.corsair, "Corsair 4"), (.razer, "Razer 6")] {
+        for (source, label) in [(MouseSource.corsair, "Corsair 8"), (.razer, "Razer 8")] {
             let legend = CodexMode.definition.legend
             let sideChat = legend.first { $0.cell == CodexModeAction.openSideChat.cell }
             XCTAssertEqual(sideChat?.actionTitle, "Open side chat")
@@ -449,8 +449,8 @@ final class ModePickerTests: XCTestCase {
         }
         XCTAssertEqual(closeTab.accessibilityDescription(on: .wand), "⌘W Close tab")
         XCTAssertEqual(closeTab.controlStatus, .normal)
-        XCTAssertEqual(closeTab.printedControlLabel(on: .corsair), "Corsair 8")
-        XCTAssertEqual(closeTab.printedControlLabel(on: .razer), "Razer 8")
+        XCTAssertEqual(closeTab.printedControlLabel(on: .corsair), "Corsair 9")
+        XCTAssertEqual(closeTab.printedControlLabel(on: .razer), "Razer 7")
 
         let speed = CodexMode.definition.legend.first {
             $0.cell == CodexMode.responseSpeedWheelCell
@@ -2929,8 +2929,8 @@ final class ModePickerTests: XCTestCase {
         XCTAssertEqual(CodexModeAction.pasteVoiceCommand.cell.rawValue, 11)
         XCTAssertEqual(CodexModeAction.pasteVoiceCommand.cell.printedSide(on: .corsair), 11)
         XCTAssertEqual(CodexModeAction.pasteVoiceCommand.cell.printedSide(on: .razer), 11)
-        XCTAssertEqual(CodexMode.chatHistoryWheelCell.printedSide(on: .corsair), 9)
-        XCTAssertEqual(CodexMode.chatHistoryWheelCell.printedSide(on: .razer), 7)
+        XCTAssertEqual(CodexMode.chatHistoryWheelCell.printedSide(on: .corsair), 4)
+        XCTAssertEqual(CodexMode.chatHistoryWheelCell.printedSide(on: .razer), 6)
         XCTAssertEqual(
             CodexModeAction.pasteVoiceCommand.title,
             "Paste “/voice”"
@@ -2942,20 +2942,20 @@ final class ModePickerTests: XCTestCase {
         XCTAssertEqual(CodexModeAction.toggleVoiceMode.cell.printedSide(on: .razer), 10)
         XCTAssertEqual(CodexModeAction.newTask.title, "New chat")
         XCTAssertEqual(CodexModeAction.toggleVoiceMode.title, "Voice mode")
-        XCTAssertEqual(CodexModeAction.openSideChat.cell.rawValue, 4)
-        XCTAssertEqual(CodexModeAction.openSideChat.cell.printedSide(on: .corsair), 4)
-        XCTAssertEqual(CodexModeAction.openSideChat.cell.printedSide(on: .razer), 6)
+        XCTAssertEqual(CodexModeAction.openSideChat.cell.rawValue, 8)
+        XCTAssertEqual(CodexModeAction.openSideChat.cell.printedSide(on: .corsair), 8)
+        XCTAssertEqual(CodexModeAction.openSideChat.cell.printedSide(on: .razer), 8)
         XCTAssertEqual(CodexModeAction.openSideChat.title, "Open side chat")
         XCTAssertNil(CodexModeAction.action(for: PhysicalCell(rawValue: 3)!))
         XCTAssertEqual(CodexMode.responseSpeedWheelCell.printedSide(on: .corsair), 3)
         XCTAssertEqual(CodexMode.responseSpeedWheelCell.printedSide(on: .razer), 1)
-        XCTAssertEqual(CodexModeAction.closeTab.cell.rawValue, 8)
+        XCTAssertEqual(CodexModeAction.closeTab.cell.rawValue, 9)
         XCTAssertEqual(CodexModeAction.closeTab.title, "⌘W Close tab")
         XCTAssertEqual(CodexModeAction.pressEnter.cell.rawValue, 7)
         XCTAssertEqual(CodexModeAction.pressEnter.cell.printedSide(on: .razer), 9)
         XCTAssertEqual(CodexModeAction.pressEnter.cell.printedSide(on: .corsair), 7)
         XCTAssertEqual(CodexModeAction.action(for: .modePickerEntry), .toggleVoiceMode)
-        XCTAssertEqual(CodexModeAction.action(for: PhysicalCell(rawValue: 4)!), .openSideChat)
+        XCTAssertEqual(CodexModeAction.action(for: PhysicalCell(rawValue: 8)!), .openSideChat)
         XCTAssertNil(CodexModeAction.action(for: PhysicalCell(rawValue: 6)!))
         XCTAssertEqual(CodexModeAction.action(for: PhysicalCell(rawValue: 11)!), .pasteVoiceCommand)
         XCTAssertNil(WheelChordControl.appSpecificControl(for: .codex, cell: PhysicalCell(rawValue: 11)!))
@@ -2969,7 +2969,7 @@ final class ModePickerTests: XCTestCase {
         XCTAssertEqual(
             WheelChordControl.appSpecificControl(
                 for: .codex,
-                cell: PhysicalCell(rawValue: 9)!
+                cell: PhysicalCell(rawValue: 4)!
             ),
             .codexChatHistory
         )
@@ -2978,17 +2978,17 @@ final class ModePickerTests: XCTestCase {
         XCTAssertEqual(CodexMode.definition.legend[0].actionTitle, "Pin/Unpin")
         XCTAssertEqual(CodexMode.definition.legend[2].actionTitle, "Cycle speed · Speed")
         XCTAssertEqual(CodexMode.definition.legend[10].actionTitle, "Paste “/voice”")
-        XCTAssertEqual(CodexMode.definition.legend[3].actionTitle, "Open side chat")
+        XCTAssertEqual(CodexMode.definition.legend[7].actionTitle, "Open side chat")
         XCTAssertEqual(CodexMode.definition.legend[9].actionTitle, "Exit Codex mode")
         XCTAssertEqual(CodexMode.definition.legend[5].actionTitle, "Reasoning Effort")
         XCTAssertEqual(CodexMode.definition.legend[11].actionTitle, "Voice mode")
-        XCTAssertEqual(CodexMode.definition.legend[8].actionTitle, "Chats Selection")
+        XCTAssertEqual(CodexMode.definition.legend[3].actionTitle, "Chats Selection")
         XCTAssertEqual(
             CodexMode.definition.legend[5].accent,
             ModeHUDActionFamilyPalette.reasoningEffort
         )
         XCTAssertEqual(
-            CodexMode.definition.legend[8].accent,
+            CodexMode.definition.legend[3].accent,
             ModeHUDActionFamilyPalette.historyNavigation
         )
         XCTAssertNotEqual(CodexMode.definition.legend[11].actionTitle, "Choose another app")
@@ -3255,7 +3255,7 @@ final class ModePickerTests: XCTestCase {
         ]
         XCTAssertEqual(ClaudeMode.definition.legend.map(\.actionTitle), expected)
         XCTAssertEqual(ClaudeMode.pinToggleCell, CodexMode.pinToggleCell)
-        XCTAssertEqual(ClaudeMode.tabsWheelCell, CodexMode.chatHistoryWheelCell)
+        XCTAssertEqual(ClaudeMode.tabsWheelCell.rawValue, 9)
         XCTAssertEqual(WheelChordControl.appSpecificControl(for: .claude, cell: ClaudeMode.pinToggleCell), .claudePin)
         XCTAssertEqual(WheelChordControl.appSpecificControl(for: .claude, cell: ClaudeMode.tabsWheelCell), .claudeTabs)
 
@@ -3430,7 +3430,7 @@ final class ModePickerTests: XCTestCase {
         XCTAssertEqual(sink.entries.map(\.message).filter { $0.contains("requested via") }, [
             "Codex newTask requested via app route, source razer, cell 5",
             "Codex toggleVoiceMode requested via native route, source razer, cell 12",
-            "Codex openSideChat requested via native route, source razer, cell 4"
+            "Codex openSideChat requested via native route, source razer, cell 8"
         ])
     }
 

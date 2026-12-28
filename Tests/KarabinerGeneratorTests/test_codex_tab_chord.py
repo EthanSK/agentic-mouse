@@ -1,4 +1,4 @@
-"""Run the actual ordered button 8 and middle-click routes, without input."""
+"""Run the actual ordered Corsair 9 / Razer 7 and middle-click routes, without input."""
 import json
 import unittest
 from pathlib import Path
@@ -27,7 +27,7 @@ class CodexTabChordTests(unittest.TestCase):
         self.values = {SESSION: NOW + 3000, self.lease: NOW + 3000,
                        self.page: 4, self.selection: int(manual)}
         by_id = {b["id"]: b for b in self.bindings["bindings"]}
-        self.close = by_id[picker["bindingsBySource"][source][7]]
+        self.close = by_id[picker["bindingsBySource"][source][8]]
         self.wheel = by_id[f"{source}-wheel-play-pause"]
         other = "razer" if source == "corsair" else "corsair"
         self.foreign = by_id[f"{other}-wheel-play-pause"]
@@ -53,7 +53,7 @@ class CodexTabChordTests(unittest.TestCase):
                     self.assertFalse(e["repeat"])
                     self.assertEqual(payload["source"], self.source)
                     self.assertEqual(payload["command"], "agentic_mouse_mode_picker")
-                    self.assertEqual(payload["physical_cell"], 8)
+                    self.assertEqual(payload["physical_cell"], 9)
                     effects.append((payload["action"], payload["phase"]))
                 else:
                     effects.append(e.get("consumer_key_code", e.get("key_code", "unexpected")))

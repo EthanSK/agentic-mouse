@@ -137,10 +137,10 @@ class NativeModeRouteTests(unittest.TestCase):
                                         for e in route["to"] if "key_code" in e
                                         and admitted(e.get("conditions", []), after, device, bundle)]
                                 codex_routes.setdefault((journey, cell), {})[source] = (phases, keys)
-                            if mode == "codex" and cell in (4, 7):
+                            if mode == "codex" and cell in (4, 7, 8, 9):
                                 # Both devices must take the same first matching route. Only a
                                 # foreground native side chat posts its own key. — GPT-6.3 Astra
-                                native_chat = cell == 4 and bundle == self.bundles["codex"]
+                                native_chat = cell == 8 and bundle == self.bundles["codex"]
                                 payload = {"command": "agentic_mouse_mode_picker", "source": source,
                                            "action": "selectNative" if native_chat else "select",
                                            "physical_cell": cell, "phase": "press"}

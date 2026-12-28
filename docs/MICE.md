@@ -46,7 +46,7 @@ uses the same directions.
 For App Exposé, enter Extra Utilities, hold Corsair 1 / Razer 3 and scroll up.
 The overview opens once per hold.
 
-In Codex mode on either mouse, release button 8 to close a tab. Two quick clicks close two tabs. To reopen the last closed tab, hold 8 and click the wheel once. This leaves the current tab open and does not toggle playback.
+In Codex mode, release Corsair 9 or Razer 7 to close a tab. Two quick clicks close two tabs. To reopen the last closed tab, hold that button and click the wheel once. This leaves the current tab open and does not toggle playback.
 
 Inside Chrome mode, click cell 3 (Corsair 3 / Razer 1) to close the current tab immediately. A second click within 340 ms reopens it instead of closing another tab. Button 11 on either mouse is **Reopen last tab** (⌘⇧T).
 

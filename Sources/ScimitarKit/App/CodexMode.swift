@@ -15,8 +15,8 @@ public enum CodexModeAction: String, CaseIterable, Equatable, Sendable {
         case .togglePin: return CodexMode.pinToggleCell
         case .pasteVoiceCommand: return PhysicalCell(rawValue: 11)!
         case .toggleVoiceMode: return PhysicalCell(rawValue: 12)!
-        case .openSideChat: return PhysicalCell(rawValue: 4)!
-        case .closeTab: return PhysicalCell(rawValue: 8)!
+        case .openSideChat: return CodexMode.sideChatCell
+        case .closeTab: return CodexMode.closeTabCell
         case .pressEnter: return PhysicalCell(rawValue: 7)!
         }
     }
@@ -63,16 +63,18 @@ public enum CodexMode {
     // Ethan wants the wheel to quote the command next to Voice mode. Paste just the command and leave Enter to him. — GPT-6.3 Astra
     public static let voiceCommand = "/voice"
 
-    // Ethan's Codex layout: "flip pin unpin and speed", put Reasoning on
-    // Corsair 6, Open side chat on 4, and Chats Selection on 9. These canonical
-    // cells also drive the mirrored Razer HUD and both app-entry journeys.
+    // Ethan moved Close tab up to Razer 7 (Corsair 9) and Side chat to 8.
+    // Chats Selection takes Side chat’s old position. The two native routes
+    // in generate-karabiner.py read these same positions. — GPT-6.3 Astra
+    public static let closeTabCell = PhysicalCell(rawValue: 9)!
+    public static let sideChatCell = PhysicalCell(rawValue: 8)!
+    public static let chatHistoryWheelCell = PhysicalCell(rawValue: 4)!
     public static let responseSpeedWheelCell = PhysicalCell(rawValue: 3)!
     public static let pinToggleCell = PhysicalCell(rawValue: 1)!
     public static let reasoningEffortWheelCell = PhysicalCell(rawValue: 6)!
     public static let screenshotPinWheelCell = pinToggleCell // Compatibility with the retired Codex wheel route.
     public static let bundleIdentifier = "com.openai.codex"
     public static let accent = RGBColor(red: 32, green: 128, blue: 255)
-    public static let chatHistoryWheelCell = PhysicalCell(rawValue: 9)!
 
     public static let definition = AppSpecificModeDefinition(
         title: "Codex mode",

@@ -433,7 +433,7 @@ class KarabinerGeneratorTests(unittest.TestCase):
                 "0": {"key_code": "s", "modifiers": ["left_command"]},
             },
         }
-        for source, key in (("corsair", "keypad_4"), ("razer", "6")):
+        for source, key in (("corsair", "keypad_8"), ("razer", "8")):
             routes = [m for m in rule["manipulators"] if m["from"].get("key_code") == key]
             codex_if = {"type": "frontmost_application_if", "bundle_identifiers": [r"^com\.openai\.codex$"]}
             native, = [m for m in routes if codex_if in m["conditions"] and any(
@@ -449,7 +449,7 @@ class KarabinerGeneratorTests(unittest.TestCase):
             for event, phase in ((press, "press"), (release, "release")):
                 payload = event["send_user_command"]["payload"]
                 self.assertEqual((payload["action"], payload["source"], payload["physical_cell"], payload["phase"]),
-                                 ("selectNative", source, 4, phase))
+                                 ("selectNative", source, 8, phase))
             ordinary = next(m for m in routes if not any(c["type"].startswith("frontmost_") for c in m["conditions"])
                             and any(e.get("send_user_command", {}).get("payload", {}).get("action") == "select" for e in m["to"])
                             and not any(e.get("set_variable") for e in m["to"]))

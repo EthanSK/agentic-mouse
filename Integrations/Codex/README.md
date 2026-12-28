@@ -24,7 +24,7 @@ No Codex restart is required.
 
 Verify with multiple side chats open and a side-chat composer focused: each
 wheel detent must select the adjacent main-sidebar task, leaving side-tab
-selection unchanged. Use Corsair 9 or Razer 7 for Chats Selection.
+selection unchanged. Use Corsair 4 or Razer 6 for Chats Selection.
 Corsair 6 and Razer 4 adjust reasoning effort.
 
 ## Voice

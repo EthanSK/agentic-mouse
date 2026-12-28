@@ -41,7 +41,22 @@ APP_SELECTION_VSCODE = 4
 CODEX_SELECTOR_PHYSICAL_CELL = 1
 CHROME_SELECTOR_PHYSICAL_CELL = 4
 VSCODE_SELECTOR_PHYSICAL_CELL = 7
-CODEX_SIDE_CHAT_PHYSICAL_CELL = 4
+
+
+def codex_cell(name: str) -> int:
+    """Use CodexMode's literal cell for the native rule or fail generation. — GPT-6.3 Astra"""
+    source = ROOT / "Sources/ScimitarKit/App/CodexMode.swift"
+    matches = re.findall(
+        rf"^[ \t]*public static let {re.escape(name)} = PhysicalCell\(rawValue: ([1-9]|1[0-2])\)!$",
+        source.read_text(encoding="utf-8"), re.MULTILINE,
+    )
+    if len(matches) != 1:
+        raise ValueError(f"Expected one physical cell for {name} in {source.name}")
+    return int(matches[0])
+
+
+CODEX_SIDE_CHAT_PHYSICAL_CELL = codex_cell("sideChatCell")
+CODEX_CLOSE_TAB_PHYSICAL_CELL = codex_cell("closeTabCell")
 CODEX_VOICE_PHYSICAL_CELL = 12
 CODEX_BUNDLE_IDENTIFIERS = [r"^com\.openai\.codex$"]
 KEYS_MODE_OUTPUT_BY_PHYSICAL_CELL = {
@@ -1423,8 +1438,9 @@ def build_mode_picker_rule(
 
             if physical_cell == 12:
                 append_navigation(MODE_PAGE_UTILITY, MODE_PAGE_EXTRA_UTILITIES)
-            if physical_cell == 8:
+            if physical_cell == CODEX_CLOSE_TAB_PHYSICAL_CELL:
                 append_codex_close_tab(binding, source, physical_cell)
+            if physical_cell == 8:
                 append_navigation(MODE_PAGE_CHROME_WEBSITES, MODE_PAGE_APP_SPECIFIC)
                 append_navigation(MODE_PAGE_APP_SPECIFIC, MODE_PAGE_CHROME_WEBSITES, [
                     {"type": "expression_if", "expression": f"{app_selection_variable} == {APP_SELECTION_CHROME}"},

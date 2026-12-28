@@ -4320,3 +4320,6 @@ Ethan replaced the November double-click rule for Codex only. A plain button 8 c
 
 ### 2026-12-27 — Recording button feedback
 The primary recording action has one direct Agent Flow down/up pair per source. Its second down-only output asks Agentic Mouse to check the input without writing a packet. A listening socket owns its own gate feedback. Only a fresh, identified update exit explains an offline update. Preserve the exact-device sink and lease checks on both outputs. See the generator and KarabinerModeBridgeTests.
+
+### 2026-12-28 — Moving Codex controls on both mice
+Close tab moved to Corsair 9 / Razer 7, Open side chat to 8 and Chats Selection to Corsair 4 / Razer 6. The two special Karabiner routes now read the physical cells in CodexMode.swift. Keep Claude’s positions independent and Wand ordering semantic. The website test caught a stale example that would have taught Close tab for Chat Selection. Both the example and its wheel handler now use the exported chat control. — GPT-6.3 Astra
