@@ -42,8 +42,12 @@ The CSS matches `ModeHUDView` and `HUDView` spacing and type hierarchy. Browser 
 approximates macOS glass; it does not reproduce AppKit's system compositor. Changes
 to SwiftUI's layout still need a matching CSS change and visual comparison. Native
 mapping, colour-role and mode changes rebuild automatically on a push. Action
-feedback clears after the native panel's four-second interval. A hidden Default
-legend remains hidden after exiting a mode; each mouse retains its own state.
+feedback clears after the native panel's four-second interval. On the homepage,
+both grids stay available as controls. The legend button explains its Mac action
+without hiding either grid. Exit on that same button still returns to the default
+shortcuts. Other simulator consumers keep the per-hand legend visibility state.
+The build also puts the opening grid in the HTML from the same native export so
+it remains readable if the interactive map is slow or unavailable.
 
 ## Dependencies
 

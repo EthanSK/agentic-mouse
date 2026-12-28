@@ -2,12 +2,37 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
+import { readFileSync } from "node:fs";
+import { MouseSimulator } from "../../docs/simulator.mjs";
+import { hudPresentation } from "../../docs/native-hud.mjs";
 
 const surface = new EventTarget();
 globalThis.window = surface;
 globalThis.addEventListener = surface.addEventListener.bind(surface);
 globalThis.document = new EventTarget();
 const input = await import("../../docs/thumb-input.mjs");
+
+test("the homepage keeps all twelve shortcuts after legend presses and mode exits on either hand", () => {
+  const map = JSON.parse(readFileSync(new URL("../../.build.noindex/site/simulator-data.json", import.meta.url)));
+  const simulator = new MouseSimulator(map);
+  for (const hand of Object.keys(map.sources)) {
+    simulator.chooseHand(hand);
+    for (const { id } of map.apps) {
+      simulator.chooseApp(id);
+      const toggle = simulator.mode.controls.find(control => control.effect === "toggleLegend");
+      const keyboard = simulator.mode.controls.find(control => control.next === "keys");
+      for (const cell of [toggle.cell, toggle.cell, keyboard.cell, toggle.cell, toggle.cell]) {
+        const control = input.pressDemoButton(simulator, cell);
+        const hud = hudPresentation(simulator);
+        assert.equal(hud.visible, true);
+        assert.equal(hud.cards.length, 12);
+        assert.equal(simulator.state.mode, control.next ?? "default");
+        if (control.effect === "toggleLegend") assert.equal(hud.feedback, "Shortcut legend");
+      }
+      assert.equal(simulator.state.mode, "default");
+    }
+  }
+});
 
 function send(target, type, fields = {}) {
   const e = Object.assign(new Event(type, { cancelable: true }), fields);

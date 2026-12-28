@@ -29,8 +29,10 @@ def build(revision=None):
     guides = json.loads(subprocess.check_output(["node", str(ROOT / "Site/render-setup.mjs"), str(ROOT), revision], cwd=ROOT))
     setup_sources = {Path(destination).name: ROOT / source for source, destination in guides["downloads"].items()}
     raw = (json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+    grid = subprocess.check_output(["node", "Site/render-grid.mjs"], input=raw, cwd=ROOT)
     files = [item for item in (ROOT / "docs").rglob("*") if item.is_file() and not item.is_symlink() and item.suffix in {".html", ".css", ".js", ".mjs", ".svg", ".webp", ".png", ".jpg", ".ico", ".webmanifest", ".xml", ".txt", ".glb", ".wasm"}]
     digest = hashlib.sha256(raw)
+    digest.update(grid)
     digest.update(json.dumps(guides, sort_keys=True).encode())
     for path in setup_sources.values():
         digest.update(path.read_bytes())
@@ -49,7 +51,10 @@ def build(revision=None):
         destination = OUTPUT / item.relative_to(ROOT / "docs")
         destination.parent.mkdir(parents=True, exist_ok=True)
         if item.suffix in {".html", ".js", ".mjs", ".css"}:
-            destination.write_text(item.read_text().replace("__SITE_VERSION__", version).replace("__AGENT_SETUP_LINK__", guides["homeAgentLink"]))
+            content = item.read_text()
+            if item == ROOT / "docs/index.html":
+                content = content.replace("__STARTING_GRID__", grid.decode())
+            destination.write_text(content.replace("__SITE_VERSION__", version).replace("__AGENT_SETUP_LINK__", guides["homeAgentLink"]))
         else:
             shutil.copyfile(item, destination)
     (OUTPUT / "simulator-data.json").write_bytes(raw)

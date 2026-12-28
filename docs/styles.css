@@ -309,8 +309,6 @@ h1 span { display: block; text-wrap: nowrap; }
 .native-hud-hint { font-size: max(9px, 1.45cqw); }
 .native-hud-footer { font-size: max(11px, 2.074cqw); }
 .native-hud-footer > :last-child, .native-hud-footer > :nth-child(2) { font-size: max(10px, 1.7cqw); }
-.native-hud-hidden { font-size: 1rem; }
-.native-hud-hidden button { min-height: 44px; border: 0; background: #fff; color: var(--black); font-weight: 700; }
 
 /* Bands */
 .am-band { position: relative; padding: clamp(3.25rem, 4.4vw, 5rem) 0; background: var(--band, var(--base)); color: var(--ink, var(--black)); }
@@ -528,8 +526,9 @@ main .am-desk-link a { display: grid; grid-template-columns: 1.35fr 1fr; align-i
 .am-foot p:first-child { font-size: 1.375rem; font-stretch: 110%; }
 .am-fallback { display: none; }
 .is-offline .am-fallback { display: block; }
-.is-offline .am-nav nav a:not(.am-nav-setup), .is-offline .am-console, .is-offline .am-stage-tools, .is-offline .am-explore, .is-offline .am-examples { display: none; }
-.is-offline .am-play { grid-template-columns: 1fr; }
+/* The first grid is readable before the interactive controls are available. — GPT-6.3 Astra */
+html:not(.is-ready) :is(.am-nav nav a:not(.am-nav-setup), .am-stage-tools, .am-cue, .am-readout, .am-console-foot, .am-explore, .am-examples) { display: none; }
+html:not(.is-ready) .native-hud-card { cursor: default; text-align: center; }
 .is-offline .am-stage { margin-top: 0; }
 .am-noscript { padding: 1.5rem; background: var(--black); color: #fff; text-align: center; }
 

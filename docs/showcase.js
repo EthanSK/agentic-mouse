@@ -5,7 +5,7 @@
  */
 import { MouseSimulator } from "./simulator.mjs?v=__SITE_VERSION__";
 import { createNativeHUD } from "./native-hud.mjs?v=__SITE_VERSION__";
-import { bindKey, chord, endHold, isHolding, rollHeld, listenToNumberRow } from "./thumb-input.mjs?v=__SITE_VERSION__";
+import { bindKey, chord, endHold, isHolding, rollHeld, listenToNumberRow, pressDemoButton } from "./thumb-input.mjs?v=__SITE_VERSION__";
 import { createWorkflows, inkFor } from "./workflows.mjs?v=__SITE_VERSION__";
 
 const one = (selector) => document.querySelector(selector);
@@ -48,6 +48,7 @@ function initialise() {
   const readout = { title: one("[data-readout]"), detail: one("[data-readout-detail]") };
 
   const plain = (title) => title.replace(/\s+/g, " ").trim();
+  const modeTitle = () => simulator.state.mode === "default" ? "Mouse shortcuts" : plain(simulator.mode.title);
   const appTitle = (id) => map.apps.find((app) => app.id === id)?.title;
   const cellFor = (printed) => simulator.mode.controls.find((control) => control.printed === printed)?.cell;
   const appEntry = () => map.sources[simulator.hand].defaults[simulator.app].controls.find((control) => control.followsApp && control.next);
@@ -69,12 +70,13 @@ function initialise() {
       const { up, down: lower, clickTitle } = control.wheel;
       return [clickTitle && `Tap for ${clickTitle}.`, up && `↑ ${plain(up)}`, lower && `↓ ${plain(lower)}`].filter(Boolean).join("  ");
     }
-    if (control.effect === "toggleLegend") return "Show or hide this mouse’s shortcuts.";
+    if (control.effect === "toggleLegend") return "Tap to show or hide the shortcuts on your Mac. They stay visible here.";
     if (control.title === "Spare") return "No shortcut assigned.";
     if (control.unavailable) return "Unavailable in this mode.";
     if (simulator.state.mode === "websites") return `Open ${plain(control.title)} in Chrome.`;
     if (control.doublePress) return `Press twice to ${control.doublePress.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase()}.`;
-    return appTitle(simulator.state.mode) ?? plain(simulator.mode.title);
+    if (simulator.state.mode === "default") return `Button ${control.printed} · ${MICE[simulator.hand].name}`;
+    return appTitle(simulator.state.mode) ?? modeTitle();
   }
 
   /* The page colour ------------------------------------------------------------------------------------------------- */
@@ -193,12 +195,14 @@ function initialise() {
   }
 
   function act(cell) {
-    const control = simulator.control(cell);
-    simulator.press(cell);
-    if (control.next) {
-      opened = plain(simulator.mode.title);
+    const control = pressDemoButton(simulator, cell);
+    if (control.next === "default") {
+      // After Exit, the keycap should name its next action instead of just saying “Default mode”. — GPT-6.3 Astra
+      tell("Back to shortcuts", describe(simulator.control(cell)));
+    } else if (control.next) {
+      opened = modeTitle();
       const next = simulator.control(cell);
-      tell(opened, next.next === "default" ? `Press ${next.printed} again to return to Default.` : `Button ${next.printed} · ${plain(next.title)}`);
+      tell(opened, next.next === "default" ? `Press ${next.printed} again to go back.` : `Button ${next.printed} · ${plain(next.title)}`);
     } else {
       const { state } = simulator;
       const title = control.effect === "holdShift" ? "Shift" : state.output;
@@ -274,7 +278,7 @@ function initialise() {
       const mode = appEntry()?.next;
       if (mode && mode !== simulator.state.mode) simulator.chooseMode(mode, true);
       lastCell = null;
-      tell(plain(simulator.mode.title), "Select a button to see what it does.");
+      tell(modeTitle(), "Select a button to see what it does.");
       render();
     });
     dock.append(button);
@@ -291,7 +295,7 @@ function initialise() {
       lastCell = null;
       if (listening) setListening(false);
       simulator.chooseMode(mode, id === "app");
-      tell(simulator.mode.title, "Select a button to see what it does.");
+      tell(modeTitle(), "Select a button to see what it does.");
       render();
     });
     modes.append(button);
@@ -303,7 +307,7 @@ function initialise() {
     const control = simulator.control(state.selected);
     explain.number.textContent = control.printed;
     one("[data-selected-key]").hidden = lastCell === null;
-    explain.title.textContent = lastCell === null ? plain(simulator.mode.title) : plain(control.title);
+    explain.title.textContent = lastCell === null ? modeTitle() : plain(control.title);
     explain.text.textContent = lastCell === null ? "Select a button to see what it does." : describe(control);
     one("[data-selected-key]").setAttribute("aria-label", `Press ${control.printed}, ${plain(control.title)}`);
     explain.typed.hidden = state.mode !== "keypad";
@@ -328,11 +332,8 @@ function initialise() {
 
   function render() {
     const { state } = simulator;
-    const focused = document.activeElement?.closest?.("[data-native-hud]");
     for (const draw of huds) draw();
     for (const card of all(".native-hud-card")) card.classList.toggle("is-down", Number(card.dataset.cell) === down || Number(card.dataset.cell) === state.held);
-    for (const note of all("[data-legend-hidden]")) note.hidden = state.mode !== "default" || state.legend;
-    if (focused?.hidden) focused.nextElementSibling.querySelector("button").focus({ preventScroll: true }); // Hiding the legend with its own card must not lose keyboard focus. — Claude Opus 5.6
     const selected = lastCell !== null ? simulator.control(lastCell) : null;
     cueKey.disabled = !selected;
     one("[data-cue-number]").textContent = selected?.printed ?? "";
@@ -419,7 +420,7 @@ function initialise() {
     workflows.setHand(hand);
     showHand();
     if (stage) showModel();
-    tell(MICE[hand].name, plain(simulator.mode.title));
+    tell(MICE[hand].name, modeTitle());
     render();
   }
 
@@ -436,14 +437,6 @@ function initialise() {
 
   for (const button of all(".am-hands [data-hand]")) button.addEventListener("click", () => setHand(button.dataset.hand));
   for (const button of all("[data-main-roll]")) button.addEventListener("click", () => rollSelected(button.dataset.mainRoll));
-  for (const button of all("[data-show-legend]")) button.addEventListener("click", () => {
-    endHold(true);
-    simulator.state.legend = true;
-    lastCell = null;
-    tell("Default shortcuts shown");
-    render();
-    button.parentElement.previousElementSibling.querySelector(".native-hud-card").focus({ preventScroll: true });
-  });
   for (const button of all("[data-act]")) button.addEventListener("click", () => {
     const { state } = simulator;
     const action = button.dataset.act;

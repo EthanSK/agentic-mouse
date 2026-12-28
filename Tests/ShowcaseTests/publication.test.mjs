@@ -3,11 +3,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { guides } from '../../Site/render-setup.mjs';
+import { MouseSimulator } from '../../docs/simulator.mjs';
+import { hudPresentation } from '../../docs/native-hud.mjs';
 
 const site = new URL('../../.build.noindex/site/', import.meta.url);
 const read = path => readFileSync(new URL(path, site), 'utf8');
 const home = 'https://ethansk.github.io/agentic-mouse/';
 const pages = ['index.html', 'mouse-map.html', ...guides.map(guide => guide.page)];
+
+test('the initial HTML already shows the same twelve shortcuts as the interactive mouse', () => {
+  const page = read('index.html');
+  const grid = page.split('id="mouse-hud"')[1].split('class="am-readout"')[0];
+  const { cards } = hudPresentation(new MouseSimulator(JSON.parse(read('simulator-data.json'))));
+  assert.equal(cards.length, 12);
+  for (const kind of ['title', 'label']) {
+    const labels = [...grid.matchAll(new RegExp('class="native-hud-' + kind + '">([^<]*)<', 'g'))].map(m => m[1]);
+    assert.deepEqual(labels, cards.map(card => card[kind].replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')));
+  }
+  assert.doesNotMatch(page, /data-legend-hidden|data-show-legend|__STARTING_GRID__/);
+});
 
 test('each public page has one matching share preview and appears in the sitemap', () => {
   const sitemap = read('sitemap.xml');

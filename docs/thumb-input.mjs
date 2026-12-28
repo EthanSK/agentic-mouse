@@ -19,6 +19,16 @@ let active = null;
 let chordTimer = 0;
 let travel = 0, lastWheel = 0, lastNotch = 0, lastDirection = null;
 
+/** On the homepage the legend is also the input. Explain the Mac's toggle without
+ * taking away the visitor's buttons. Exit on the same key still changes modes.
+ * Reported by Ethan S-K. Fixed by GPT-6.3 Astra. */
+export function pressDemoButton(simulator, cell) {
+  const control = simulator.control(cell);
+  if (control.effect === "toggleLegend" && !control.next) simulator.record("Shortcut legend");
+  else simulator.press(cell);
+  return control;
+}
+
 /** A stale release from the previous pointer must never finish its replacement.
  * Found and fixed by GPT-6.3 Astra. */
 export const isHolding = (owner) => Boolean(active && (owner === undefined || active.owner === owner));
