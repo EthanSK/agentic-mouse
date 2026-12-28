@@ -6,11 +6,49 @@ import XCTest
 
 @MainActor
 final class VSCodeEyesBeginGateTests: XCTestCase {
+    func testDefaultEyesWatchesHostsWithoutRenewingEvenAfterLegacyUse() throws {
+        let lease = GateLease(), scheduler = ManualTickScheduler()
+        var legacy = false
+        var callbacks: [Int32: @MainActor () -> Void] = [:]
+        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: scheduler, usesLegacyTap: { legacy },
+            allowed: { true }, validate: { $0 == 111 && $1 == [222, 333] },
+            watch: { pid, _, changed in callbacks[pid] = changed; return {} })
+        let enable = try command(true)
+        XCTAssertTrue(gate.handle(enable))
+        XCTAssertTrue(gate.isEnabled)
+        XCTAssertFalse(scheduler.isRunning)
+        XCTAssertEqual(lease.activations, 0)
+        let previousExit = try XCTUnwrap(callbacks[222])
+        previousExit()
+        XCTAssertFalse(gate.isEnabled)
+
+        legacy = true
+        gate.reset()
+        XCTAssertTrue(gate.handle(enable))
+        XCTAssertTrue(scheduler.isRunning)
+        scheduler.fire()
+        XCTAssertEqual(lease.renewals, 1)
+        let clears = lease.deactivations
+
+        legacy = false
+        gate.reset()
+        XCTAssertEqual(lease.deactivations, clears + 1)
+        XCTAssertTrue(gate.handle(enable))
+        XCTAssertFalse(scheduler.isRunning)
+        previousExit()
+        gate.leaseDidFail()
+        XCTAssertTrue(gate.isEnabled)
+        XCTAssertEqual(lease.activations, 1)
+        XCTAssertEqual(lease.renewals, 1)
+        try XCTUnwrap(callbacks[333])()
+        XCTAssertFalse(gate.isEnabled)
+    }
+
     func testReadinessLossReportsItsBoundaryOnlyAfterAdmissionIsRevoked() throws {
         let lease = GateLease(), scheduler = ManualTickScheduler()
         var allowed = true, valid = true
         var losses: [VSCodeEyesBeginGate.ReadinessLoss] = []
-        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: scheduler,
+        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: scheduler, usesLegacyTap: { true },
             allowed: { allowed }, validate: { _, _ in valid }, watch: { _, _, _ in {} })
         gate.onReadinessLoss = { reason in
             XCTAssertFalse(gate.isEnabled)
@@ -57,7 +95,7 @@ final class VSCodeEyesBeginGateTests: XCTestCase {
         witness.setEventHandler { forked.fulfill(); witness.cancel() }; witness.resume()
         defer { witness.cancel() }
         let lease = GateLease()
-        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: ManualTickScheduler(),
+        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: ManualTickScheduler(), usesLegacyTap: { true },
             allowed: { true }, validate: { _, _ in true }, watch: { pid, events, changed in
                 let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: events, queue: .main)
                 source.setRegistrationHandler { registered.fulfill() }
@@ -87,7 +125,7 @@ final class VSCodeEyesBeginGateTests: XCTestCase {
 
     func testRoutineExtensionHostChildrenCannotInvalidateAdmission() throws {
         var masks: [Int32: DispatchSource.ProcessEvent] = [:]
-        let gate = VSCodeEyesBeginGate(lease: GateLease(), scheduler: ManualTickScheduler(),
+        let gate = VSCodeEyesBeginGate(lease: GateLease(), scheduler: ManualTickScheduler(), usesLegacyTap: { true },
             allowed: { true }, validate: { _, _ in true },
             watch: { pid, events, _ in masks[pid] = events; return {} })
         XCTAssertTrue(gate.handle(try command(true)))
@@ -109,7 +147,7 @@ final class VSCodeEyesBeginGateTests: XCTestCase {
         let lease = GateLease()
         let revoked = expectation(description: "kernel process-exit event revoked gate")
         lease.onDeactivate = { if lease.activations > 0 { revoked.fulfill() } }
-        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: ManualTickScheduler(),
+        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: ManualTickScheduler(), usesLegacyTap: { true },
             allowed: { true }, validate: { _, _ in true })
         let enable = try VSCodeEyesBeginGate.Command.decode(JSONSerialization.data(withJSONObject: [
             "command": "agentic_mouse_vscode_eyes_begin_gate", "enabled": true,
@@ -129,7 +167,7 @@ final class VSCodeEyesBeginGateTests: XCTestCase {
         var callbacks: [Int32: @MainActor () -> Void] = [:]
         var cancels = 0
         var allowed = true
-        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: scheduler,
+        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: scheduler, usesLegacyTap: { true },
             allowed: { allowed }, validate: { $0 == 111 && $1 == [222, 333] },
             watch: { pid, _, changed in callbacks[pid] = changed; return { cancels += 1 } })
         let enable = try command(true)
@@ -157,14 +195,14 @@ final class VSCodeEyesBeginGateTests: XCTestCase {
     func testMalformedOrUnwatchedHostsNeverEnableAndLeaseErrorsFailClosed() throws {
         let lease = GateLease()
         let scheduler = ManualTickScheduler()
-        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: scheduler,
+        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: scheduler, usesLegacyTap: { true },
             allowed: { true }, validate: { _, _ in true }, watch: { _, _, _ in nil })
         XCTAssertFalse(gate.handle(try command(true)))
         XCTAssertFalse(gate.isEnabled)
         for hosts: [Int32] in [[], [222, 222], [111], [0]] {
             XCTAssertFalse(gate.handle(try command(true, hosts: hosts)))
         }
-        let working = VSCodeEyesBeginGate(lease: lease, scheduler: scheduler,
+        let working = VSCodeEyesBeginGate(lease: lease, scheduler: scheduler, usesLegacyTap: { true },
             allowed: { true }, validate: { _, _ in true }, watch: { _, _, _ in {} })
         lease.fails = true
         XCTAssertFalse(working.handle(try command(true)))

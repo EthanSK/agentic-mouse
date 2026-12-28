@@ -116,6 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var vsCodeEyesBeginGate: VSCodeEyesBeginGate = {
         let lease = KarabinerCLIModeLease(leaseDuration: 3, variableName: VSCodeEyesBeginGate.variableName)
         let gate = VSCodeEyesBeginGate(lease: lease, scheduler: DispatchTickScheduler(),
+            usesLegacyTap: { [weak self] in self?.vsCodeNavigationPreferences.hasTapNavigation == true },
             allowed: { [weak self] in self?.mouseCommandsAllowed == true })
         lease.onFailure = { [weak gate, log = self.log] error in
             log.notice("VS Code Eyes lease write failed: \(error)")
@@ -536,7 +537,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             // Ethan: single-tap navigation is an old, opt-in setting. A changed
             // preference never reclassifies an already captured physical hold.
+            guard self.vsCodeNavigationPreferences.hasTapNavigation != enabled else { return }
             self.vsCodeNavigationPreferences.hasTapNavigation = enabled
+            // Requalify future presses only. A captured press owns its release.
+            self.vsCodeEyesReceiptObserver.invalidate()
+            self.vsCodeEyesReceiptObserver.refresh()
             self.refreshStatus()
         }
         controlState.onSetUpStayRecovery = { [weak self] in self?.setUpStayRecovery() }

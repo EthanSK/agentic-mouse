@@ -37,6 +37,8 @@ final class VSCodeEyesBeginGate {
     typealias WatchProcess = @MainActor (Int32, DispatchSource.ProcessEvent, @escaping @MainActor () -> Void) -> (() -> Void)?
     private let lease: ColorProofLeaseControlling
     private let scheduler: TickScheduler
+    private let usesLegacyTap: () -> Bool
+    private var publishing = false
     private let allowed: () -> Bool
     private let validate: @MainActor (Int32, [Int32]) -> Bool
     private let watch: WatchProcess
@@ -47,12 +49,13 @@ final class VSCodeEyesBeginGate {
     var onReadinessLoss: ((ReadinessLoss) -> Void)?
 
     init(lease: ColorProofLeaseControlling, scheduler: TickScheduler,
-         allowed: @escaping () -> Bool,
+         usesLegacyTap: @escaping () -> Bool, allowed: @escaping () -> Bool,
          validate: @escaping @MainActor (Int32, [Int32]) -> Bool = VSCodeEyesBeginGate.validateProcesses,
          watch: @escaping WatchProcess = VSCodeEyesBeginGate.watchProcess) {
         self.lease = lease; self.scheduler = scheduler; self.allowed = allowed
+        self.usesLegacyTap = usesLegacyTap
         self.validate = validate; self.watch = watch
-        reset() // A companion restart must never inherit a previous proof.
+        lease.deactivate() // Clear any previous companion’s routing choice once at startup.
     }
 
     @discardableResult
@@ -79,10 +82,16 @@ final class VSCodeEyesBeginGate {
         }
         // Catch exit between validation and installing the process observers.
         guard validate(codePID, hostPIDs) else { reset(); return false }
-        do { try lease.activate() } catch { reset(); return false }
+        // Ethan's "extra check": both initialEyes variants start in Eyes by
+        // default. Only legacy single-tap routing needs a Karabiner expiry.
+        // Keep the process watches and the press-time owner checks in both modes.
+        // — GPT-6.3 Astra
         isEnabled = true
+        guard usesLegacyTap() else { return true }
+        publishing = true
+        do { try lease.activate() } catch { reset(); return false }
         scheduler.start(interval: 2) { [weak self] in
-            guard let self, self.isEnabled else { return }
+            guard let self, self.generation == token, self.isEnabled, self.publishing else { return }
             guard self.allowed() else { self.revokeReadiness(.sessionUnavailable); return }
             guard self.validate(codePID, hostPIDs) else { self.revokeReadiness(.processesUnavailable); return }
             do { try self.lease.renew() } catch { self.revokeReadiness(.leaseFailure) }
@@ -94,6 +103,7 @@ final class VSCodeEyesBeginGate {
     /// synchronous renewal error. Reset alone stranded the observer until another
     /// physical press. Found and fixed by GPT-6.1 Sol. — GPT-6.1 Sol
     func leaseDidFail() {
+        guard publishing else { return }
         revokeReadiness(.leaseFailure)
     }
 
@@ -102,7 +112,10 @@ final class VSCodeEyesBeginGate {
         isEnabled = false
         scheduler.stop()
         cancelWatches.forEach { $0() }; cancelWatches.removeAll()
-        lease.deactivate()
+        if publishing {
+            publishing = false
+            lease.deactivate()
+        }
     }
 
     private func revokeReadiness(_ reason: ReadinessLoss) {

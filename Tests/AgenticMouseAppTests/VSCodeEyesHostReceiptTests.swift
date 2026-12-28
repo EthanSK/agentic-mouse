@@ -288,7 +288,7 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         let refusedTwice = expectation(description: "the one recovery snapshot is still incomplete")
         let recovered = expectation(description: "a genuine later event can read complete proof")
         let reads = ReceiptReadCounter()
-        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), allowed: { true },
+        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), usesLegacyTap: { true }, allowed: { true },
             validate: { _, _ in true }, watch: { _, _, _ in {} })
         let proof = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"),
             hosts: [.init(pid: 222, startTime: "host", path: "host")], capabilities: VSCodeNavigationCommand.releaseClickCapabilities)
@@ -320,7 +320,7 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let recovered = expectation(description: "one fresh native snapshot qualifies")
         let reads = ReceiptReadCounter()
-        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), allowed: { true },
+        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), usesLegacyTap: { true }, allowed: { true },
             validate: { _, _ in true }, watch: { _, _, _ in {} })
         let proof = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"),
             hosts: [.init(pid: 222, startTime: "host", path: "host")], capabilities: VSCodeNavigationCommand.releaseClickCapabilities)
@@ -354,7 +354,7 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
                 default: XCTFail("No unbounded lease retry is allowed")
                 }
             })
-        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: scheduler, allowed: { true },
+        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: scheduler, usesLegacyTap: { true }, allowed: { true },
             validate: { _, _ in true }, watch: { _, _, _ in {} })
         lease.onFailure = { [weak gate] _ in MainActor.assumeIsolated { gate?.leaseDidFail() } }
         let proof = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"),
@@ -382,7 +382,7 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         let freshPress = expectation(description: "a new external press may request another proof")
         let reads = ReceiptReadCounter(), lease = ReceiptLease(), scheduler = ManualTickScheduler()
         var allowed = true, admissions = 0
-        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: scheduler, allowed: { allowed },
+        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: scheduler, usesLegacyTap: { true }, allowed: { allowed },
             validate: { _, _ in true }, watch: { _, _, _ in {} })
         let proof = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"),
             hosts: [.init(pid: 222, startTime: "host", path: "host")],
@@ -419,7 +419,7 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         let initial = expectation(description: "initial proof"), refused = expectation(description: "recovery proof is rejected")
         let replaced = expectation(description: "only fresh replacement proof can requalify")
         let reads = ReceiptReadCounter(), lease = ReceiptLease(), scheduler = ManualTickScheduler()
-        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: scheduler, allowed: { true },
+        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: scheduler, usesLegacyTap: { true }, allowed: { true },
             validate: { _, _ in true }, watch: { _, _, _ in {} })
         let old = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"),
             hosts: [.init(pid: 222, startTime: "old", path: "host")], capabilities: VSCodeNavigationCommand.releaseClickCapabilities)
@@ -454,7 +454,7 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         let initial = expectation(description: "initial hosts qualified")
         let recovered = expectation(description: "one fresh proof recovers the failed lease")
         let reads = ReceiptReadCounter(), lease = ReceiptLease(), scheduler = ManualTickScheduler()
-        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: scheduler, allowed: { true },
+        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: scheduler, usesLegacyTap: { true }, allowed: { true },
             validate: { _, _ in true }, watch: { _, _, _ in {} })
         let proof = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"),
             hosts: [.init(pid: 222, startTime: "host", path: "host")],
@@ -486,7 +486,7 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         let recovered = expectation(description: "a fresh refused press requalifies the current hosts")
         let reads = ReceiptReadCounter()
         var allowed = true
-        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), allowed: { allowed },
+        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), usesLegacyTap: { true }, allowed: { allowed },
             validate: { _, _ in true }, watch: { _, _, _ in {} })
         let proof = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"),
             hosts: [.init(pid: 222, startTime: "host", path: "host")],
@@ -525,7 +525,7 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         let admitted = expectation(description: "receipt proof exists without complete native capture")
         let rechecked = expectation(description: "a rejected press requests another full read")
         let reads = ReceiptReadCounter()
-        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), allowed: { true },
+        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), usesLegacyTap: { true }, allowed: { true },
             validate: { _, _ in true }, watch: { _, _, _ in {} })
         let proof = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"),
             hosts: [.init(pid: 222, startTime: "host", path: "host")],
@@ -554,7 +554,7 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let recovered = expectation(description: "the original read completes without being invalidated")
         let reads = ReceiptReadCounter(), releaseRead = DispatchSemaphore(value: 0)
-        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), allowed: { true },
+        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), usesLegacyTap: { true }, allowed: { true },
             validate: { _, _ in true }, watch: { _, _, _ in {} })
         let proof = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"),
             hosts: [.init(pid: 222, startTime: "host", path: "host")],
@@ -582,7 +582,7 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let admitted = expectation(description: "initial proof"), revoked = expectation(description: "rejected receipt revokes")
         let reads = ReceiptReadCounter()
-        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), allowed: { true },
+        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), usesLegacyTap: { true }, allowed: { true },
             validate: { _, _ in true }, watch: { _, _, _ in {} })
         let proof = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"),
             hosts: [.init(pid: 222, startTime: "host", path: "host")], capabilities: ["continuous-eyes-review-v1"])
@@ -605,7 +605,7 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let admitted = expectation(description: "current hosts are qualified")
         admitted.assertForOverFulfill = false
-        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), allowed: { true },
+        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), usesLegacyTap: { true }, allowed: { true },
             validate: { _, _ in true }, watch: { _, _, _ in {} })
         let proof = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"),
             hosts: [.init(pid: 222, startTime: "host", path: "host")],
@@ -640,7 +640,7 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         let target = VSCodeEyesHostReceipts.Target(pid: 111, appURL: URL(fileURLWithPath: "/fixture/Code.app"))
         var current: VSCodeEyesHostReceipts.Target? = target
         var watched: [Int32] = []
-        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), allowed: { true },
+        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), usesLegacyTap: { true }, allowed: { true },
             validate: { _, _ in true }, watch: { pid, _, _ in watched.append(pid); return {} })
         let proof = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"),
             hosts: [.init(pid: 222, startTime: "host", path: "host")], capabilities: ["atomic-default-eyes-begin-v2"])
@@ -690,7 +690,7 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         let admitted = expectation(description: "initial proof"), retained = expectation(description: "failed soft snapshot retains proof")
         let revoked = expectation(description: "hard invalidation refuses failed snapshot")
         let reads = ReceiptReadCounter()
-        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), allowed: { true },
+        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(), usesLegacyTap: { true }, allowed: { true },
             validate: { _, _ in true }, watch: { _, _, _ in {} })
         let proof = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"),
             hosts: [.init(pid: 222, startTime: "host", path: "host")],
@@ -724,7 +724,7 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         let counter = ReceiptReadCounter()
         var targetAvailable = true
         lease.onActivate = { admitted.fulfill() }
-        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: ManualTickScheduler(), allowed: { true },
+        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: ManualTickScheduler(), usesLegacyTap: { true }, allowed: { true },
             validate: { _, _ in true }, watch: { _, _, _ in {} })
         let proof = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"),
             hosts: [.init(pid: 222, startTime: "host", path: "host")])
@@ -756,7 +756,7 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         var allowed = true
         var status: ((Bool) -> Void)?
         var callbacks: [Int32: @MainActor () -> Void] = [:]
-        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: ManualTickScheduler(), allowed: { allowed },
+        let gate = VSCodeEyesBeginGate(lease: lease, scheduler: ManualTickScheduler(), usesLegacyTap: { true }, allowed: { allowed },
             validate: { _, _ in true }, watch: { pid, _, changed in callbacks[pid] = changed; return {} })
         let proof = VSCodeEyesHostProof(code: .init(pid: 111, startTime: "code", path: "code"), hosts: [.init(pid: 222, startTime: "host", path: "host")])
         let observer = VSCodeEyesReceiptObserver(gate: gate, directory: directory, allowed: { allowed }, onStatus: { status?($0) },
