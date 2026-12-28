@@ -740,6 +740,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         sessionSecurityController?.stop()
         teardown()
+        KarabinerVariableStream.finish()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
     }
 
@@ -827,6 +828,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             source.setEventHandler { [weak self] in
                 self?.sessionSecurityController?.stop()
                 self?.teardown()
+                KarabinerVariableStream.finish()
                 exit(0)
             }
             source.resume()

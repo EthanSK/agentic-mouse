@@ -124,7 +124,7 @@ final class KarabinerModeBridgeTests: XCTestCase {
             "exit 0\n",
             "printf '%s\\n' '{\"lease\":124}'\n",
             "printf '%s\\n' 'not-json'\n",
-            "printf '%s\\n' \"$payload\"\ni=0; while [ $i -lt 7000 ]; do printf 'xxxxxxxxxx'; i=$((i+1)); done\n"
+            "printf '%s' \"$payload\"\ni=0; while [ $i -lt 7000 ]; do printf 'xxxxxxxxxx'; i=$((i+1)); done\n"
         ]
         for reply in replies {
             let helper = try makeAcknowledgementHelper(reply)
@@ -197,6 +197,81 @@ final class KarabinerModeBridgeTests: XCTestCase {
             try KarabinerCLIVariableUpdate.run(executablePath: helper.path, variables: ["lease": value],
                                                timeout: 1, supportsAcknowledgedInput: true)
         }
+    }
+
+    // Reuse one real pipe, including across a lock edge. Simulate a vendor
+    // replacement without ever sending keys or changing a live mouse profile.
+    func testStreamReusesOneChildAndReopensOnUpgrade() throws {
+        let stream = KarabinerVariableStream()
+        let pidFile = temporaryDirectory.appendingPathComponent("ack-child.pid")
+        let helper = try makeAcknowledgementHelper("""
+        while :; do
+            printf '%s\\n' "$payload"
+            IFS= read -r payload || exit
+        done
+        """)
+        let calls = helper.appendingPathExtension("calls")
+        for expiry in [Int64(1001), 1002, 0, 0, 1005] {
+            try KarabinerCLIVariableUpdate.run(executablePath: helper.path,
+                variables: ["lease": expiry], stream: stream)
+        }
+        XCTAssertEqual(try String(contentsOf: calls, encoding: .utf8), "--help\n--set-variables-from-stdin\n")
+        let first = try XCTUnwrap(Int32(String(contentsOf: pidFile, encoding: .utf8)))
+        XCTAssertEqual(kill(first, 0), 0)
+        let original = try String(contentsOf: helper, encoding: .utf8)
+        try (original + "\n# upgraded\n").write(to: helper, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: helper.path)
+        try KarabinerCLIVariableUpdate.run(executablePath: helper.path, variables: ["lease": 1006], stream: stream)
+        XCTAssertEqual(kill(first, 0), -1)
+        let second = try XCTUnwrap(Int32(String(contentsOf: pidFile, encoding: .utf8)))
+        XCTAssertNotEqual(first, second)
+        stream.close()
+        XCTAssertEqual(kill(second, 0), -1)
+        XCTAssertEqual(try String(contentsOf: calls, encoding: .utf8),
+                       String(repeating: "--help\n--set-variables-from-stdin\n", count: 2))
+    }
+
+    func testStreamRejectsOldIdenticalRevokeOrStalledChildWithoutRetry() throws {
+        for response in ["printf '%s\\n' \"$payload\"", "exec /bin/sleep 30", "exit 0"] {
+            let stream = KarabinerVariableStream()
+            let helper = try makeAcknowledgementHelper("""
+            printf '%s\\n' "$payload"
+            IFS= read -r newer
+            \(response)
+            """)
+            func write() throws {
+                try KarabinerCLIVariableUpdate.run(executablePath: helper.path, variables: ["lease": 0],
+                                                   stream: stream, timeout: 0.5)
+            }
+            try write()
+            let pidFile = temporaryDirectory.appendingPathComponent("ack-child.pid")
+            let pid = try XCTUnwrap(Int32(String(contentsOf: pidFile, encoding: .utf8)))
+            XCTAssertThrowsError(try write())
+            XCTAssertEqual(kill(pid, 0), -1)
+            let calls = helper.appendingPathExtension("calls")
+            XCTAssertEqual(try String(contentsOf: calls, encoding: .utf8), "--help\n--set-variables-from-stdin\n")
+            try write()
+            XCTAssertEqual(try String(contentsOf: calls, encoding: .utf8),
+                           "--help\n--set-variables-from-stdin\n--set-variables-from-stdin\n")
+            stream.close()
+        }
+    }
+
+    func testBrokenInputPipeCannotKillHostAndPartialReplyWorks() throws {
+        let stream = KarabinerVariableStream()
+        let helper = try makeAcknowledgementHelper("""
+        exec 0<&-
+        printf '%s' "$payload"
+        /bin/sleep 0.02
+        printf '\\n'
+        exec /bin/sleep 30
+        """)
+        try KarabinerCLIVariableUpdate.run(executablePath: helper.path, variables: ["lease": 1], stream: stream)
+        XCTAssertThrowsError(try KarabinerCLIVariableUpdate.run(
+            executablePath: helper.path, variables: ["lease": 2], stream: stream))
+        let pidFile = temporaryDirectory.appendingPathComponent("ack-child.pid")
+        let pid = try XCTUnwrap(Int32(String(contentsOf: pidFile, encoding: .utf8)))
+        XCTAssertEqual(kill(pid, 0), -1)
     }
 
     func testSessionEdgesClearAppMediaAndTabHoldsButHeartbeatsPreserveThem() throws {

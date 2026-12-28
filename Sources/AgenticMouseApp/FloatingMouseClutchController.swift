@@ -178,7 +178,7 @@ final class FloatingMouseClutchController {
 /// Uses Karabiner's supported CLI on context heartbeats (5 Hz while armed),
 /// never on camera frames or button edges. Queued obsolete writes are dropped.
 final class FloatingMouseKarabinerLeaseWriter {
-    private let queue = DispatchQueue(label: "com.ethansk.agentic-mouse.floating-clutch-lease")
+    private let queue = KarabinerVariableStream.queue
     private let lock = NSLock()
     private var generation: UInt64 = 0
 
@@ -189,7 +189,7 @@ final class FloatingMouseKarabinerLeaseWriter {
             guard current else { return }
             try? KarabinerCLIVariableUpdate.run(
                 executablePath: KarabinerCLIModeLease.commandLinePath,
-                variables: [FloatingMouseClutchController.variableName: expiry]
+                variables: [FloatingMouseClutchController.variableName: expiry], stream: .shared
             )
         }
     }
