@@ -3,7 +3,7 @@ import ImageIO
 import ScimitarKit
 import SwiftUI
 
-/// The Receiver owns both the switch and the artwork. An older or absent
+/// The Receiver owns the switch and the shared ladybird and fallback leaf atlas. An older or absent
 /// Receiver leaves the wheel exactly as it was. Retry a missing atlas when
 /// the HUD next opens, never on a pointer sample.
 struct WandIvyArt: Sendable {
@@ -11,7 +11,9 @@ struct WandIvyArt: Sendable {
     let young: CGImage
     let ladybird: CGImage
 
-    init?(_ atlas: CGImage) {
+    let leaves: [IvyLeaf]
+
+    init?(_ atlas: CGImage, scanURL: URL? = Bundle.main.url(forResource: "Hedera", withExtension: "jpg")) {
         let side = atlas.height
         guard side > 0, atlas.width == side * 3 else { return nil }
         func tile(_ index: Int) -> CGImage? {
@@ -21,11 +23,15 @@ struct WandIvyArt: Sendable {
         self.mature = mature
         self.young = young
         self.ladybird = ladybird
+        leaves = scanURL.map(IvyLeaf.fromScan) ?? []
     }
 
     // One atlas owns its renderings. NSCache serializes access to immutable
     // keys and images, even if two displays request the same wheel at once.
-    private final class Canopies: NSCache<NSNumber, CGImage>, @unchecked Sendable {}
+    private final class Canopies: NSCache<NSNumber, CGImage>, @unchecked Sendable {
+        // Two openings can race the same cold render. Only worker tasks wait.
+        let renderLock = NSLock()
+    }
     private let canopies: Canopies = {
         let result = Canopies()
         result.countLimit = 3
@@ -35,6 +41,9 @@ struct WandIvyArt: Sendable {
 
     func canopy(count: Int) -> CGImage? {
         let key = NSNumber(value: count)
+        if let old = canopies.object(forKey: key) { return old }
+        canopies.renderLock.lock()
+        defer { canopies.renderLock.unlock() }
         if let old = canopies.object(forKey: key) { return old }
         guard let image = WandIvyCanopy.render(art: self, count: count,
             size: WandWheelMetrics.wheelSize,
@@ -95,6 +104,58 @@ struct WandHomeScenes: Sendable {
     }
 }
 
+/// Realivy uses the real lobes, colour and veins from three scanned leaves.
+/// Andrikkos, CC0 1.0, https://commons.wikimedia.org/wiki/File:Hedera_scanned_leaves1.jpg
+/// Coordinates are in the original scan, starting at each petiole. The
+/// transparent tiles face upwards and rotate about that point on the vine.
+struct IvyLeaf: Sendable {
+    let image: CGImage
+    let length: CGFloat
+
+    static func fromScan(_ url: URL) -> [IvyLeaf] {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              image.width == 654, image.height == 656 else { return [] }
+        func cut(_ outline: [CGFloat]) -> IvyLeaf? {
+            let root = CGPoint(x: outline[0], y: outline[1])
+            let dx = outline[2] - root.x, dy = outline[3] - root.y
+            let length = hypot(dx, dy)
+            let path = CGMutablePath()
+            path.move(to: root)
+            for i in stride(from: 4, to: outline.count, by: 2) {
+                path.addLine(to: CGPoint(x: outline[i], y: outline[i+1]))
+            }
+            path.closeSubpath()
+            guard let c = CGContext(data: nil, width: 480, height: 384, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            c.translateBy(x: 240, y: 132)
+            c.rotate(by: atan2(dx, -dy))
+            c.scaleBy(x: 1, y: -1)
+            c.translateBy(x: -root.x, y: -root.y)
+            c.addPath(path)
+            c.clip()
+            c.translateBy(x: 0, y: CGFloat(image.height))
+            c.scaleBy(x: 1, y: -1)
+            c.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return c.makeImage().map { IvyLeaf(image: $0, length: length) }
+        }
+        return [
+            cut([388,223,414,9, 365,256,334,275,310,276,288,266,277,245,264,225,245,193,
+                 237,153,229,121,261,118,284,109,312,107,337,75,355,60,390,38,414,9,
+                 432,44,451,71,480,98,490,117,496,154,520,158,551,174,568,190,550,210,
+                 530,242,504,291,491,307,463,316,441,313,413,297,397,276,391,253]),
+            cut([179,458,86,248, 194,486,192,504,181,529,151,560,138,561,126,547,123,509,
+                 114,504,79,510,58,505,28,486,11,463,42,435,61,424,103,418,106,412,91,390,
+                 82,356,83,270,86,248,117,270,143,298,170,340,185,372,195,377,252,352,
+                 280,345,298,347,292,397,281,423,258,447,278,463,288,482,285,494,256,499,
+                 225,494,203,481]),
+            cut([568,446,449,645, 523,430,491,425,469,426,444,441,428,466,422,499,427,546,
+                 437,597,449,636,449,645,480,632,543,611,597,582,626,554,640,524,639,496,
+                 626,475,610,464,585,455])
+        ].compactMap { $0 }
+    }
+}
+
 /// Bake only the stationary leaves and vines. Three ladybirds animate
 /// independently, so moving the pointer never repaints the canopy.
 private enum WandIvyCanopy {
@@ -117,60 +178,84 @@ private enum WandIvyCanopy {
                              : CGColor(red: 0.45, green: 0.46, blue: 0.19, alpha: 1)
             canvas.addPath(path)
             canvas.setStrokeColor(shade)
-            canvas.setLineWidth(vine ? 2.7 : 4.7)
+            canvas.setLineWidth(vine ? 2.0 : 3.4)
             canvas.strokePath()
             canvas.addPath(path)
             canvas.setStrokeColor(light)
-            canvas.setLineWidth(vine ? 1.3 : 2.1)
+            canvas.setLineWidth(vine ? 0.8 : 1.25)
             canvas.strokePath()
         }
-        func leaf(_ a: CGFloat, _ r: CGFloat, _ side: CGFloat, _ turn: CGFloat, _ new: Bool) {
+        // A deterministic canopy for this wheel. Gaps, paired shoots and
+        // changes in handedness break up the spokes without moving the cards.
+        var state = UInt64(count) &* 7919
+        func sample() -> CGFloat {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return CGFloat(state >> 40) / 16777216
+        }
+        func leaf(_ a: CGFloat, _ r: CGFloat, _ length: CGFloat, _ turn: CGFloat) {
             let p = position(a, r)
             canvas.saveGState()
             canvas.translateBy(x: p.x, y: p.y)
             canvas.rotate(by: turn - a)
             canvas.setShadow(offset: CGSize(width: 0, height: -1), blur: 2,
-                             color: CGColor(gray: 0, alpha: 0.6))
-            canvas.draw(new ? art.young : art.mature,
-                        in: CGRect(x: -side / 2, y: -side * 0.2, width: side, height: side))
+                             color: CGColor(gray: 0, alpha: 0.5))
+            if !art.leaves.isEmpty {
+                let cut = art.leaves[Int(sample() * CGFloat(art.leaves.count))]
+                let scale = length / cut.length
+                canvas.scaleBy(x: (sample() < 0.5 ? -1 : 1) * scale * (0.68 + 0.32 * sample()), y: scale)
+                canvas.draw(cut.image, in: CGRect(x: -240, y: -132, width: 480, height: 384))
+            } else {
+                canvas.draw(sample() < 0.5 ? art.young : art.mature,
+                    in: CGRect(x: -length * 0.7, y: -length * 0.3, width: length * 1.4, height: length * 1.4))
+            }
             canvas.restoreGState()
         }
-        // The circular stems stay in the two gutters. The arms follow the
-        // true angular boundaries, including submenus with fewer wedges.
+        let arc = CGFloat.pi * 2 / CGFloat(count)
+        func curl(_ a: CGFloat) -> CGFloat { 2.2 * sin(7*a) + 1.5 * sin(13*a+1) + 0.9 * cos(23*a) }
         for radius in [inner, rim] {
             for phase in [-1.0, 1.0] as [CGFloat] {
                 let path = CGMutablePath()
                 for step in 0...360 {
                     let angle = CGFloat(step) * .pi / 180
-                    let p = position(angle, radius + phase * 2.3 * sin(9 * angle))
+                    let p = position(angle, radius + phase * curl(angle))
                     if step == 0 { path.move(to: p) } else { path.addLine(to: p) }
                 }
                 stalk(path, phase > 0)
             }
         }
-        let arc = CGFloat.pi * 2 / CGFloat(count)
         for k in 0..<count {
             let a = (CGFloat(k) + 0.5) * arc
+            let offset = sample() * 6, turns = 5 + 6 * sample()
+            func sway(_ t: CGFloat) -> CGFloat { sin(t * turns + offset) * 3 + sin(t * 17) * 1.1 }
             for phase in [-1.0, 1.0] as [CGFloat] {
                 let path = CGMutablePath()
-                for j in 0...72 {
-                    let r = inner + CGFloat(j) * (rim - inner) / 72
-                    let twist = 3.2 * sin((r - inner) * .pi / 48 + CGFloat(k) * .pi)
-                    let p = position(a + phase * twist / r, r)
+                for j in 0...48 {
+                    let t = CGFloat(j) / 48, r = inner + t * (rim - inner)
+                    let p = position(a + phase * sway(t) / r, r)
                     if j == 0 { path.move(to: p) } else { path.addLine(to: p) }
                 }
                 stalk(path, phase > 0)
             }
-            let side: CGFloat = k.isMultiple(of: 2) ? 1 : -1
-            for j in 0..<5 {
-                let t = CGFloat(j) / 4
-                let tilt = side * (j.isMultiple(of: 2) ? 1 : -1) * (0.8 - t * 0.22)
-                leaf(a, inner + 31 + t * 126, 21 + 19 * t, tilt, (j + k).isMultiple(of: 3))
+            var t = sample() * 0.23
+            while t < 0.94 {
+                let r = inner + t * (rim - inner)
+                let side: CGFloat = sample() < 0.5 ? 1 : -1
+                let tilt = side * (0.21 + sample() * 0.65)
+                let length = min(r * arc * 0.19, 12 + sample() * 14)
+                leaf(a + sway(t) / r, r, length, tilt)
+                if sample() < 0.33 { leaf(a - sway(t) / r, r, length * 0.72, -tilt) }
+                t += 0.08 + sample() * 0.31
             }
-            leaf(a, inner, 29, 0.56 * side, true)
-            leaf(a, rim - 3, 55 + 4 * sin(a * 3), side * 0.7, false)
-            leaf(a, rim - 2, 48, -side * 1.05, true)
-            leaf(a, rim - 6, 42, side * 2.42, false)
+            // Follow the outer runner in uneven clumps rather than repeating
+            // one motif at each boundary. Keep the centre and labels exposed.
+            let start = a + arc * (sample() - 0.5) * 0.66
+            let shoots = 2 + Int(sample() * 5)
+            for j in 0..<shoots {
+                let angle = start + CGFloat(j) * (0.034 + 0.044 * sample())
+                let length = (23 + 24 * sample()) * (1 - CGFloat(j) * 0.09)
+                let tilt = (sample() - 0.5) * 2.9
+                leaf(angle, rim + curl(angle), length, tilt)
+            }
         }
         guard let image = canvas.makeImage() else { return nil }
         return image

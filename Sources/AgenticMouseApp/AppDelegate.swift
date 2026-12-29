@@ -2205,6 +2205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         persistent.onQuickSwitch = {[weak self] in self?.appIconProvider.quickSwitchWasSent()}
         var showingWandHUD = false
+        var heartbeat = WandContextSender.Heartbeat()
         persistent.onContext = { [weak self, weak coordinator, weak persistent] active in
             guard let self else { return }
             if active && !showingWandHUD { showWandCursor() }
@@ -2217,7 +2218,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // and the open HUD's centre already says "Double click to close"
             // (2026-10-30). A second floating capsule would only repeat it, so
             // the open HUD owns it alone.
-            WandContextSender.send(active:active,movableWindows:self.modeHUDPresenters[.wand]?.movableWindowNumbers ?? [],releasedAdjustment:active ? persistent?.releasedAdjustmentID:nil,appMode:active && coordinator?.page == .appSpecific ? coordinator?.appSpecificTarget?.rawValue : nil,reviewMode:active ? persistent?.reviewMode : nil,reviewSelection:selected,screenshotActive:self.mouseCommandsAllowed && self.selectedAreaScreenshotController.isCapturing,switchAppAdjusting:self.mouseCommandsAllowed && AXIsProcessTrusted() && self.wandHeldKeys.isSwitchAppHeld && persistent?.switchAppAdjusting == true)
+            heartbeat.publish(.init(
+                active: active,
+                movableWindows: self.modeHUDPresenters[.wand]?.movableWindowNumbers ?? [],
+                releasedAdjustment: active ? persistent?.releasedAdjustmentID : nil,
+                appMode: active && coordinator?.page == .appSpecific ? coordinator?.appSpecificTarget?.rawValue : nil,
+                reviewMode: active ? persistent?.reviewMode : nil,
+                reviewSelection: selected,
+                screenshotActive: self.mouseCommandsAllowed && self.selectedAreaScreenshotController.isCapturing,
+                switchAppAdjusting: self.mouseCommandsAllowed && self.wandHeldKeys.isSwitchAppHeld
+                    && persistent?.switchAppAdjusting == true && AXIsProcessTrusted()
+            ))
         }
         wandPersistentController = persistent
     }
@@ -2226,7 +2237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard mouseCommandsAllowed, AXIsProcessTrusted() else { return false }
         if cell == .wandHandwriting {
             guard !selectedAreaScreenshotController.isCapturing else { return false }
-            return WandContextSender.send(active:false, beginHandwriting:true)
+            return WandContextSender.send(.init(active: false), beginHandwriting: true)
         }
         if cell == .wandPlayPause {
             if case .success = keysModeActionExecutor.performPlayPause() { return true }

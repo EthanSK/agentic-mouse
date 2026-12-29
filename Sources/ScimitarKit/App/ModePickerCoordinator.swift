@@ -1152,17 +1152,23 @@ public final class ModePickerCoordinator {
     /// action. Keypad owns a separate HUD, so it never receives a cursor.
     public func setPointerFocus(_ focus: ModeHUDPointerFocus?) {
         var resolved = isActive && page != .keypad ? focus : nil
-        if source == .wand, let candidate = resolved {
+        // Validate and draw with one live page. Rebuilding it twice for
+        // every movement also asked macOS repeatedly for the frontmost app.
+        let current = source == .wand && resolved != nil ? snapshot() : nil
+        if let layout = current?.wandRadialLayout, let candidate = resolved {
             // Never outline a card the wheel does not draw (a review card
             // outside VS Code, a Spare, a duplicate exit): use its centre.
-            let layout = wandRadialLayout
             if !layout.contains(candidate.cell), let center = layout.center {
                 resolved = ModeHUDPointerFocus(cell: center)
             }
         }
         guard resolved != pointerFocus else { return }
         pointerFocus = resolved
-        if isLegendVisible, page != .keypad { hud.update(snapshot()) }
+        if isLegendVisible, page != .keypad {
+            var frame = current ?? snapshot()
+            frame.pointerFocus = resolved
+            hud.update(frame)
+        }
     }
 
     // Ethan's “holding ... while hovering over it” lasts exactly as long
@@ -1248,14 +1254,15 @@ public final class ModePickerCoordinator {
             ModeHUDLegendItem(cell: .wandCodexNewChat, actionTitle: "New Codex chat", accent: CodexMode.accent),
             ModeHUDLegendItem(cell: .wandZoom, gesture: WheelChordControl.zoom.hudGesture, accent: WheelChordControl.zoom.hudAccent)
         ]
-        if resolveFrontmostApp?().target == .vsCode {
+        let canReview = wandReviewAvailable
+        if canReview {
             value.legend += [
                 ModeHUDLegendItem(cell: .wandReviewChanges, actionTitle: "Review changes", accent: RGBColor(red: 65, green: 201, blue: 122)),
                 ModeHUDLegendItem(cell: .wandReviewFiles, actionTitle: "Stage files", accent: RGBColor(red: 180, green: 105, blue: 235))
             ]
         }
         value.selection = lastSelection
-        value.wandReviewSelection = wandReviewAvailable ? wandReviewSelection : nil
+        value.wandReviewSelection = canReview ? wandReviewSelection : nil
         return value
     }
 

@@ -88,7 +88,8 @@ final class WandPreviewMotionTests: XCTestCase {
 
         aim(last, reach: 0.9)
         let trace = PreviewTrace()
-        let host = NSHostingView(rootView: PreviewProbe(model: model, geometry: WandWheelGeometry(layout: layout),
+        let host = NSHostingView(rootView: PreviewProbe(model: model, pointer: model.pointer,
+                                                       geometry: WandWheelGeometry(layout: layout),
                                                         reduceMotion: reduceMotion, trace: trace))
         // On the macOS 15 runner, a detached hosting view produced no
         // transactions on layout. Mount and measure the initial pose, then
@@ -186,12 +187,15 @@ private final class PreviewTrace {
 
 private struct PreviewProbe: View {
     @ObservedObject var model: ModeHUDViewModel
+    // Observe the same stream as WandRadialFocusLayer. Pulling within one
+    // wedge no longer asks the surrounding wheel to redraw.
+    @ObservedObject var pointer: ModeHUDViewModel.Pointer
     let geometry: WandWheelGeometry
     let reduceMotion: Bool
     let trace: PreviewTrace
 
     var body: some View {
-        if let focus = model.pointerFocus, let slot = geometry.slot(for: focus.cell) {
+        if let focus = pointer.focus, let slot = geometry.slot(for: focus.cell) {
             let wedge = geometry.focusWedge(for: slot, angle: model.wandFocusAngle)
             WandLivePull(focus: focus, smooth: model.smoothHUDSelection, reduceMotion: reduceMotion) { x, y in
                 trace.pullSamples.append(x)

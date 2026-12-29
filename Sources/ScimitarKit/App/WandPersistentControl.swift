@@ -250,7 +250,12 @@ public final class WandPersistentController {
         return target.page == .keys && !target.isWandHome && target.pageGeneration == generation
     }
     public private(set) var pinnedReviewCell: PhysicalCell?
-    public var selectedReviewMode: String? { target.wandReviewAvailable ? pinnedReviewCell?.wandReviewMode : nil }
+    public var selectedReviewMode: String? {
+        // Normal pointer reports carry context too. Ask macOS about the
+        // editor only when a review selection could be active.
+        guard let mode = pinnedReviewCell?.wandReviewMode, target.wandReviewAvailable else { return nil }
+        return mode
+    }
     public func clearReviewSelection() { pinnedReviewCell=nil;target.setWandReviewSelection(nil);if !isOpen && concealedUntil == nil {scheduler.stop()};onContext?(isOpen) }
     public var isOpen:Bool { ownsHUD && target.isActive }
     /// The selected (dotted) card, or armed Switch App.
@@ -261,8 +266,9 @@ public final class WandPersistentController {
     public var isConcealed:Bool { concealedUntil != nil }
     public var reviewMode: String? {
         guard isOpen, target.isWandHome, let current = hold, current.navigation == nil, !current.adjusting,
+              let mode = current.cell.wandReviewMode,
               target.wandRadialLayout.contains(current.cell) else { return nil }
-        return current.cell.wandReviewMode
+        return mode
     }
     public var focusedCell:PhysicalCell? { isOpen ? target.pointerFocus?.cell ?? selected : nil }
     /// True only while a real HUD button hold is choosing apps on home Switch App.

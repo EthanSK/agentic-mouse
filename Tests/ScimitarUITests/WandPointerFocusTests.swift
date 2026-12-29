@@ -5,6 +5,54 @@ import SwiftUI
 @testable import ScimitarUI
 import XCTest
 
+final class WandFocusPublicationTests: XCTestCase {
+    func testSameCardSamplesOnlyPublishToTheMovingOverlay() {
+        let model = ModeHUDViewModel(source: .wand, appIconProvider: NoIconProvider())
+        var frame = DefaultMapLegend.snapshot(source: .wand, frontmostAppContext: nil)
+        frame.pointerFocus = .init(cell: .switchApp)
+        model.apply(frame)
+        var wheels = 0, overlays = 0
+        let wheel = model.objectWillChange.sink { wheels += 1 }
+        let overlay = model.pointer.objectWillChange.sink { overlays += 1 }
+        defer { withExtendedLifetime((wheel, overlay)) {} }
+
+        for index in 1...416 {
+            frame.pointerFocus = .init(cell: .switchApp, pullX: Double(index) / 416, aim: .clipboardWheelControl)
+            XCTAssertTrue(model.apply(frame))
+            XCTAssertEqual(model.pointerFocus, frame.pointerFocus)
+        }
+        XCTAssertEqual(wheels, 0)
+        XCTAssertEqual(overlays, 416)
+        XCTAssertTrue(model.apply(frame))
+        XCTAssertEqual(overlays, 416, "An identical report changes neither layer")
+        frame.pointerFocus = .init(cell: .switchApp, isArmed: true)
+        XCTAssertTrue(model.apply(frame))
+        XCTAssertEqual(model.wandOutlineRests, 1)
+        XCTAssertEqual(wheels, 0)
+        XCTAssertEqual(overlays, 417)
+        frame.pointerFocus = .init(cell: .clipboardWheelControl)
+        XCTAssertTrue(model.apply(frame))
+        XCTAssertEqual(wheels, 1, "Crossing a wedge still updates the card, lift and fan")
+        XCTAssertEqual(overlays, 418)
+        model.resetAfterHide()
+        XCTAssertNil(model.pointer.focus)
+        XCTAssertFalse(model.apply(frame))
+        XCTAssertEqual(model.pointer.focus, frame.pointerFocus)
+    }
+
+    func testPhysicalMouseGridStillObservesEveryFocusChange() {
+        for source in [MouseSource.corsair, .razer] {
+            let model = ModeHUDViewModel(source: source, appIconProvider: NoIconProvider())
+            var publications = 0
+            let subscription = model.objectWillChange.sink { publications += 1 }
+            model.pointerFocus = .init(cell: .switchApp)
+            model.pointerFocus = .init(cell: .switchApp, pullX: 0.5)
+            XCTAssertEqual(publications, 2)
+            withExtendedLifetime(subscription) {}
+        }
+    }
+}
+
 final class WandPointerFocusTests: VisibleHUDTestCase {
     func testViewModelCarriesTheWandOutlineAndClearsItWithTheNextSnapshot() {
         let model = ModeHUDViewModel(source: .wand, appIconProvider: NoIconProvider())
@@ -54,7 +102,7 @@ final class WandPointerFocusTests: VisibleHUDTestCase {
                                focus: ModeHUDPointerFocus(cell: .frontmostAppModeSelector))
         model.apply(initial)
         var publications = 0
-        let subscription = model.objectWillChange.sink { publications += 1 }
+        let subscription = model.pointer.objectWillChange.sink { publications += 1 }
         var next = initial
         next.pointerFocus = ModeHUDPointerFocus(cell: .frontmostAppModeSelector, pullX: 0.5)
         XCTAssertTrue(model.apply(next))

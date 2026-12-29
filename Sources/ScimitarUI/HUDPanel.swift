@@ -93,6 +93,12 @@ final class HUDPanel: NSPanel {
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+    /// Keep an already visible close/resize control above a newly raised
+    /// legend. Ordinary pointer movement no longer reorders either window.
+    func showWithControl(_ control: HUDScaleControlPanel) {
+        orderFrontRegardless()
+        if control.isVisible { control.orderFrontRegardless() }
+    }
     /// Belt and braces: even an explicit request is refused.
     override func makeKey() {}
     override func makeKeyAndOrderFront(_ sender: Any?) { orderFrontRegardless() }
@@ -322,7 +328,7 @@ public final class AppKitHUDPresenter: NSObject, HUDPresenting {
         for screen in screens {
             let instance = ensurePanel(for: screen)
             position(instance, on: screen)
-            if show { instance.panel.orderFrontRegardless() }
+            if show { instance.panel.showWithControl(instance.scaleControlPanel) }
         }
     }
 

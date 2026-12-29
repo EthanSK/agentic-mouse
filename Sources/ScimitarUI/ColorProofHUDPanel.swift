@@ -216,11 +216,12 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
     public func update(_ snapshot: ModeHUDSnapshot) {
         guard snapshot.source == source else { return }
         let focusOnly = model.apply(snapshot)
+        // The diff also checked style, opacity inputs and screen scope.
+        // Avoid window-server calls for every lean, even on other screens.
+        if source == .wand && focusOnly { return }
         displayScope = snapshot.showsOnAllDisplays ? .all : .target
         updatePanelAppearance(for: snapshot)
-        // Rotating the wand changes only an overlay. Repositioning/orderFront
-        // on every sample remeasures SwiftUI mid-animation and shakes the HUD.
-        if isVisible && !(source == .wand && focusOnly) { reconcilePanels(show: true) }
+        if isVisible { reconcilePanels(show: true) }
     }
 
     /// Ethan: "we can show that app icon just while the HUD is showing, that
@@ -389,7 +390,7 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
         for screen in screens {
             let instance = ensurePanel(for: screen)
             position(instance, on: screen)
-            if show { instance.panel.orderFrontRegardless() }
+            if show { instance.panel.showWithControl(instance.scaleControlPanel) }
         }
     }
 

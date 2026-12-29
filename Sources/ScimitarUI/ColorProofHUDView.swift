@@ -9,7 +9,26 @@ final class ModeHUDViewModel: ObservableObject {
     @Published var modeTitle = "Mouse map"
     @Published var source: MouseSource = .corsair
     @Published var selection: ModeHUDSelection?
-    @Published var pointerFocus: ModeHUDPointerFocus?
+    // Ethan saw the HUD and trail fall behind together. A lean within the
+    // same wedge only moves its outline and times the next powder burst.
+    // Keep the latest sample here so SwiftUI can draw it directly, without
+    // asking every display to rebuild the wheel for every pull.
+    final class Pointer: ObservableObject {
+        @Published fileprivate(set) var focus: ModeHUDPointerFocus?
+    }
+    let pointer = Pointer()
+    var pointerFocus: ModeHUDPointerFocus? {
+        get { pointer.focus }
+        set {
+            guard newValue != pointer.focus else { return }
+            // A new card changes the lift, fan and motif. The physical
+            // mice's grid still draws its own focus as part of the grid.
+            if source != .wand || newValue?.cell != pointer.focus?.cell {
+                objectWillChange.send()
+            }
+            pointer.focus = newValue
+        }
+    }
     @Published var wandReviewSelection: PhysicalCell?
     @Published var legend: [ModeHUDLegendItem] = []
     @Published var accent = ScimitarKit.RGBColor(red: 94, green: 210, blue: 255)

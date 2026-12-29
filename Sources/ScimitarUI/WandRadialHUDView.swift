@@ -13,6 +13,9 @@ struct WandRadialWheel: View {
     /// the shared neutral stand-in, like `ModeHUDView`.
     var usesNativeGlass = true
     var homeScenes: WandHomeScenes? = nil
+    /// Offscreen previews can supply the still canopy without attaching
+    /// an AppKit view or starting the ladybirds.
+    var canopyPreview: CGImage? = nil
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -58,16 +61,23 @@ struct WandRadialWheel: View {
         let open = WandFanOut.openParent(focus: model.pointerFocus?.cell, isActive: model.isActive, in: geometry.layout)
         let glass = WandCardGlass.isOn(native: usesNativeGlass, reduceTransparency: reduceTransparency,
                                        increasedContrast: contrast == .increased)
+        let showsIvy = (usesNativeGlass || canopyPreview != nil) && model.isActive && model.wandNatureTrail
+            && !geometry.layout.ring.isEmpty && contrast != .increased
         ZStack {
-            if usesNativeGlass, model.isActive, model.wandNatureTrail,
-               !geometry.layout.ring.isEmpty, contrast != .increased {
-                WandHUDIvy(reduceMotion: reduceMotion, count: geometry.layout.ring.count)
-                    .equatable()
-                    .id(geometry.layout.ring.count)
-                    .frame(width: geometry.size, height: geometry.size)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                    .zIndex(1.5)
+            if showsIvy {
+                Group {
+                    if let canopyPreview, !usesNativeGlass {
+                        Image(decorative: canopyPreview, scale: 2).resizable()
+                    } else {
+                        WandHUDIvy(reduceMotion: reduceMotion, count: geometry.layout.ring.count)
+                            .equatable()
+                            .id(geometry.layout.ring.count)
+                    }
+                }
+                .frame(width: geometry.size, height: geometry.size)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .zIndex(1.5)
             }
             // Exactly the cards drawn below, so no gutter or corner is backed.
             if glass, #available(macOS 26.0, *) {
@@ -126,30 +136,18 @@ struct WandRadialWheel: View {
                         .animation(WandFanOut.animation(opening: card.parent == open, reduceMotion: reduceMotion), value: card.parent == open)
                         .wandCardLift(WandCardLift.pose(for: .outer(index), lifted: lifted == .outer(index), in: geometry),
                                       reduceMotion: reduceMotion)
-                        .zIndex(lifted == .outer(index) ? 1 : 0)
+                        // Leaves grow over the large card edges, never
+                        // across a folded button's only identifying icon.
+                        .zIndex(showsIvy ? (lifted == .outer(index) ? 1.8 : 1.6)
+                                        : (lifted == .outer(index) ? 1 : 0))
                 }
             }
-            WandRadialFocusLayer(model: model, geometry: geometry, plan: plan, reduceMotion: reduceMotion)
+            WandRadialFocusLayer(model: model, pointer: model.pointer, geometry: geometry, plan: plan,
+                                 reduceMotion: reduceMotion, live: usesNativeGlass,
+                                 drawnOuter: drawnOuter, openParent: open)
                 .zIndex(2)
-            // Offscreen renders cannot draw AppKit layers, and Reduce Motion
-            // leaves nothing to show: the powder is only ever movement.
-            if usesNativeGlass, model.wandTrailEffects, !reduceMotion {
-                WandPowder(cell: model.isActive ? model.pointerFocus?.cell : nil,
-                           lean: model.pointerFocus.map { hypot($0.pullX, $0.pullY) } ?? 0,
-                           geometry: geometry, plan: plan, drawnOuter: drawnOuter, openParent: open,
-                           tint: powderTint, level: model.wandTrailIntensity)
-                    .frame(width: geometry.size, height: geometry.size)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                    .zIndex(3)
-            }
         }
         .frame(width: geometry.size, height: geometry.size)
-    }
-
-    private var powderTint: ScimitarKit.RGBColor {
-        guard let focus = model.pointerFocus else { return model.accent }
-        return item(for: focus.cell)?.accent ?? model.accent
     }
 
     private func item(for cell: PhysicalCell) -> ModeHUDLegendItem? {
@@ -847,14 +845,18 @@ private struct WandCardIconRow: View {
 
 private struct WandRadialFocusLayer: View {
     @ObservedObject var model: ModeHUDViewModel
+    @ObservedObject var pointer: ModeHUDViewModel.Pointer
     let geometry: WandWheelGeometry
     /// The drawn titles, so adjustment arrows can keep clear of them.
     let plan: WandWheelPlan
     let reduceMotion: Bool
+    let live: Bool
+    let drawnOuter: [Int]
+    let openParent: PhysicalCell?
 
     var body: some View {
         ZStack {
-            if model.isActive, let focus = model.pointerFocus, let slot = geometry.slot(for: focus.cell) {
+            if model.isActive, let focus = pointer.focus, let slot = geometry.slot(for: focus.cell) {
                 // One outline view for every card, so a move between the
                 // centre and the ring morphs instead of fading. The timeline
                 // is always present (arming never swaps the outline's
@@ -867,7 +869,7 @@ private struct WandRadialFocusLayer: View {
                         isFar: model.wandOutlineIsFar,
                         onCenter: slot == .center,
                         wedge: geometry.focusWedge(for: slot, angle: model.wandFocusAngle),
-                        accent: accent(for: focus.cell),
+                        accent: Color(wheel: accent(for: focus.cell)),
                         reduceMotion: reduceMotion,
                         arrows: arrowPairs(for: focus, slot: slot),
                         armedDashPhase: WandArmedOutlineStyle.dashPhase(at: timeline.date, reduceMotion: reduceMotion)
@@ -877,6 +879,17 @@ private struct WandRadialFocusLayer: View {
                 // so a slide round the ring carries the lift with it.
                 .wandCardLift(WandCardLift.pose(for: slot, lifted: true, in: geometry, angle: model.wandFocusAngle),
                               reduceMotion: reduceMotion)
+            }
+            // The same lean times the powder's speed. Keep it above the
+            // outline but out of offscreen images and Reduce Motion.
+            if live, model.wandTrailEffects, !reduceMotion {
+                WandPowder(cell: model.isActive ? pointer.focus?.cell : nil,
+                           lean: pointer.focus.map { hypot($0.pullX, $0.pullY) } ?? 0,
+                           geometry: geometry, plan: plan, drawnOuter: drawnOuter, openParent: openParent,
+                           tint: accent(for: pointer.focus?.cell), level: model.wandTrailIntensity)
+                    .frame(width: geometry.size, height: geometry.size)
+                    .accessibilityHidden(true)
+                    .zIndex(1)
             }
         }
         .allowsHitTesting(false)
@@ -889,8 +902,8 @@ private struct WandRadialFocusLayer: View {
         }
     }
 
-    private func accent(for cell: PhysicalCell) -> Color {
-        Color(wheel: model.legend.first { $0.cell == cell }?.accent ?? model.accent)
+    private func accent(for cell: PhysicalCell?) -> ScimitarKit.RGBColor {
+        model.legend.first { $0.cell == cell }?.accent ?? model.accent
     }
 }
 

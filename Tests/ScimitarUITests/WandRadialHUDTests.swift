@@ -150,6 +150,42 @@ final class WandRadialHUDTests: XCTestCase {
     }
 
     @MainActor
+    func testFoldedHomeButtonsStayReadableEvenUnderDenseIvy() throws {
+        let snapshot = try homeSnapshot(frontmost: .codex)
+        let geometry = WandWheelGeometry(layout: try XCTUnwrap(snapshot.wandRadialLayout))
+        let model = ModeHUDViewModel(source: .wand, appIconProvider: NoRadialIconProvider())
+        model.apply(snapshot)
+        model.wandNatureTrail = true
+        // A solid black canopy is a deliberately worse overlap than any
+        // real leaf. It must cover the wheel but leave every outer icon lit.
+        let mask = try XCTUnwrap(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8,
+            bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        mask.setFillColor(CGColor(gray: 0, alpha: 1))
+        mask.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        let wheel = WandRadialWheel(model: model, reduceMotion: true, usesNativeGlass: false,
+                                    canopyPreview: try XCTUnwrap(mask.makeImage()))
+        let renderer = ImageRenderer(content: wheel.environment(\.colorScheme, .dark))
+        renderer.scale = 1
+        let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+        let center = geometry.center
+        func light(_ x: Int, _ y: Int) -> CGFloat {
+            guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { return 0 }
+            return min(color.redComponent, color.greenComponent, color.blueComponent)
+        }
+        XCTAssertLessThan(light(Int(center.x), Int(center.y)), 0.05)
+        XCTAssertFalse(geometry.layout.outer.isEmpty)
+        for index in geometry.layout.outer.indices {
+            let point = WandWheelGeometry.bandMiddle(of: geometry.fanOut(at: index).wedge(at: 0))
+            let x = Int(center.x + point.x), y = Int(center.y + point.y)
+            var bright = 0
+            for i in x-10...x+10 {
+                for j in y-10...y+10 where light(i, j) > 0.8 { bright += 1 }
+            }
+            XCTAssertGreaterThan(bright, 6, "Missing icon on \(geometry.layout.outer[index].cell)")
+        }
+    }
+
+    @MainActor
     func testIvyIsDecorativeAndStopsOnHideOrReducedMotion() throws {
         let missing = WandIvyView(art: nil)
         XCTAssertNil(missing.garden.sublayers)

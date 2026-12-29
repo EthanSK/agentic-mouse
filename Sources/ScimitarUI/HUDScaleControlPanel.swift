@@ -164,20 +164,28 @@ final class HUDScaleHoverCoordinator {
     }
 
     func refresh() {
+        guard !registrations.isEmpty else { return }
         let pointer = NSEvent.mouseLocation
-        registrations = registrations.filter { _, registration in
+        var stale = false
+        for registration in registrations.values {
             guard let hudPanel = registration.hudPanel,
                   let controlPanel = registration.controlPanel
-            else { return false }
+            else { stale = true; continue }
             hudPanel.updateWandHit(at:pointer)
+            // Every pointer event still updates the Wand's real hit region.
+            // Order the control only on entry/exit, not on every report
+            // from a rapid circle over any display.
             let isHovered = hudPanel.isVisible
                 && (hudPanel.frame.insetBy(dx:-12,dy:-12).contains(pointer) || controlPanel.frame.insetBy(dx:-6,dy:-6).contains(pointer))
+            guard controlPanel.isVisible != isHovered else { continue }
             if isHovered {
                 controlPanel.orderFrontRegardless()
             } else {
                 controlPanel.orderOut(nil)
             }
-            return true
+        }
+        if stale {
+            registrations = registrations.filter { $0.value.hudPanel != nil && $0.value.controlPanel != nil }
         }
     }
 }

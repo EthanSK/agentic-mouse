@@ -36,6 +36,47 @@ final class WandPersistentControlTests:XCTestCase {
         control.handle(.init(.park,id:id,sequence:3))
     }
     func operate(){control.handle(.init(.press,id:UUID().uuidString))}
+    func testOrdinaryContextRepliesDoNotResolveTheFrontmostApp() {
+        var lookups = 0
+        target.resolveFrontmostApp = {
+            lookups += 1
+            return FrontmostAppModeContext(target: .vsCode, displayName: "Editor", bundleIdentifier: nil)
+        }
+        select(.clipboardWheelControl)
+        operate()
+        lookups = 0
+        for _ in 0..<416 {
+            XCTAssertNil(control.selectedReviewMode)
+            XCTAssertNil(control.reviewMode)
+        }
+        XCTAssertEqual(lookups, 0)
+    }
+
+    func testEachFocusUsesOneLivePageForValidationAndDrawing() {
+        let hud = RecordingModeHUDPresenter()
+        let menu = ModePickerCoordinator(lease: WandModeLease(), hud: hud,
+            scheduler: ManualTickScheduler(), log: Log(category: "test", sink: NullLogSink()))
+        var resolves = 0, available = true
+        menu.resolveWandHomeSnapshot = {
+            resolves += 1
+            return DefaultMapLegend.snapshot(source: .wand, frontmostAppContext: nil)
+        }
+        menu.resolveFrontmostApp = {
+            FrontmostAppModeContext(target: available ? .vsCode : .chrome, displayName: "Editor", bundleIdentifier: nil)
+        }
+        menu.enterWandHome(source: .wand, pointerFocus: .init(cell: .switchApp))
+        let initial = resolves
+        menu.setPointerFocus(.init(cell: .wandReviewChanges))
+        XCTAssertEqual(resolves, initial + 1)
+        XCTAssertEqual(hud.snapshots.last?.pointerFocus?.cell, .wandReviewChanges)
+        XCTAssertEqual(hud.snapshots.last?.wandRadialLayout?.contains(.wandReviewChanges), true)
+        available = false
+        menu.setPointerFocus(.init(cell: .wandReviewChanges, pullX: 0.1))
+        XCTAssertEqual(resolves, initial + 2)
+        XCTAssertEqual(hud.snapshots.last?.pointerFocus?.cell, .switchApp)
+        XCTAssertEqual(hud.snapshots.last?.wandRadialLayout?.contains(.wandReviewChanges), false)
+    }
+
     func testParkedHandwritingHandsOffOnceOnlyOnSuccess() {
         select(.wandHandwriting, unheld:true)
         XCTAssertTrue(clicks.isEmpty)
