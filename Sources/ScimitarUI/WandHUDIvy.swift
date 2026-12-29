@@ -104,33 +104,51 @@ final class WandIvyGrowth: @unchecked Sendable {
 struct WandHomeScenes: Sendable {
     static let installed = Bundle.main.url(forResource: "Realivy", withExtension: "png")
         .flatMap { WandHomeScenes(url: $0) }
-    private let tiles: [PhysicalCell: CGImage]
+    private let tiles: [PhysicalCell: (full: CGImage, close: CGImage)]
 
     init?(url: URL) {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let atlas = CGImageSourceCreateImageAtIndex(source, 0,
                     [kCGImageSourceShouldCacheImmediately: true] as CFDictionary),
               atlas.width == atlas.height, atlas.width >= 1024 else { return nil }
-        let cells: [PhysicalCell] = [
-            .clipboardWheelControl, PhysicalCell(rawValue: 7)!, .wandSpace, .youtubeScrubWheelControl,
-            .modeExit, .keysModeEntry, .modePickerEntry, .frontmostAppModeSelector,
-            .wandLevels, .wandHandwriting, .wandPlayPause, .wandCodexNewChat, .switchApp
+        // Ethan wants less detail behind each title. Frame one quieter part
+        // of each scene, keeping its own colours and its identifying shape.
+        // The left edge, top edge and square side are fractions of that tile.
+        let cells: [(cell: PhysicalCell, left: CGFloat, top: CGFloat, side: CGFloat)] = [
+            (.clipboardWheelControl, 0.28, 0.01, 0.54), // paired towers
+            (PhysicalCell(rawValue: 7)!, 0.25, 0.03, 0.61), // arch over the path
+            (.wandSpace, 0.21, 0.33, 0.57), // crescent sandbank
+            (.youtubeScrubWheelControl, 0.36, 0.18, 0.60), // reflected sunset
+            (.modeExit, 0.29, 0.18, 0.58), // light between the cliffs
+            (.keysModeEntry, 0.19, 0.22, 0.62), // stepping stones
+            (.modePickerEntry, 0.19, 0.37, 0.62), // water and lilac reflections
+            (.frontmostAppModeSelector, 0.23, 0.09, 0.62), // sunlit summit
+            (.wandLevels, 0.09, 0.18, 0.56), // dune ridges
+            (.wandHandwriting, 0.07, 0.30, 0.63), // silver river bend
+            (.wandPlayPause, 0.13, 0.21, 0.74), // twin falls
+            (.wandCodexNewChat, 0.16, 0.20, 0.64), // island and turquoise shallows
+            (.switchApp, 0.23, 0.22, 0.60) // quiet inlet
         ]
-        var images: [PhysicalCell: CGImage] = [:]
-        for (index, cell) in cells.enumerated() {
+        var images: [PhysicalCell: (full: CGImage, close: CGImage)] = [:]
+        for (index, framing) in cells.enumerated() {
             let x = index % 4, y = index / 4
             let bounds = CGRect(x: x * atlas.width / 4 + 2, y: y * atlas.height / 4 + 2,
                                 width: atlas.width / 4 - 4, height: atlas.height / 4 - 4)
             guard let tile = atlas.cropping(to: bounds) else { return nil }
-            images[cell] = tile
+            // Crop both views of the decoded atlas once, never during aim.
+            let side = (bounds.width * framing.side).rounded()
+            let rect = CGRect(x: (bounds.width * framing.left).rounded(), y: (bounds.height * framing.top).rounded(),
+                              width: side, height: side)
+            guard let close = tile.cropping(to: rect) else { return nil }
+            images[framing.cell] = (tile, close)
         }
         tiles = images
     }
 
-    func scene(for cell: PhysicalCell, in layout: WandRadialLayout) -> CGImage? {
+    func scene(for cell: PhysicalCell, in layout: WandRadialLayout, calm: Bool = false) -> CGImage? {
         guard layout.center == .switchApp, layout.ring.contains(.clipboardWheelControl),
               cell == layout.center || layout.ring.contains(cell) else { return nil }
-        return tiles[cell]
+        return calm ? tiles[cell]?.close : tiles[cell]?.full
     }
 }
 

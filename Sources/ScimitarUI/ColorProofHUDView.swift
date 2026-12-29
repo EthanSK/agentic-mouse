@@ -66,7 +66,11 @@ final class ModeHUDViewModel: ObservableObject {
     @Published var wandTrailIntensity = 0
     @Published var smoothHUDSelection = false
     @Published var wandNatureTrail = false
-    var wandTrailEffects: Bool { wandTrailIntensity > 0 }
+    @Published var calmHUDScenes = false
+    // Ethan wants one way to stop decorative motion while keeping his settings.
+    // This is only the Receiver's current instruction. The panel never saves it.
+    @Published var hudAnimations = true
+    var wandTrailEffects: Bool { hudAnimations && wandTrailIntensity > 0 }
     /// Continuous centre angle of the outlined ring card. It is unwrapped
     /// against the previous one so a move between the last and first card
     /// slides the short way round instead of unwinding the whole wheel. It is
@@ -678,6 +682,10 @@ struct ModeHUDView: View {
                 problemBanner(problem)
             }
             WandRadialWheel(model: model, reduceMotion: reduceMotion, usesNativeGlass: usesNativeGlass)
+                // Retire active springs and Core Animation layers at the switch.
+                // Keep the open panel, current focus, held input and hit geometry.
+                .id(model.hudAnimations)
+                .transaction { if !model.hudAnimations { $0.disablesAnimations = true; $0.animation = nil } }
             wandFeedback
         }
         .padding(.vertical, WandWheelMetrics.panelPadding)
@@ -890,7 +898,7 @@ struct ModeHUDView: View {
         return ZStack {
             shape.fill(Color(red: 0.045, green: 0.06, blue: 0.09).opacity(0.86))
             shape.fill(ink.color.opacity(0.14))
-            WandMotifBackdrop(content: .pill(motif, ink: ink, clip: clip, quiet: 0.4, beats: beats), live: usesNativeGlass)
+            WandMotifBackdrop(content: .pill(motif, ink: ink, clip: clip, quiet: 0.4, beats: beats), live: usesNativeGlass && model.hudAnimations)
             shape.strokeBorder(ink.color.opacity(0.5), lineWidth: 1)
         }
     }

@@ -45,6 +45,7 @@ struct WandRadialWheel: View {
     var body: some View {
         let start = WandHUDTiming.active?.startWheel()
         let geometry = geometry
+        let reduceMotion = self.reduceMotion || !model.hudAnimations
         let plan = WandWheelPlan.plan(
             for: geometry,
             cards: Dictionary(model.legend.map {
@@ -58,7 +59,7 @@ struct WandRadialWheel: View {
         let drawsCenter = plan.center != nil && (geometry.layout.center.map { item(for: $0) != nil } ?? false)
         let drawnRing = geometry.layout.ring.indices.filter { item(for: geometry.layout.ring[$0]) != nil && $0 < plan.ring.count }
         let drawnOuter = geometry.layout.outer.indices.filter { item(for: geometry.layout.outer[$0].cell) != nil }
-        let lifted = model.pointerFocus.flatMap { geometry.slot(for: $0.cell) }
+        let lifted = model.hudAnimations ? model.pointerFocus.flatMap { geometry.slot(for: $0.cell) } : nil
         let open = WandFanOut.openParent(focus: model.pointerFocus?.cell, isActive: model.isActive, in: geometry.layout)
         let glass = WandCardGlass.isOn(native: usesNativeGlass, reduceTransparency: reduceTransparency,
                                        increasedContrast: contrast == .increased)
@@ -111,7 +112,7 @@ struct WandRadialWheel: View {
                                text: card.text, wheelCenter: geometry.center, artworkFrame: geometry.centerBounds,
                                reduceMotion: reduceMotion, liveMotif: usesNativeGlass, isGlass: glass,
                                header: center == .switchApp ? Self.versionLabel(model.appVersion) : nil,
-                               landscape: landscapes?.scene(for: center, in: geometry.layout))
+                               landscape: landscapes?.scene(for: center, in: geometry.layout, calm: model.calmHUDScenes))
                     .wandCardLift(WandCardLift.pose(for: .center, lifted: lifted == .center, in: geometry),
                                   reduceMotion: reduceMotion)
                     .zIndex(lifted == .center ? 1 : 0)
@@ -123,7 +124,7 @@ struct WandRadialWheel: View {
                                    text: plan.ring[index].text, wheelCenter: geometry.center,
                                    artworkFrame: geometry.bounds(at: index),
                                    reduceMotion: reduceMotion, liveMotif: usesNativeGlass, isGlass: glass,
-                                   landscape: landscapes?.scene(for: cell, in: geometry.layout))
+                                   landscape: landscapes?.scene(for: cell, in: geometry.layout, calm: model.calmHUDScenes))
                         .wandCardLift(WandCardLift.pose(for: .ring(index), lifted: lifted == .ring(index), in: geometry),
                                       reduceMotion: reduceMotion)
                         .zIndex(lifted == .ring(index) ? 1 : 0)
@@ -393,7 +394,7 @@ struct WandCardLook: Equatable {
         wandUsesNewColors = model.wandUsesNewColors
         selected = model.selection?.cell == cell
         reviewSelected = model.wandReviewSelection == cell
-        hovered = model.isActive && model.pointerFocus?.cell == cell
+        hovered = model.hudAnimations && model.isActive && model.pointerFocus?.cell == cell
         wandShowingFollowUps = model.wandShowingFollowUps
         wandShowsTouchHint = model.wandShowsTouchHint
         icon = model.appIcons[cell]
@@ -868,6 +869,7 @@ private struct WandRadialFocusLayer: View {
                     WandRadialFocusOutline(
                         focus: focus,
                         smooth: model.smoothHUDSelection,
+                        glow: model.hudAnimations,
                         rests: model.wandOutlineRests,
                         isFar: model.wandOutlineIsFar,
                         onCenter: slot == .center,
@@ -880,7 +882,7 @@ private struct WandRadialFocusLayer: View {
                 }
                 // Rides with the lifted card it outlines, on its own angle
                 // so a slide round the ring carries the lift with it.
-                .wandCardLift(WandCardLift.pose(for: slot, lifted: true, in: geometry, angle: model.wandFocusAngle),
+                .wandCardLift(WandCardLift.pose(for: slot, lifted: model.hudAnimations, in: geometry, angle: model.wandFocusAngle),
                               reduceMotion: reduceMotion)
             }
             // The same lean times the powder's speed. Keep it above the
@@ -992,6 +994,7 @@ struct WandLivePull<Content: View>: View {
 private struct WandRadialFocusOutline: View {
     let focus: ModeHUDPointerFocus
     let smooth: Bool
+    let glow: Bool
     /// How many times a leaning outline has come to rest in place.
     let rests: Int
     /// This move is straight between the centre and an outer card.
@@ -1014,7 +1017,7 @@ private struct WandRadialFocusOutline: View {
                     .stroke(navigationGradient, style: navigationStyle)
                     .wandNavigationMotion(focus: focus, rests: rests, far: isFar, reduceMotion: reduceMotion)
             }
-            .shadow(color: Color.white.opacity(0.75), radius: 6)
+            .shadow(color: glow ? Color.white.opacity(0.75) : .clear, radius: glow ? 6 : 0)
         }
     }
 
@@ -1082,13 +1085,14 @@ private struct WandRadialFocusOutline: View {
                 // Listening: the HUD button is held and wand motion adjusts this card.
                 morph(pullX: 0, pullY: 0)
                     .fill(accent.opacity(WandAdjustListeningStyle.fillOpacity))
-                    .shadow(color: accent.opacity(0.9), radius: WandAdjustListeningStyle.glowRadius)
+                    .shadow(color: glow ? accent.opacity(0.9) : .clear, radius: glow ? WandAdjustListeningStyle.glowRadius : 0)
                     .transition(.opacity)
             }
             morph(pullX: 0, pullY: 0)
                 .stroke(gradient, style: ratchetStyle(adjustment))
                 .animation(WandAdjustRingStyle.notchAnimation(reduceMotion: reduceMotion), value: adjustment.netSteps)
-                .shadow(color: accent.opacity(adjustment.isHeld ? 0.9 : 0.5), radius: adjustment.isHeld ? 9 : 4)
+                .shadow(color: glow ? accent.opacity(adjustment.isHeld ? 0.9 : 0.5) : .clear,
+                        radius: glow ? (adjustment.isHeld ? 9 : 4) : 0)
             ForEach(arrows, id: \.horizontal) { pair in
                 // Where a card has two axes, one pair fades into the other
                 // instead of hopping across the card.

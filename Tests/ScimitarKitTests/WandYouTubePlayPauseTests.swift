@@ -153,6 +153,35 @@ final class WandYouTubePlayPauseTests: XCTestCase {
 
 /// The Wand Receiver's Debug switch for the colours, on the existing channel.
 final class WandHUDAppearanceTests: XCTestCase {
+    func testHUDAnimationsMasterNeverRewritesIndependentSettings() throws {
+        let base = #"{"command":"agentic_mouse_wand_control","version":1,"phase":"appearance","newColors":true,"aimPercent":125,"smoothHUDSelection":true,"calmHUDScenes":true,"natureTrail":true,"trailIntensity":3"#
+        let original = WandHUDAppearanceCommand(newColors: true, aimPercent: 125, trailIntensity: 3,
+            smoothHUDSelection: true, natureTrail: true, calmHUDScenes: true)
+        XCTAssertEqual(try decode(base + "}"), original)
+        XCTAssertEqual(try decode(base + #","hudAnimations":true}"#), original)
+        XCTAssertEqual(try decode(base + #","hudAnimations":false}"#),
+            .init(newColors: true, aimPercent: 125, trailIntensity: 3, smoothHUDSelection: true,
+                  natureTrail: true, calmHUDScenes: true, hudAnimations: false))
+        for invalid in ["1", "0", "null", #""false""#] {
+            XCTAssertThrowsError(try decode(base + #","hudAnimations":"# + invalid + "}"))
+        }
+    }
+
+    func testCalmerScenesRequireABooleanAndOldReceiversKeepTheirFullPictures() throws {
+        let prefix = #"{"command":"agentic_mouse_wand_control","version":1,"phase":"appearance","newColors":true,"aimPercent":125,"natureTrail":true"#
+        let old = WandHUDAppearanceCommand(newColors: true, aimPercent: 125, natureTrail: true)
+        XCTAssertEqual(try decode(prefix + "}"), old)
+        XCTAssertEqual(try decode(prefix + #","calmHUDScenes":false}"#), old)
+        XCTAssertEqual(try decode(prefix + #","calmHUDScenes":true}"#),
+                       .init(newColors: true, aimPercent: 125, natureTrail: true, calmHUDScenes: true))
+        for invalid in ["1", "0", "null", #""true""#] {
+            XCTAssertThrowsError(try decode(prefix + #","calmHUDScenes":"# + invalid + "}"))
+        }
+        let independent = try XCTUnwrap(decode(#"{"command":"agentic_mouse_wand_control","version":1,"phase":"appearance","newColors":false,"calmHUDScenes":true}"#))
+        XCTAssertTrue(independent.calmHUDScenes)
+        XCTAssertFalse(independent.natureTrail)
+    }
+
     func testNatureDecorationIsOptInAndIndependentOfNavigation() throws {
         let base = #"{"command":"agentic_mouse_wand_control","version":1,"phase":"appearance","newColors":true,"aimPercent":125,"trailIntensity":3,"smoothHUDSelection":true"#
         let prefix = base + #","natureTrail":"#

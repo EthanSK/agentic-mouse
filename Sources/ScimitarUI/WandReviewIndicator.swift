@@ -60,6 +60,7 @@ public final class WandReviewIndicator {
     /// The selected review mode is kept while an overlay covers it.
     private var reviewMode:String?
     private var creatingChat=false
+    private var hudAnimations=true
     private var repeatKeysHint=false
     private var placementAnchor: WandHUDPlacement.Anchor?
     private var screenProvider:()->NSScreen? = {NSScreen.main}
@@ -67,6 +68,14 @@ public final class WandReviewIndicator {
     public init() {}
     init(screenProvider:@escaping ()->NSScreen?,present:@escaping (NSPanel)->Void) {
         self.screenProvider=screenProvider;self.present=present
+    }
+    public func setWandAnimations(_ enabled: Bool) {
+        guard hudAnimations != enabled else { return }
+        hudAnimations = enabled
+        // Change an existing reminder in place without showing or moving a panel.
+        guard let hosting else { return }
+        let prior = hosting.rootView
+        hosting.rootView = WandReviewIndicatorView(content: prior.content, maximumWidth: prior.maximumWidth, live: enabled)
     }
     public func update(mode:String?) {
         reviewMode = mode.flatMap { ["changes","files"].contains($0) ? $0 : nil }
@@ -99,7 +108,7 @@ public final class WandReviewIndicator {
         // Never wider than the visible screen, so placement can keep it on it.
         let maximumWidth=max(1,screen.visibleFrame.width-24)
         let frame=indicatorFrame(on:screen,size:WandReviewIndicatorView.size(for:content,maximumWidth:maximumWidth))
-        let rootView=WandReviewIndicatorView(content:content,maximumWidth:maximumWidth,live:true)
+        let rootView=WandReviewIndicatorView(content:content,maximumWidth:maximumWidth,live:hudAnimations)
         if let panel {
             // Same panel and anchor: swapping content keeps the pill's
             // centre; only the review reminder needs extra height.

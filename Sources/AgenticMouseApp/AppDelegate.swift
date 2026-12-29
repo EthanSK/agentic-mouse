@@ -109,6 +109,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var wandMovable = true
     private var smoothHUDSelection = false
     private var wandNatureTrail = false
+    private var calmHUDScenes = false
+    private var hudAnimations = true
     private var vsCodeModeGestureClassifiers: [MouseSource: VSCodeModeGestureClassifier] = [:]
     private let vsCodeNavigationPreferences = VSCodeNavigationPreferences()
     private var stageWheelInFlight: [MouseSource: UUID] = [:]
@@ -1091,6 +1093,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         modeHUDPresenters[.wand]?.setWandMovable(wandMovable)
         modeHUDPresenters[.wand]?.setSmoothHUDSelection(smoothHUDSelection)
         modeHUDPresenters[.wand]?.setWandNatureTrail(wandNatureTrail)
+        modeHUDPresenters[.wand]?.setCalmHUDScenes(calmHUDScenes)
+        modeHUDPresenters[.wand]?.setWandAnimations(hudAnimations)
     }
 
     /// The Wand Receiver's Debug switch is the one saved setting. It tells this
@@ -3722,6 +3726,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     // Before the gesture packets: they share one name, and
                     // this one is a setting that must not renew a held button.
                     if let command = try WandHUDAppearanceCommand.decodeIfPresent(data) {
+                        self.hudAnimations = command.hudAnimations
+                        self.modeHUDPresenters[.wand]?.setWandAnimations(command.hudAnimations)
+                        self.wandReviewIndicator.setWandAnimations(command.hudAnimations)
                         self.setWandUsesNewColors(command.newColors)
                         self.wandMovable = command.movable
                         self.modeHUDPresenters[.wand]?.setWandMovable(command.movable)
@@ -3733,6 +3740,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         self.wandPersistentController?.keepFollowUpsOpen = command.keepFollowUpsOpen
                         self.smoothHUDSelection = command.smoothHUDSelection
                         self.modeHUDPresenters[.wand]?.setSmoothHUDSelection(command.smoothHUDSelection)
+                        self.calmHUDScenes = command.calmHUDScenes
+                        self.modeHUDPresenters[.wand]?.setCalmHUDScenes(command.calmHUDScenes)
                         self.wandNatureTrail = command.natureTrail
                         self.modeHUDPresenters[.wand]?.setWandNatureTrail(command.natureTrail)
                         self.modeHUDPresenters[.wand]?.setWandShowingFollowUps(self.wandPersistentController?.showingFollowUps == true)

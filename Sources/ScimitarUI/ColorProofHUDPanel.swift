@@ -155,6 +155,18 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
         model.smoothHUDSelection = enabled
     }
 
+    public func setWandAnimations(_ enabled: Bool) {
+        guard source == .wand, model.hudAnimations != enabled else { return }
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { model.hudAnimations = enabled }
+    }
+
+    public func setCalmHUDScenes(_ enabled: Bool) {
+        guard source == .wand, model.calmHUDScenes != enabled else { return }
+        model.calmHUDScenes = enabled
+    }
+
     public func setWandNatureTrail(_ enabled: Bool) {
         guard source == .wand, model.wandNatureTrail != enabled else { return }
         // Decode once on enabling the effect, away from the input lane.

@@ -1700,6 +1700,51 @@ final class WandFinalVisualQATests: XCTestCase {
     }
 
     @MainActor
+    func testHUDAnimationsOffKeepsTheHeldCardLiveAndRestoresIndependentChoices() throws {
+        let model = ModeHUDViewModel(source: .wand)
+        model.wandTrailIntensity = 2
+        model.smoothHUDSelection = true
+        model.wandNatureTrail = true
+        model.calmHUDScenes = true
+        var home = page(.codex)
+        let card = PhysicalCell.youtubeScrubWheelControl
+        home.pointerFocus = .init(cell: card, adjustment: .init(pull: 0.65, netSteps: 1,
+            sentSteps: 1, lastStepWasUp: true, isHorizontal: true))
+        model.apply(home)
+        let aim = try XCTUnwrap(model.pointerFocus)
+        let layout = try XCTUnwrap(model.wandRadialLayout)
+        let original = WandCardLook(model, cell: card)
+        XCTAssertTrue(original.hovered)
+        XCTAssertTrue(model.wandTrailEffects)
+        model.hudAnimations = false
+        XCTAssertFalse(WandCardLook(model, cell: card).hovered)
+        XCTAssertFalse(model.wandTrailEffects)
+        XCTAssertEqual(model.pointerFocus, aim)
+        XCTAssertEqual(model.wandRadialLayout, layout)
+        XCTAssertEqual(WandFanOut.openParent(focus: aim.cell, isActive: true, in: layout), card)
+        let first = try bitmap(ModeHUDView(model: model, usesNativeGlass: false))
+        home.pointerFocus = .init(cell: card, adjustment: .init(pull: -0.8, netSteps: -2,
+            sentSteps: 4, lastStepWasUp: false, isHorizontal: true))
+        model.apply(home)
+        let next = try bitmap(ModeHUDView(model: model, usesNativeGlass: false))
+        XCTAssertNotEqual(first.representation(using: .png, properties: [:]), next.representation(using: .png, properties: [:]))
+        XCTAssertEqual(model.pointerFocus, home.pointerFocus)
+        XCTAssertEqual(model.pointerFocus?.adjustment?.isHeld, true)
+        model.hudAnimations = true
+        XCTAssertEqual(WandCardLook(model, cell: card), original)
+        XCTAssertEqual(model.wandTrailIntensity, 2)
+        XCTAssertTrue(model.smoothHUDSelection && model.wandNatureTrail && model.calmHUDScenes && model.wandTrailEffects)
+        XCTAssertEqual(model.pointerFocus, home.pointerFocus)
+        model.wandTrailIntensity = 0
+        model.hudAnimations = false
+        model.resetAfterHide()
+        model.apply(page(.chrome))
+        XCTAssertFalse(model.hudAnimations)
+        model.hudAnimations = true
+        XCTAssertFalse(model.wandTrailEffects)
+    }
+
+    @MainActor
     func testRealivyHomeUsesTheSameTargetsAndThirteenDistinctLandscapes() throws {
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -1715,9 +1760,25 @@ final class WandFinalVisualQATests: XCTestCase {
             XCTAssertEqual(image.width, image.height)
             XCTAssertGreaterThanOrEqual(image.width, 300)
         }
+        let close = try cells.map { try XCTUnwrap(art.scene(for: $0, in: home, calm: true)) }
+        XCTAssertEqual(Set(close.map { ObjectIdentifier($0) }).count, cells.count)
+        for (index, crop) in close.enumerated() {
+            let cell = cells[index]
+            XCTAssertTrue(crop === art.scene(for: cell, in: home, calm: true))
+            XCTAssertTrue(scenes[index] === art.scene(for: cell, in: home, calm: false))
+            XCTAssertEqual(crop.width, crop.height)
+            XCTAssertLessThan(crop.width, scenes[index].width)
+            XCTAssertGreaterThanOrEqual(crop.width, 160)
+        }
+        for child in home.outer {
+            XCTAssertNil(art.scene(for: child.cell, in: home, calm: true))
+        }
         for child in home.outer { XCTAssertNil(art.scene(for: child.cell, in: home)) }
         let other = WandRadialLayout(center: .modeExit, ring: WandRingOrder.codex)
-        for cell in other.cells { XCTAssertNil(art.scene(for: cell, in: other)) }
+        for cell in other.cells {
+            XCTAssertNil(art.scene(for: cell, in: other))
+            XCTAssertNil(art.scene(for: cell, in: other, calm: true))
+        }
         XCTAssertNil(WandHomeScenes(url: repo.appendingPathComponent("Resources/missing.png")))
         let model = ModeHUDViewModel(source: .wand)
         model.apply(snapshot)
@@ -1728,7 +1789,43 @@ final class WandFinalVisualQATests: XCTestCase {
         let flat = try draw(false)
         let island = try draw(true)
         XCTAssertEqual(island.size, flat.size)
+        model.calmHUDScenes = true
+        let closeUp = try draw(true)
+        XCTAssertEqual(island.size, closeUp.size)
+        XCTAssertNotEqual(closeUp.representation(using: .png, properties: [:]), island.representation(using: .png, properties: [:]))
+        let noNature = try draw(false)
+        XCTAssertEqual(noNature.representation(using: .png, properties: [:]), flat.representation(using: .png, properties: [:]))
+        model.calmHUDScenes = false
+        let detailedAgain = try draw(true)
+        XCTAssertEqual(detailedAgain.representation(using: .png, properties: [:]), island.representation(using: .png, properties: [:]))
         XCTAssertEqual(model.wandRadialLayout, home)
+        if let directory = ProcessInfo.processInfo.environment["WAND_RADIAL_VISUAL_OUTPUT"] {
+            let output = URL(fileURLWithPath: directory)
+            try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+            let context = try XCTUnwrap(CGContext(data: nil, width: 48, height: 16, bitsPerComponent: 8,
+                bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            let ivy = try XCTUnwrap(WandIvyArt(try XCTUnwrap(context.makeImage()),
+                scanURL: repo.appendingPathComponent("Resources/Hedera.jpg")))
+            let canopy = try XCTUnwrap(ivy.canopy(count: home.ring.count))
+            for (name, cell) in [("center", PhysicalCell.switchApp), ("copy", .clipboardWheelControl),
+                                 ("highlight", .youtubeScrubWheelControl)] {
+                var selected = page(.codex)
+                selected.pointerFocus = .init(cell: cell)
+                model.apply(selected)
+                for calm in [false, true] {
+                    model.calmHUDScenes = calm
+                    let proof = try bitmap(WandRadialWheel(model: model, reduceMotion: true,
+                        usesNativeGlass: false, homeScenes: art, canopyPreview: canopy)
+                        .padding(.horizontal, WandWheelMetrics.panelPadding + WandWheelMetrics.sideRoom)
+                        .padding(.vertical, WandWheelMetrics.panelPadding))
+                    let data = try XCTUnwrap(proof.representation(using: .png, properties: [:]))
+                    try data.write(to: output.appendingPathComponent(name + (calm ? "-calm.png" : "-original.png")))
+                }
+            }
+            model.apply(snapshot)
+            model.calmHUDScenes = false
+        }
         let again = try draw(false)
         XCTAssertEqual(flat.representation(using: .png, properties: [:]) == again.representation(using: .png, properties: [:]), true)
         XCTAssertFalse(flat.representation(using: .png, properties: [:]) == island.representation(using: .png, properties: [:]))
