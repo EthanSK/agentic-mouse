@@ -1,73 +1,149 @@
 import AppKit
 import ApplicationServices
+import OSLog
 
-/// Ethan's “chat underneath” is the next chat before Pin/Unpin reorders the
-/// sidebar. Next Thread after the move would start in the new section.
-/// Never guess by screen position or substitute a same-named destination.
-/// — GPT-6.3 Astra
+/// Ethan works upwards through Pinned. Remember the row above before
+/// Codex moves the unpinned chat into another section. — GPT-6.3 Astra
 struct CodexPinNavigation {
     struct Row {
         let button: AXUIElement
         let title: String
         let selected: Bool
+        let list: AXUIElement
+        let nodeID: String?
+
+        init(button: AXUIElement, title: String, selected: Bool, list: AXUIElement, nodeID: String? = nil) {
+            self.button = button
+            self.title = title
+            self.selected = selected
+            self.list = list
+            self.nodeID = nodeID?.isEmpty == false ? nodeID : nil
+        }
+
+        // A shifted row can get a new AX wrapper. Chromium exposes a
+        // node ID in the same window. Never identify a row by title alone.
+        // — GPT-6.3 Astra
+        func matches(_ original: Row) -> Bool {
+            guard title == original.title else { return false }
+            if let id = original.nodeID { return nodeID == id }
+            return button == original.button
+        }
     }
 
-    let window: AXUIElement
-    let source: Row
-    let destination: Row
-    let wasPinned: Bool
+    private static let log = Logger(subsystem: "com.ethan.agentic-mouse", category: "codex-pin-navigation")
+    private let window: AXUIElement
+    private let source: Row
+    private let originalNeighbour: Row?
+    private var wasPinned: Bool { originalNeighbour != nil }
 
-    static func pair(in rows: [Row]) -> (Row, Row)? {
-        guard let index = rows.firstIndex(where: \.selected),
-              index + 1 < rows.count,
-              rows.lastIndex(where: \.selected) == index,
-              !rows[index].title.isEmpty, !rows[index + 1].title.isEmpty,
-              rows.filter({ $0.title == rows[index].title }).count == 1 else { return nil }
-        return (rows[index], rows[index + 1])
+    private static func selection(in rows: [Row]) -> Row? {
+        guard let current = rows.first(where: \.selected), !current.title.isEmpty,
+              rows.filter(\.selected).count == 1,
+              rows.filter({ $0.title == current.title }).count == 1 else { return nil }
+        return current
+    }
+
+    /// Pinned and Recents are adjacent AXContentLists. Flattening both
+    /// let the last pin lead straight into Recents. Found and fixed by
+    /// GPT-6.3 Astra.
+    private static func neighbour(of current: Row, in rows: [Row], unpinning: Bool) -> Row? {
+        let section = rows.filter { $0.list == current.list }
+        guard section.count > 1, let index = section.firstIndex(where: \.selected) else { return nil }
+        // Going up from the first pin wraps to the last remaining pin.
+        let row: Row
+        if unpinning {
+            row = section[index == 0 ? section.count - 1 : index - 1]
+        } else {
+            row = section[index + 1 < section.count ? index + 1 : index - 1]
+        }
+        return row.title.isEmpty ? nil : row
+    }
+
+    static func plan(window: AXUIElement, rows: [Row], pinned: Bool) -> Self? {
+        guard let current = selection(in: rows) else { return nil }
+        // When pinning from Recents, wait for the new position in Pinned.
+        let neighbour = pinned ? neighbour(of: current, in: rows, unpinning: true) : nil
+        guard !pinned || neighbour != nil else { return nil }
+        return Self(window: window, source: current, originalNeighbour: neighbour)
     }
 
     static func capture(pid: pid_t) -> CodexPinNavigation? {
         let deadline = ProcessInfo.processInfo.systemUptime + 0.18
         guard let window = focusedWindow(pid),
               let rows = rows(in: window, deadline: deadline),
-              let (source, destination) = pair(in: rows),
-              let pinned = pinState(source.button), pinState(destination.button) != nil,
-              isSelected(source.button), focusedWindow(pid) == window,
-              ProcessInfo.processInfo.systemUptime < deadline else { return nil }
-        return Self(window: window, source: source, destination: destination, wasPinned: pinned)
+              let current = selection(in: rows),
+              let pinned = pinState(current.button),
+              let plan = plan(window: window, rows: rows, pinned: pinned),
+              plan.originalNeighbour.map({ pinState($0.button) == true }) ?? true,
+              isSelected(current.button), focusedWindow(pid) == window,
+              ProcessInfo.processInfo.systemUptime < deadline else {
+            log.notice("Pin shortcut only: no confirmed sidebar selection or neighbour")
+            return nil
+        }
+        return plan
     }
 
-    func matches(_ rows: [Row], pinned: Bool) -> Bool {
-        guard pinned != wasPinned, rows.filter(\.selected).count == 1,
-              rows.filter({ $0.title == source.title }).count == 1,
-              rows.contains(where: { $0.selected && $0.title == source.title }) else { return false }
-        return rows.contains { !$0.selected && $0.button == destination.button && $0.title == destination.title }
+    func target(in rows: [Row], pinned: Bool) -> Row? {
+        guard pinned != wasPinned, let current = Self.selection(in: rows),
+              current.title == source.title else { return nil }
+        if let originalNeighbour {
+            let matches = rows.filter { $0.matches(originalNeighbour) }
+            guard matches.count == 1, let match = matches.first,
+                  !match.selected, match.list != current.list else { return nil }
+            return match
+        }
+        return Self.neighbour(of: current, in: rows, unpinning: false)
     }
 
-    /// Only the follow-up waits for confirmation. The shortcut is never
-    /// repeated, even when Codex is slow or the sidebar is hidden. — GPT-6.3 Astra
+    /// Wait only for the follow-up. A slow sidebar never causes another
+    /// toggle or a second click. Keep diagnostics free of chat titles. — GPT-6.3 Astra
     func advance(pid: pid_t, allowed: @MainActor () -> Bool) async {
-        let deadline = ProcessInfo.processInfo.systemUptime + 0.65
+        let deadline = ProcessInfo.processInfo.systemUptime + 0.85
         while !Task.isCancelled, ProcessInfo.processInfo.systemUptime < deadline {
             do { try await Task.sleep(for: .milliseconds(45)) } catch { return }
-            guard await allowed(), !Task.isCancelled, Self.focusedWindow(pid) == window,
-                  let rows = Self.rows(in: window, deadline: deadline) else { return }
-            guard let current = rows.first(where: \.selected) else { continue }
-            guard current.title == source.title else { return }
-            guard let pinned = Self.pinState(current.button), pinned != wasPinned else { continue }
-            guard matches(rows, pinned: pinned), Self.pinState(destination.button) != nil else { return }
-            await MainActor.run {
+            guard await allowed(), !Task.isCancelled, Self.focusedWindow(pid) == window else {
+                Self.log.notice("Navigation cancelled: focus or mode changed")
+                return
+            }
+            guard let rows = Self.rows(in: window, deadline: deadline),
+                  let current = Self.selection(in: rows) else { continue }
+            guard current.title == source.title else {
+                Self.log.notice("Navigation cancelled: selection changed")
+                return
+            }
+            guard let pinned = Self.pinState(current.button), pinned != wasPinned,
+                  let destination = target(in: rows, pinned: pinned) else { continue }
+            let pressed = await MainActor.run {
                 guard !Task.isCancelled, allowed(), Self.focusedWindow(pid) == window,
                       Self.isSelected(current.button),
                       Self.value(current.button, "AXTitle") as? String == source.title,
                       let targetWindow = Self.value(destination.button, "AXWindow"), CFEqual(targetWindow, window),
                       Self.value(destination.button, "AXTitle") as? String == destination.title,
+                      destination.nodeID.map({ Self.value(destination.button, "ChromeAXNodeId") as? String == $0 }) ?? true,
                       Self.value(destination.button, "AXEnabled") as? Bool == true,
-                      ProcessInfo.processInfo.systemUptime < deadline else { return }
-                AXUIElementPerformAction(destination.button, kAXPressAction as CFString)
+                      Self.pinState(destination.button) == true,
+                      ProcessInfo.processInfo.systemUptime < deadline else { return false }
+                return AXUIElementPerformAction(destination.button, kAXPressAction as CFString) == .success
             }
+            guard pressed else {
+                Self.log.notice("Navigation skipped: pinned target unavailable")
+                return
+            }
+            for _ in 0..<6 {
+                do { try await Task.sleep(for: .milliseconds(60)) } catch { return }
+                guard await allowed(), Self.focusedWindow(pid) == window else { break }
+                if Self.isSelected(destination.button),
+                   Self.value(destination.button, "AXTitle") as? String == destination.title,
+                      destination.nodeID.map({ Self.value(destination.button, "ChromeAXNodeId") as? String == $0 }) ?? true,
+                   Self.pinState(destination.button) == true {
+                    Self.log.notice("Confirmed selected pinned neighbour")
+                    return
+                }
+            }
+            Self.log.notice("Pinned neighbour pressed, selection unconfirmed")
             return
         }
+        Self.log.notice("No confirmed pin transition and pinned neighbour before timeout")
     }
 
     private static func focusedWindow(_ pid: pid_t) -> AXUIElement? {
@@ -105,8 +181,8 @@ struct CodexPinNavigation {
     /// content and the controls inside each chat. Batch IPC per node to keep
     /// the button responsive even with many pinned chats. — GPT-6.3 Astra
     private static func rows(in window: AXUIElement, deadline: TimeInterval) -> [Row]? {
-        let keys = ["AXSubrole", "AXRole", "AXDOMClassList", "AXTitle", "AXChildren"] as CFArray
-        var pending = [(window, false, false)]
+        let keys = ["AXSubrole", "AXRole", "AXDOMClassList", "AXTitle", "AXChildren", "ChromeAXNodeId"] as CFArray
+        var pending: [(AXUIElement, Bool, AXUIElement?)] = [(window, false, nil)]
         var rows = [Row]()
         var remaining = 1200
         while let (node, navigation, list) = pending.popLast() {
@@ -114,18 +190,19 @@ struct CodexPinNavigation {
             var values: CFArray?
             guard remaining >= 0, ProcessInfo.processInfo.systemUptime < deadline,
                   AXUIElementCopyMultipleAttributeValues(node, keys, [], &values) == .success,
-                  let fields = values as? [Any], fields.count == 5 else { return nil }
+                  let fields = values as? [Any], fields.count == 6 else { return nil }
             let subrole = fields[0] as? String
             if subrole == "AXLandmarkMain" { continue }
             let inNavigation = navigation || subrole == "AXLandmarkNavigation"
-            let inList = list || (inNavigation && subrole == "AXContentList")
-            if inList, fields[1] as? String == "AXButton",
+            let rowList = inNavigation && subrole == "AXContentList" ? node : list
+            if let rowList, fields[1] as? String == "AXButton",
                let classes = fields[2] as? [String], classes.contains("sidebar-item") {
-                rows.append(Row(button: node, title: fields[3] as? String ?? "", selected: classes.contains(emphasis)))
+                rows.append(Row(button: node, title: fields[3] as? String ?? "",
+                                selected: classes.contains(emphasis), list: rowList, nodeID: fields[5] as? String))
                 continue
             }
             for child in (fields[4] as? [AXUIElement] ?? []).reversed() {
-                pending.append((child, inNavigation, inList))
+                pending.append((child, inNavigation, rowList))
             }
         }
         return rows
