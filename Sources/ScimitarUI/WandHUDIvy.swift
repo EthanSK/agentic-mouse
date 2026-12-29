@@ -192,7 +192,7 @@ struct IvyLeaf: Sendable {
     }
 }
 
-/// Bake the stationary leaves and vines. A few loose leaves and three ladybirds
+/// Bake the stationary leaves and vines. Loose leaves and three ladybirds
 /// animate independently, so moving the pointer never repaints the canopy.
 private enum WandIvyCanopy {
     /// One leaf where it grows, turned about its petiole.
@@ -226,16 +226,20 @@ private enum WandIvyCanopy {
     }
     private enum Part { case stalk([CGPoint], vine: Bool), leaf(Leaf) }
 
-    /// Up to thirteen leaves that can move, spread unevenly round the rim and along the dividers.
+    /// Ethan wants wind across the actual HUD. Let neighbouring leaves catch
+    /// the same gust. Keep two depths along each divider, including leaves
+    /// near the hub. Use small independent tiles rather than redrawing the wheel.
     /// Nothing baked may lie over one, or lifting it out would change the still wheel.
     private static func loosen(_ parts: [Part], center: CGFloat, rim: CGFloat) -> [Int] {
         var taken = Set<Int>(), free = [Int](), above = [Part]()
         for i in parts.indices.reversed() {
-            if case let .leaf(leaf) = parts[i], leaf.length >= 14 {
+            if case let .leaf(leaf) = parts[i], leaf.length >= 12 {
                 let x = leaf.root.x - center, y = leaf.root.y - center
-                let outer = hypot(x, y) > rim - 10, places = outer ? 9 : 4
+                let radius = hypot(x, y)
+                let outer = radius > rim - 10, places = outer ? 36 : 12
+                let band = outer ? 0 : radius > rim * 0.70 ? 36 : 48
                 let around = (atan2(x, y) + .pi) / (2 * .pi)
-                let slot = min(places - 1, Int(around * CGFloat(places))) + (outer ? 0 : 9)
+                let slot = min(places - 1, Int(around * CGFloat(places))) + band
                 if !taken.contains(slot), !above.contains(where: { covers($0, leaf) }) {
                     taken.insert(slot)
                     free.append(i)
@@ -400,13 +404,15 @@ private enum WandIvyCanopy {
 ///
 /// It is worked out once, beside the canopy, and becomes one Core Animation timeline for each leaf.
 /// Nothing runs in this process while they play. — Claude Opus 5.6
-private enum WandIvyBreeze {
+enum WandIvyBreeze {
     private struct Puff {
         let at: Double, heading: Double, strength: Double, speed: Double, hold: Double
         /// Where it is strongest, with the rim at 1.
         let over: CGPoint
     }
-    /// Every chapter starts and ends with the whole wheel at rest, so an opening can begin at any.
+    /// Display the first frame in moving air. Never make a short press
+    /// wait for a front to reach the far side or restart it on hover.
+    static let openingLead = 0.4
     static let chapter = 9.0, chapters = 3
     private static let rate = 10, substeps = 6
     // Ethan looks for wind on the HUD itself. Start the travelling front
@@ -439,10 +445,12 @@ private enum WandIvyBreeze {
             return Double(state >> 40) / 16777216
         }
         _ = sample()
-        // Longer leaves are slower, and none swings its tip by more than six points, clear of the words.
+        // Longer leaves respond more slowly. Keep the largest sweeps on the rim, clear of the words.
         let size = min(1, max(0, (Double(length) - 14) / 33))
         let spring = 6.4 - 2.2 * size + 1.1 * sample(), twirl = 4.1 + 1.3 * sample()
-        let damping = 0.13 + 0.08 * sample(), give = min(0.205, 6 / Double(length))
+        let damping = 0.16 + 0.09 * sample()
+        let outer = hypot(root.x, root.y) > rim - 10
+        let give = min(outer ? 0.36 : 0.28, (outer ? 11.0 : 5.5) / Double(length))
         let gusty = (1.7 + sample(), 3.1 + 1.3 * sample(), 2.3 + 1.4 * sample())
         let phase = (2 * Double.pi * sample(), 2 * Double.pi * sample(), 2 * Double.pi * sample())
 
@@ -452,9 +460,9 @@ private enum WandIvyBreeze {
         let felt = puffs.map { book in
             book.map { puff -> (from: Double, power: Double, across: Double, hold: Double) in
                 let way = (x: cos(puff.heading), y: sin(puff.heading))
-                let far = hypot(x / radius - Double(puff.over.x), y / radius - Double(puff.over.y)) / 0.69
-                return (puff.at + (x * way.x + y * way.y + radius) / (puff.speed * 1.25),
-                        puff.strength * (0.20 + 0.80 * exp(-far * far / 2)),
+                let far = hypot(x / radius - Double(puff.over.x), y / radius - Double(puff.over.y)) / 0.86
+                return (puff.at + (x * way.x + y * way.y + radius) / (puff.speed * (puff.at < 0 ? 2.05 : 1.25)),
+                        puff.strength * (0.30 + 0.70 * exp(-far * far / 2)),
                         tip.x * way.y - tip.y * way.x, puff.hold)
             }
         }
@@ -465,8 +473,11 @@ private enum WandIvyBreeze {
         for frame in 0...total {
             let within = frame % frames, clock = Double(within) / Double(rate)
             if within == 0 { swing = 0; swinging = 0; twist = 0; twisting = 0 }
-            let settle = 1 - ease((clock - 8.2) / 0.8)
-            let lean = give * tanh(swing) * settle, roll = 0.55 * tanh(twist) * settle
+            // Vary sheltered spells. A small patch rests while neighbours
+            // continue to move. Ease across the join of consecutive fronts.
+            let shelter = 2.0 + 4.6 * Double(seed % 17) / 16
+            let settle = (1 - ease((clock - 8.6) / 0.4)) * ease((abs(clock - shelter) - 0.32) / 0.48)
+            let lean = give * tanh(swing) * settle, roll = 0.78 * tanh(twist) * settle
             // A leaf at rest holds one pose between two keys, however long the calm lasts.
             let still = abs(lean) * Double(length) < 0.05 && abs(roll) < 0.04
             let time = NSNumber(value: Double(frame) / Double(total))
@@ -490,7 +501,8 @@ private enum WandIvyBreeze {
                 }
                 // Rough air. The three rates never line up, and none of it is felt in the calm.
                 let first = sin(now * gusty.0 + phase.0), second = sin(now * gusty.1 + phase.1)
-                let push = across * (1.3 + 0.5 * first) + along * 0.22 * second
+                // Smaller eddies follow the wind, even on blades aligned with it.
+                let push = across * (1.55 + 0.68 * first) + along * 0.44 * second
                 let flutter = along * 1.5 * sin(now * gusty.2 + phase.2)
                 swinging += (spring * spring * (push - swing) - 2 * damping * spring * swinging) * dt
                 swing += swinging * dt
@@ -671,11 +683,12 @@ final class WandIvyView: NSView {
     }
 
     /// One breeze for the whole wheel, so every leaf shares its clock. Openings
-    /// begin in different air, always at a moment when all the leaves are still.
+    /// begin partway through different gusts.
     private func stir() {
         guard let first = blades.first?.0, first.animation(forKey: "breeze") == nil else { return }
         let now = first.convertTime(CACurrentMediaTime(), from: nil)
         let opening = Double(Int.random(in: 0..<WandIvyBreeze.chapters)) * WandIvyBreeze.chapter
+                    + WandIvyBreeze.openingLead
         for (blade, sway) in blades {
             guard let breeze = sway.copy() as? CAKeyframeAnimation else { continue }
             breeze.beginTime = now

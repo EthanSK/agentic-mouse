@@ -62,6 +62,28 @@ final class WandHUDPlacementTests:XCTestCase {
         XCTAssertEqual(bigger.minX,second.minX)
     }
 
+    func testStationaryOnPadPairIsLocalToTheSamePanelAndPointerSource() {
+        var laptop = WandPanelClicks(), external = WandPanelClicks()
+        let p = NSPoint(x: -1110, y: 750)
+        func tap(_ clicks: inout WandPanelClicks, _ t: Double, _ point: NSPoint, source: Int64 = 10,
+                 held: Double = 0.05, dragged: Bool = false) -> Bool {
+            clicks.down(at: point, time: t, source: source, count: 1)
+            return clicks.resetOnRelease(at: point, time: t + held, moved: dragged)
+        }
+        XCTAssertFalse(tap(&laptop, 1, p))
+        XCTAssertFalse(tap(&external, 1.1, p))
+        XCTAssertTrue(tap(&laptop, 1.2, NSPoint(x: p.x + 3, y: p.y)))
+        XCTAssertFalse(tap(&laptop, 1.3, p), "A third tap cannot reuse the second")
+        XCTAssertFalse(tap(&external, 1.3, p, source: 20))
+        XCTAssertFalse(tap(&laptop, 2, p))
+        XCTAssertFalse(tap(&laptop, 2.2, NSPoint(x: p.x + 5, y: p.y)))
+        XCTAssertFalse(tap(&laptop, 3, p))
+        XCTAssertFalse(tap(&laptop, 3.2, p, held: 0.4))
+        XCTAssertFalse(tap(&laptop, 3.7, p))
+        XCTAssertFalse(tap(&laptop, 3.9, p, dragged: true))
+        XCTAssertFalse(tap(&laptop, 4.1, p))
+    }
+
     @MainActor
     func testWandPanelDragDoesNotFocusOrEmitAnAction() throws {
         let panel = HUDPanel(contentRect:NSRect(x:140,y:160,width:420,height:400))
@@ -75,9 +97,9 @@ final class WandHUDPlacementTests:XCTestCase {
         XCTAssertTrue(panel.ignoresMouseEvents,"Transparent margins leave the desktop its double click")
         panel.updateWandHit(at:NSPoint(x:start.x+90,y:start.y+90))
         XCTAssertFalse(panel.ignoresMouseEvents)
-        func send(_ type:NSEvent.EventType, _ x:Double, _ y:Double, _ n:Int = 1) throws {
+        func send(_ type:NSEvent.EventType, _ x:Double, _ y:Double, _ n:Int = 1, at time:Double = 0) throws {
             let event = try XCTUnwrap(NSEvent.mouseEvent(with:type, location:NSPoint(x:x,y:y),
-                modifierFlags:[],timestamp:0,windowNumber:panel.windowNumber,context:nil,
+                modifierFlags:[],timestamp:time,windowNumber:panel.windowNumber,context:nil,
                 eventNumber:0,clickCount:n,pressure:0))
             panel.sendEvent(event)
         }
@@ -104,6 +126,25 @@ final class WandHUDPlacementTests:XCTestCase {
         try send(.leftMouseDragged,87,90,2)
         try send(.leftMouseUp,90,90,2)
         XCTAssertEqual(drops.last,false,"Dragging back to the start must not count as a reset")
+        // The touch pad sends two single counts. A moving second press
+        // still moves from its original grab point without a reset.
+        drops = []
+        try send(.leftMouseDown,90,90,at:1);try send(.leftMouseUp,90,90,at:1)
+        try send(.leftMouseDown,90,90,at:1.12)
+        XCTAssertTrue(drops.isEmpty)
+        try send(.leftMouseUp,90,90,at:1.22)
+        XCTAssertEqual(drops,[true])
+        let before = panel.frame.origin
+        try send(.leftMouseDown,90,90,at:2);try send(.leftMouseUp,90,90,at:2)
+        try send(.leftMouseDown,90,90,at:2.12)
+        try send(.leftMouseDragged,111,77,at:2.14)
+        try send(.leftMouseUp,90,90,at:2.16)
+        XCTAssertEqual(panel.frame.origin,NSPoint(x:before.x+21,y:before.y-13))
+        XCTAssertEqual(drops,[true,false])
+        try send(.leftMouseDown,90,90,at:3);try send(.leftMouseUp,90,90,at:3)
+        panel.cancelWandGrab()
+        try send(.leftMouseDown,90,90,at:3.12);try send(.leftMouseUp,90,90,at:3.17)
+        XCTAssertEqual(drops,[true,false], "A reused or hidden panel forgets the previous tap")
         XCTAssertFalse(panel.canBecomeKey || panel.canBecomeMain || panel.isVisible)
         panel.onWandDrop = nil
         XCTAssertTrue(panel.ignoresMouseEvents)

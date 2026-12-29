@@ -53,7 +53,7 @@ final class WandIvyPhotoTests: XCTestCase {
         let growth = try XCTUnwrap(art.growth(count: 12))
         XCTAssertTrue(growth === art.growth(count: 12))
         XCTAssertTrue(growth.still === art.canopy(count: 12))
-        XCTAssertTrue((4...13).contains(growth.loose.count), "\(growth.loose.count)")
+        XCTAssertTrue((20...60).contains(growth.loose.count), "\(growth.loose.count)")
 
         let still = growth.still
         let data = try XCTUnwrap(still.dataProvider?.data)
@@ -107,14 +107,14 @@ final class WandIvyPhotoTests: XCTestCase {
                     XCTAssertEqual(key.pose.m42, 0)
                     XCTAssertTrue(CATransform3DIsAffine(key.pose))
                     let lean = Double(key.pose.m12 - key.pose.m21) / 2
-                    XCTAssertLessThan(abs(lean), 0.2)
+                    XCTAssertLessThan(abs(lean), 0.32)
                     if key.time < leaf.breeze.duration / 3, abs(lean) > abs(most) { most = lean; when = key.time }
                 }
                 XCTAssertGreaterThan(longest, 0.4, "Every leaf needs a real rest")
                 peaks.insert(Int(when * 10))
                 if most > 0 { leftward += 1 } else if most < 0 { rightward += 1 }
             }
-            XCTAssertGreaterThan(peaks.count, growth.loose.count / 2)
+            XCTAssertGreaterThan(peaks.count, min(12, growth.loose.count / 2))
             XCTAssertGreaterThan(leftward, 0)
             XCTAssertGreaterThan(rightward, 0)
         }
@@ -124,7 +124,7 @@ final class WandIvyPhotoTests: XCTestCase {
         let art = try makeArt(photos: true)
         for count in [10, 12] {
             let growth = try XCTUnwrap(art.growth(count: count))
-            XCTAssertLessThanOrEqual(growth.loose.count, 13)
+            XCTAssertLessThanOrEqual(growth.loose.count, 60)
             let duration = try XCTUnwrap(growth.loose.first).breeze.duration
             let ticks = Int(duration * 10)
             var angles = [[Double]]()
@@ -137,12 +137,26 @@ final class WandIvyPhotoTests: XCTestCase {
                 }
                 angles.append(swing)
             }
+            let lead = Int(WandIvyBreeze.openingLead * 10)
+            let rim = WandWheelMetrics.outerRadius
+            let mid = WandWheelMetrics.wheelSize / 2
             for opening in stride(from: 0, to: ticks, by: ticks / 3) {
+                let moving = angles.indices.filter { i in
+                    let t = opening + lead
+                    return abs(angles[i][t + 3] - angles[i][t]) >= 3
+                }
+                let outer = moving.filter {
+                    let p = growth.loose[$0].root
+                    return hypot(p.x - mid, p.y - mid) > rim - 6
+                }
+                XCTAssertGreaterThanOrEqual(outer.count, 4)
+                XCTAssertGreaterThanOrEqual(moving.count - outer.count, 3)
+                XCTAssertGreaterThanOrEqual(moving.count, growth.loose.count / 3)
                 XCTAssertTrue(angles.contains { abs($0[opening + 5]) > 3 },
                               "The first gust should be visible in half a second on every opening")
             }
             let visible = (0...ticks - 5).filter { t in
-                angles.contains { abs($0[t + 5] - $0[t]) > 2 }
+                angles.filter { abs($0[t + 5] - $0[t]) > 2 }.count >= 5
             }
             XCTAssertGreaterThan(visible.count, ticks * 4 / 5,
                                 "A whole wheel should not look still between gusts")

@@ -3,6 +3,34 @@ import Combine
 import ScimitarKit
 import SwiftUI
 
+/// On the Wand's touch pad a second D2 press is a native selection drag.
+/// Both downs deliberately carry clickCount 1. Pair only stationary releases
+/// delivered to this same panel, leaving macOS click counts elsewhere alone.
+struct WandPanelClicks {
+    private var tap: (time: TimeInterval, point: CGPoint, source: Int64?)?
+    private var press: (time: TimeInterval, point: CGPoint, source: Int64?, count: Int, repeatTap: Bool)?
+
+    mutating func down(at point: CGPoint, time: TimeInterval, source: Int64?, count: Int) {
+        let follows = tap.map {
+            count == 1 && source == $0.source && time >= $0.time + 0.03 && time <= $0.time + 0.30 &&
+                hypot(point.x - $0.point.x, point.y - $0.point.y) <= 4
+        } ?? false
+        tap = nil
+        press = (time, point, source, count, follows)
+    }
+
+    mutating func resetOnRelease(at point: CGPoint, time: TimeInterval, moved: Bool) -> Bool {
+        defer { press = nil }
+        guard let press, !moved else { return false }
+        if press.count == 2 { return true }
+        guard press.count == 1, time >= press.time, time < press.time + 0.22,
+              hypot(point.x - press.point.x, point.y - press.point.y) <= 4 else { return false }
+        if press.repeatTap { return true }
+        tap = (time, point, press.source)
+        return false
+    }
+}
+
 /// A reference panel that can never steal focus.
 ///
 /// Every one of these is load-bearing:
@@ -61,11 +89,12 @@ final class HUDPanel: NSPanel {
         let hit = frame.contains(pointer) && (wandHit?(CGPoint(x:pointer.x-frame.minX,y:frame.maxY-pointer.y)) ?? true)
         if ignoresMouseEvents == hit { ignoresMouseEvents = !hit }
     }
-    func cancelWandGrab() { grab = nil }
+    func cancelWandGrab() { grab = nil; clicks = WandPanelClicks() }
     var onWandDrop: ((_ reset: Bool) -> Void)? {
-        didSet { ignoresMouseEvents = onWandDrop == nil || wandHit != nil; grab = nil }
+        didSet { ignoresMouseEvents = onWandDrop == nil || wandHit != nil; cancelWandGrab() }
     }
-    private var grab: (offset: NSPoint, origin: NSPoint, reset: Bool, moved: Bool)?
+    private var clicks = WandPanelClicks()
+    private var grab: (offset: NSPoint, origin: NSPoint, moved: Bool)?
     var movingWand: Bool { grab != nil }
     override func sendEvent(_ event: NSEvent) {
         guard let finish = onWandDrop else { super.sendEvent(event); return }
@@ -73,7 +102,10 @@ final class HUDPanel: NSPanel {
         case .leftMouseDown:
             // The second press may be the start of a tap-then-hold drag.
             // Ethan only wants a reset after a stationary double-click.
-            grab = (event.locationInWindow, frame.origin, event.clickCount == 2, false)
+            clicks.down(at: convertPoint(toScreen: event.locationInWindow), time: event.timestamp,
+                        source: event.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID),
+                        count: event.clickCount)
+            grab = (event.locationInWindow, frame.origin, false)
         case .leftMouseDragged:
             guard let grab else { return }
             let p = convertPoint(toScreen: event.locationInWindow)
@@ -85,8 +117,15 @@ final class HUDPanel: NSPanel {
         case .leftMouseUp:
             let completed = grab
             grab = nil
-            if let completed, completed.moved || completed.reset { finish(!completed.moved) }
+            if let completed {
+                let reset = clicks.resetOnRelease(at: convertPoint(toScreen: event.locationInWindow),
+                                                  time: event.timestamp, moved: completed.moved)
+                if completed.moved || reset { finish(reset) }
+            }
             updateWandHit(at:NSEvent.mouseLocation)
+        case .rightMouseDown, .otherMouseDown:
+            clicks = WandPanelClicks()
+            super.sendEvent(event)
         default: super.sendEvent(event)
         }
     }
