@@ -97,6 +97,45 @@ final class WandCardLiftTests: XCTestCase {
         XCTAssertNotNil(WandCardLift.animation(reduceMotion: false))
     }
 
+    @MainActor
+    func testTextHaloKeepsItsInkAndSoftEdgeWithoutChangingLayout() throws {
+        for dark in [false, true] {
+            let ink: Color = dark ? .black : .white
+            let row = HStack {
+                Image(systemName: "arrow.left.and.right")
+                Text("YouTube −5s")
+            }
+            .font(.system(size: 20, weight: .semibold, design: .rounded))
+            .foregroundStyle(ink)
+            .fixedSize()
+            let halo = row.modifier(WandCardTextHalo(foregroundIsDark: dark, landscape: !dark))
+            for scale: CGFloat in [1, 2] {
+                let plain = ImageRenderer(content: row.padding(12))
+                let lit = ImageRenderer(content: halo.padding(12))
+                plain.scale = scale
+                lit.scale = scale
+                let before = NSBitmapImageRep(cgImage: try XCTUnwrap(plain.cgImage))
+                let after = NSBitmapImageRep(cgImage: try XCTUnwrap(lit.cgImage))
+                XCTAssertEqual(before.pixelsWide, after.pixelsWide)
+                XCTAssertEqual(before.pixelsHigh, after.pixelsHigh)
+                var solid = 0
+                var edge = 0
+                for x in 0..<after.pixelsWide {
+                    for y in 0..<after.pixelsHigh {
+                        guard let pixel = after.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                              let original = before.colorAt(x: x, y: y) else { continue }
+                        if original.alphaComponent > 0.95, pixel.alphaComponent > 0.95,
+                           (dark ? pixel.redComponent < 0.2 : pixel.redComponent > 0.8) { solid += 1 }
+                        if original.alphaComponent == 0, pixel.alphaComponent > 0.1,
+                           (dark ? pixel.redComponent > 0.8 : pixel.redComponent < 0.2) { edge += 1 }
+                    }
+                }
+                XCTAssertGreaterThan(solid, 100)
+                XCTAssertGreaterThan(edge, 100)
+            }
+        }
+    }
+
     func testTheHaloContrastsWithItsText() {
         XCTAssertEqual(WandCardTextHalo.haloColor(foregroundIsDark: false), .black, "white card text gets a dark outline")
         XCTAssertEqual(WandCardTextHalo.haloColor(foregroundIsDark: true), .white, "selected review text is black")

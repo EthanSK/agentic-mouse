@@ -107,5 +107,12 @@ struct WandCardTextHalo: ViewModifier {
         content
             .shadow(color: halo.opacity(landscape ? 1 : foregroundIsDark ? 0.5 : 0.7), radius: landscape ? 1.1 : 0.8)
             .shadow(color: halo.opacity(landscape ? 0.83 : foregroundIsDark ? 0.25 : 0.4), radius: landscape ? 3.0 : 2.5)
+            // Ethan saw the whole HUD fall behind while aiming. Composite
+            // both shadows with the glyph run, so lifting the card above
+            // native glass moves one small surface per run. Leave room for
+            // the blur, then cancel the inset before measuring the card.
+            .padding(10)
+            .drawingGroup()
+            .padding(-10)
     }
 }
