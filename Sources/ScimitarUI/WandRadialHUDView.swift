@@ -565,15 +565,11 @@ private struct WandRadialCard: View {
                     .position(x: artworkFrame.midX, y: artworkFrame.midY)
                     .clipShape(picture)
                     .accessibilityHidden(true)
-                // Keep local light at the edges and hold contrast under the
-                // title. The hue is in the landscape itself.
-                picture.fill(RadialGradient(colors: [.black.opacity(0.66), .black.opacity(0.51),
-                                                       .black.opacity(0.15)],
-                     center: UnitPoint(x: artworkFrame.midX / (2 * wheelCenter.x),
-                                       y: artworkFrame.midY / (2 * wheelCenter.y)),
-                     startRadius: 18, endRadius: max(artworkFrame.width, artworkFrame.height) * 0.58))
+                // Ethan wants each scene's own light and colour. Keep
+                // contrast local to the lettering and its arrow. The app
+                // icon stays sharp beside the title without tinting the photo.
             }
-            if let icon {
+            if let icon, scene == nil {
                 Image(nsImage: icon)
                     .resizable()
                     .interpolation(.high)
@@ -585,7 +581,7 @@ private struct WandRadialCard: View {
                     .contrast(1.08)
                     .blur(radius: ModeHUDAppBackdropMetrics.blurRadius)
                     .clipShape(picture)
-                    .opacity(scene != nil ? 0.53 : (glass ? WandCardGlass.action.middle : 1))
+                    .opacity(glass ? WandCardGlass.action.middle : 1)
                 picture.fill(Color.black.opacity(0.28))
                 picture.fill(fill.opacity(0.18))
             }
@@ -705,7 +701,7 @@ private struct WandRadialCard: View {
             }
         }
         .foregroundStyle(foreground)
-        .modifier(WandCardTextHalo(foregroundIsDark: foregroundIsDark))
+        .modifier(WandCardTextHalo(foregroundIsDark: foregroundIsDark, landscape: landscape != nil))
         .scaleEffect(1 + (grown - 1) * amount)
         .rotationEffect(.radians(text.rotation * Double(amount)))
         .position(x: wheelCenter.x + from.x + (to.x - from.x) * amount,
@@ -726,14 +722,14 @@ private struct WandRadialCard: View {
                     .minimumScaleFactor(0.8)
                     .frame(width: room)
                     .foregroundStyle(foreground.opacity(0.85))
-                    .modifier(WandCardTextHalo(foregroundIsDark: foregroundIsDark))
+                    .modifier(WandCardTextHalo(foregroundIsDark: foregroundIsDark, landscape: landscape != nil))
                     .position(x: wheelCenter.x, y: wheelCenter.y + y)
             }
             if reviewSelected, let lock = text.lock {
                 Image(systemName: "lock.fill")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(foreground)
-                    .modifier(WandCardTextHalo(foregroundIsDark: foregroundIsDark))
+                    .modifier(WandCardTextHalo(foregroundIsDark: foregroundIsDark, landscape: landscape != nil))
                     .rotationEffect(.radians(text.rotation))
                     .position(drawn(lock, in: text))
             }
@@ -743,7 +739,7 @@ private struct WandRadialCard: View {
                     .lineLimit(1)
                     .fixedSize()
                     .foregroundStyle(foreground)
-                    .modifier(WandCardTextHalo(foregroundIsDark: foregroundIsDark))
+                    .modifier(WandCardTextHalo(foregroundIsDark: foregroundIsDark, landscape: landscape != nil))
                     .rotationEffect(.radians(text.rotation))
                     .position(drawn(line.center, in: text))
             }
@@ -761,7 +757,7 @@ private struct WandRadialCard: View {
             }
             .frame(width: text.label.room)
             .foregroundStyle(foreground.opacity(text.labelStyle == .caption ? 0.82 : 1))
-            .modifier(WandCardTextHalo(foregroundIsDark: foregroundIsDark))
+            .modifier(WandCardTextHalo(foregroundIsDark: foregroundIsDark, landscape: landscape != nil))
             .opacity(showsTouchHint ? 0 : 1)
             .rotationEffect(.radians(text.rotation))
             .position(drawn(text.label.center, in: text))

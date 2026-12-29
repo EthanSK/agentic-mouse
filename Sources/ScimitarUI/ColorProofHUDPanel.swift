@@ -19,6 +19,12 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
 
     public var onCloseRequested:(()->Void)?
     private var panels: [ObjectIdentifier: PanelInstance] = [:]
+    // A quick repeat reuses the measured SwiftUI hosts on the same screens.
+    // The brief cache contains no active selection and owns no hover targets.
+    private var parked: [ObjectIdentifier: PanelInstance] = [:]
+    private var retireParked: DispatchWorkItem?
+    static let warmWindow: TimeInterval = 5
+    var parkedWandPanelCount: Int { parked.count }
     private let model: ModeHUDViewModel
     private let source: MouseSource
     private let configuration: AppConfiguration.HUDConfiguration
@@ -90,6 +96,7 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
     }
 
     deinit {
+        retireParked?.cancel()
         delayedScreenReconcileWorkItem?.cancel()
         delayedSpaceReattachWorkItem?.cancel()
         screenshotRecoveryWorkItem?.cancel()
@@ -250,9 +257,34 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
         delayedSpaceReattachWorkItem?.cancel()
         screenshotRecoveryWorkItem?.cancel()
         if source == .wand { touchHint.clear() }
+        // Hide before resetting the live model. A hidden order-out must
+        // not draw the closing page again or keep its animations running.
+        if source == .wand, !panels.isEmpty, model.isActive {
+            clearParked()
+            for instance in panels.values {
+                HUDScaleHoverCoordinator.shared.unregister(hudPanel: instance.panel)
+                instance.panel.onWandDrop = nil
+                instance.panel.orderOut(nil)
+                instance.hostingView.isHidden = true
+            }
+            parked = panels
+            panels.removeAll()
+            wandPlacementAnchor = nil
+            resetAnchors.removeAll()
+            let work = DispatchWorkItem { [weak self] in self?.clearParked() }
+            retireParked = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.warmWindow, execute: work)
+        } else {
+            discardPanels()
+        }
         model.resetAfterHide()
-        discardPanels()
         displayScope = .target
+    }
+
+    func clearParked() {
+        retireParked?.cancel()
+        retireParked = nil
+        parked.removeAll()
     }
 
     public func reattachToCurrentSpaces() {
@@ -318,6 +350,7 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
     }
 
     @objc private func screenParametersDidChange(_ notification: Notification) {
+        clearParked()
         wandPlacementAnchor = nil
         resetAnchors.removeAll()
         guard isVisible else { return }
@@ -326,6 +359,7 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
     }
 
     @objc private func activeSpaceDidChange(_ notification: Notification) {
+        clearParked()
         DispatchQueue.main.async { [weak self] in
             guard let self, self.model.isActive else { return }
             // Preserve healthy panels during the native Space transition.
@@ -369,12 +403,36 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
     /// a persistent all-display legend.
     private func scheduleSettledScreenReconciliation() {
         delayedScreenReconcileWorkItem?.cancel()
+        // The Wand can have a full wheel on several displays. AppKit's
+        // fittingSize and setFrame(display: true) otherwise redraw every
+        // one half a second into an ordinary hold, even on a stable desk.
+        let displays = source == .wand ? targetScreens().map(ScreenGeometry.init) : []
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.isVisible else { return }
+            if !displays.isEmpty, self.panels.count == displays.count,
+               self.targetScreens().map(ScreenGeometry.init) == displays,
+               displays.allSatisfy({ display in
+                   guard let item = self.panels[display.key] else { return false }
+                   return item.panel.isVisible && self.panelIsOnActiveSpace(item.panel)
+               }) { return }
             self.reconcilePanels(show: true)
         }
         delayedScreenReconcileWorkItem = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+    }
+
+    private struct ScreenGeometry: Equatable {
+        let key: ObjectIdentifier
+        let frame: NSRect
+        let visible: NSRect
+        let scale: CGFloat
+
+        init(_ screen: NSScreen) {
+            key = ObjectIdentifier(screen)
+            frame = screen.frame
+            visible = screen.visibleFrame
+            scale = screen.backingScaleFactor
+        }
     }
 
     private func reconcilePanels(show: Bool) {
@@ -396,6 +454,7 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
             position(instance, on: screen)
             if show { instance.panel.showWithControl(instance.scaleControlPanel) }
         }
+        if retireParked != nil { clearParked() }
     }
 
     @discardableResult
@@ -420,6 +479,15 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
     private func ensurePanel(for screen: NSScreen) -> PanelInstance {
         let key = ObjectIdentifier(screen)
         if let existing = panels[key] { return existing }
+        if source == .wand, model.isActive, let cached = parked.removeValue(forKey: key) {
+            cached.hostingView.setScale(CGFloat(scaleStore.scale))
+            installDrop(on: cached.panel)
+            applyPanelAppearance(to: cached.panel)
+            cached.hostingView.isHidden = false
+            HUDScaleHoverCoordinator.shared.register(hudPanel: cached.panel, controlPanel: cached.scaleControlPanel)
+            panels[key] = cached
+            return cached
+        }
 
         let hosting = ScaledHUDHostingView(
             rootView: ModeHUDView(model: model),

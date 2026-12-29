@@ -158,6 +158,25 @@ public final class WandPersistentController {
         var navigation:WandRadialNavigator?
         var passiveNavigation=false
         var overMomentaryCard=false
+        // A fresh press owns the selected 2× immediately. Crossing it on
+        // the way to Play/Pause still works. On that reach, capture only
+        // after a qualified hold settles, never on the first crossing.
+        var ownsMomentaryCard=false
+        var momentarySample: TimeInterval?
+        var restingAt: WandAngularOffset?
+        var restingSamples=0
+
+        mutating func trackMomentaryRest() {
+            guard overMomentaryCard, qualified else {
+                restingAt=nil;restingSamples=0;return
+            }
+            if let rest=restingAt, hypot(last.x-rest.x,last.y-rest.y) < 0.12 {
+                restingSamples += 1
+                if restingSamples >= 2 { ownsMomentaryCard=true }
+            } else {
+                restingAt=last;restingSamples=0
+            }
+        }
         var qualified=false
         var directional:WandDirectionalAdjustment?
         let cell:PhysicalCell
@@ -185,7 +204,7 @@ public final class WandPersistentController {
         var held:Bool { !passiveNavigation }
         var aimEscapeAxis: WandAdjustAxis? {
             if adjusting { return control?.wandAxis ?? .horizontal }
-            return directional?.cell == .youtubeScrubWheelControl ? .horizontal : nil
+            return nil
         }
     }
     /// The selected (dotted) card. Nothing is pressed while it waits.
@@ -298,6 +317,10 @@ public final class WandPersistentController {
         onContext?(false)
     }
     public func handle(_ command:WandPersistentCommand) {
+        handle(command, received: clock.now)
+    }
+
+    public func handle(_ command:WandPersistentCommand, received:TimeInterval) {
         guard allowed() else {reset(reason:.systemSleep);return}
         if ownsHUD && !target.isActive {ownsHUD=false;clearGesture();if pinnedReviewCell == nil && !screenshotInteractionActive {scheduler.stop()}}
         defer {onContext?(isOpen)}
@@ -475,6 +498,20 @@ public final class WandPersistentController {
             if command.phase == .press, target.isWandHome, selectedReviewMode != nil, let pinned=pinnedReviewCell {selected=pinned}
             guard command.phase == .navigate else {
                 armed=nil
+                if target.setWandHeldCard(selected,at:clock.now) {
+                    var current=Hold(id:command.id,sequence:command.sequence,received:clock.now,
+                                     navigation:nil,cell:selected,pageGeneration:target.pageGeneration)
+                    current.overMomentaryCard=true;current.ownsMomentaryCard=true
+                    current.legacy=true;hold=current
+                    break
+                }
+                if target.isWandHome, selected == .youtubeScrubWheelControl {
+                    var current=Hold(id:command.id,sequence:command.sequence,received:clock.now,
+                                     navigation:nil,cell:selected,pageGeneration:target.pageGeneration)
+                    current.directional=WandDirectionalAdjustment(cell:selected,home:true,page:target.page)
+                    current.legacy=true;hold=current
+                    break
+                }
                 // Operating the outlined card like a held mouse button: a
                 // wheel card adjusts and Switch App chooses with motion.
                 if target.isWandHome, selected == .switchApp {
@@ -533,6 +570,7 @@ public final class WandPersistentController {
                             navigation:WandRadialNavigator(layout:target.wandRadialLayout,start:selected),
                             cell:selected,pageGeneration:target.pageGeneration)
             if selected != .wandSpeed {aiming.overMomentaryCard=target.setWandHeldCard(selected,at:clock.now)}
+            aiming.ownsMomentaryCard = !opening && (aiming.overMomentaryCard || (target.isWandHome && selected == .wandSpeed))
             hold=aiming
         case .qualify:
             guard var current=hold, current.held, current.id == command.id, command.sequence > current.sequence else { return }
@@ -541,6 +579,7 @@ public final class WandPersistentController {
             if selected == .wandSpeed, current.navigation != nil {
                 current.overMomentaryCard=target.setWandHeldCard(selected,at:clock.now)
             }
+            if current.overMomentaryCard { current.momentarySample=received }
             // A held Switch App chooser opens the system switcher once the
             // hold qualifies; an aiming hold just keeps its heartbeat.
             if current.adjusting, current.control == nil, !current.pressed, target.isWandHome,
@@ -554,12 +593,25 @@ public final class WandPersistentController {
             if current.cell.wandReviewMode != nil && !target.wandRadialLayout.contains(current.cell) {
                 hold=nil;target.setPointerFocus(.init(cell:target.wandRadialLayout.center ?? .switchApp));return
             }
+            // The Receiver can be silent when the hand is still. A pause
+            // on 2× also counts as settling, without a timer or a delayed
+            // press. Use socket time so a slow redraw never locks a sweep.
+            if current.overMomentaryCard, current.qualified, let prior=current.momentarySample,
+               command.sequence-current.sequence == 1, (0.16...1).contains(received-prior) {
+                current.ownsMomentaryCard=true
+            }
             let dx=command.offset.x-current.last.x,dy=command.offset.y-current.last.y
             current.sequence=command.sequence;current.last=command.offset;current.received=clock.now
+            // While 2× is down, consume movement and renew its heartbeat
+            // without steering. Nothing is replayed on lift or recontact.
+            if current.ownsMomentaryCard {
+                hold=current
+                return
+            }
             // If the system switcher hasn't started, a predominantly vertical
             // stroke can still aim out of the centre. Never cancel an active
             // switch or steal an already committed slider/seek step.
-            if current.navigation == nil, !current.legacy, !current.pressed, !current.fromDotted,
+            if current.navigation == nil, !current.qualified, !current.legacy, !current.pressed, !current.fromDotted,
                current.sentSteps == 0, let axis = current.aimEscapeAxis {
                 let along = axis == .horizontal ? command.offset.x : command.offset.y
                 let across = axis == .horizontal ? command.offset.y : command.offset.x
@@ -603,6 +655,8 @@ public final class WandPersistentController {
                 current.navigation=nav;selected=nav.focusedCell
                 if current.held {
                     current.overMomentaryCard=target.setWandHeldCard(selected == .wandSpeed && !current.qualified ? nil : selected,at:clock.now)
+                    current.momentarySample=current.overMomentaryCard ? received : nil
+                    current.trackMomentaryRest()
                 }
                 target.setPointerFocus(armedPresentation(nav.pointerFocus))
             } else if current.adjusting, current.control == nil {
@@ -650,7 +704,14 @@ public final class WandPersistentController {
         case .park, .release:
             guard let current=hold,current.id == command.id,command.sequence > current.sequence else {return}
             hold=nil;lastFinished=current.id
-            endHold(current)
+            if current.legacy, current.directional != nil {
+                // Centre-button operation has no separate choose packet.
+                // Only its explicit no-travel release means one rewind.
+                if command.phase == .release, current.sentSteps == 0,
+                   target.pageGeneration == current.pageGeneration, target.isWandHome {
+                    use(current.cell,tap:true)
+                } else {keepOutline(after:current.cell,generation:current.pageGeneration)}
+            } else {endHold(current)}
         case .open, .appSpecific, .activate, .choose, .dismiss, .exitReview, .toggleReview:break
         }
         if !target.isActive {ownsHUD=false;clearGesture();if pinnedReviewCell == nil && concealedUntil == nil && !screenshotInteractionActive {scheduler.stop()}}
@@ -884,7 +945,10 @@ public final class WandPersistentController {
         // as this mode, so closing here would switch it straight off again.
         // Draw to Text hands the pointer to the writing pad even on a
         // parked HUD. Never leave both surfaces listening for the next press.
-        let stayOpen = keepFollowUpsOpen && cell.wandAwaitsNextAction
+        // Ethan repeats YouTube's five-second jump after the opening
+        // release. Physical slot 6 on a child page can mean another action.
+        let stayOpen = (target.isWandHome && cell == .youtubeScrubWheelControl)
+            || (keepFollowUpsOpen && cell.wandAwaitsNextAction)
         if (closesHUD && !stayOpen) || cell == .wandHandwriting, cell != .wandSpeed, target.wandAccepted(cell) {
             conceal()
             // This closes like a double click, so the next open starts at home.

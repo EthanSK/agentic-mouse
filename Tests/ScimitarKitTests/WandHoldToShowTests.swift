@@ -179,6 +179,149 @@ final class WandHoldToShowTests: XCTestCase {
         }
     }
 
+    func testFreshHoldOwnsTheBoostUntilReleaseAtHomeAndInChrome() {
+        for home in [true, false] {
+            var phases: [ModePickerCommand.Phase] = []
+            target.onAppSpecificInput = { _, app, cell, phase, _ in
+                XCTAssertEqual(app, .chrome)
+                XCTAssertEqual(cell, ChromeModeAction.holdYouTubeDoubleSpeed.cell)
+                phases.append(phase)
+                return true
+            }
+            releaseHold(home ? holdFromClosed() : holdCurrentApp())
+            let speed = home ? PhysicalCell.wandSpeed : ChromeModeAction.holdYouTubeDoubleSpeed.cell
+            hoverAim(at: speed)
+            let id = hold()
+            control.handle(.init(.motion, id:id, sequence:1, x:30, y:15))
+            XCTAssertEqual(control.focusedCell, speed)
+            control.handle(.init(.qualify, id:id, sequence:2))
+            for n in 3...9 {
+                clock.advance(by:0.35)
+                control.handle(.init(.motion, id:id, sequence:n, x:n%2 == 0 ? 40 : -40, y:Double(n)*7))
+                tick.fire()
+                XCTAssertEqual(control.focusedCell, speed)
+                XCTAssertEqual(phases,[.press])
+            }
+            releaseHold(id,sequence:10)
+            control.handle(.init(.motion,id:id,sequence:11,x:50))
+            control.handle(.init(.release,id:id,sequence:12))
+            XCTAssertEqual(phases,[.press,.release])
+            XCTAssertTrue(homeActions.isEmpty)
+            XCTAssertEqual(control.focusedCell,speed)
+            hoverAim(at:.wandYouTubePlayPause)
+            XCTAssertEqual(phases,[.press,.release])
+            control.reset()
+        }
+    }
+
+    func testSteeringIntoTwoTimesThenRestingKeepsThatHoldOnIt() {
+        var phases: [ModePickerCommand.Phase] = []
+        target.onAppSpecificInput = { _,_,_,phase,_ in phases.append(phase);return true }
+        let id = holdFromClosed()
+        control.handle(.init(.qualify,id:id,sequence:1))
+        let point = WandRadialNavigator.restingPosition(of:.wandSpeed,in:target.wandRadialLayout)
+        aim(id,at:.wandSpeed,sequence:2)
+        for n in 3...5 {
+            control.handle(.init(.motion,id:id,sequence:n,x:point.x+0.01,y:point.y))
+        }
+        control.handle(.init(.motion,id:id,sequence:6,x:-40))
+        XCTAssertEqual(control.focusedCell,.wandSpeed)
+        XCTAssertEqual(phases,[.press])
+        // A lost park ends on the terminal, without an extra click.
+        control.handle(.init(.choose,id:nextID("choose")))
+        XCTAssertEqual(phases,[.press,.release])
+        XCTAssertTrue(homeActions.isEmpty)
+    }
+
+    func testAnActualPauseOnTwoTimesCapturesItWithoutAnyMotionPackets() {
+        var phases: [ModePickerCommand.Phase] = []
+        target.onAppSpecificInput = { _,_,_,phase,_ in phases.append(phase);return true }
+        let id = holdFromClosed()
+        control.handle(.init(.qualify,id:id,sequence:1))
+        aim(id,at:.wandSpeed,sequence:2)
+        XCTAssertEqual(phases,[.press])
+        clock.advance(by:0.25)
+        control.handle(.init(.motion,id:id,sequence:3,x:-40))
+        XCTAssertEqual(control.focusedCell,.wandSpeed)
+        releaseHold(id)
+        XCTAssertEqual(phases,[.press,.release])
+    }
+
+    func testAStalledMainQueueDoesNotTurnTraversalIntoAPauseOnTwoTimes() {
+        let id = holdFromClosed()
+        control.handle(.init(.qualify,id:id,sequence:1))
+        aim(id,at:.wandSpeed,sequence:2)
+        let received = clock.now+0.027
+        clock.advance(by:0.35)
+        let goal = WandRadialNavigator.restingPosition(of:.wandYouTubePlayPause,in:target.wandRadialLayout)
+        control.handle(.init(.motion,id:id,sequence:3,x:goal.x,y:goal.y), received:received)
+        XCTAssertEqual(control.focusedCell,.wandYouTubePlayPause)
+    }
+
+    func testLegacyCentreHoldReleasesTheBoostOnAQuickRepressAndDismiss() {
+        var phases: [ModePickerCommand.Phase] = []
+        target.onAppSpecificInput = { _,_,_,phase,_ in phases.append(phase);return true }
+        releaseHold(holdFromClosed())
+        hoverAim(at:.wandSpeed)
+        let first=nextID("press"), second=nextID("press")
+        control.handle(.init(.press,id:first))
+        control.handle(.init(.motion,id:first,sequence:1,x:15,y:-11))
+        control.handle(.init(.press,id:second))
+        control.handle(.init(.release,id:first,sequence:2))
+        XCTAssertEqual(phases,[.press,.release,.press])
+        XCTAssertEqual(control.focusedCell,.wandSpeed)
+        control.handle(.init(.dismiss,id:nextID("dismiss")))
+        XCTAssertEqual(phases,[.press,.release,.press,.release])
+        XCTAssertTrue(homeActions.isEmpty)
+    }
+
+    func testYouTubeStaysOnReleaseSkipsBothWaysAndNeverRewindsAfterAScrub() {
+        var steps: [WandDirectionalStep] = []
+        control.onDirectionalStep = { steps.append($0); return true }
+        let opening = holdFromClosed()
+        aim(opening,at:.youtubeScrubWheelControl)
+        releaseHold(opening)
+        XCTAssertTrue(control.isOpen)
+        for count in 1...3 {
+            XCTAssertEqual(control.focusedCell,.youtubeScrubWheelControl)
+            XCTAssertEqual(homeActions,Array(repeating:.youtubeScrubWheelControl,count:count))
+            hoverAim(at:.youtubeScrubWheelControl)
+            clock.advance(by:0.52)
+            tap(hold())
+        }
+        hoverAim(at:.youtubeScrubWheelControl)
+        let id = hold()
+        control.handle(.init(.qualify,id:id,sequence:1))
+        control.handle(.init(.motion,id:id,sequence:2,y:22))
+        XCTAssertEqual(control.focusedCell,.youtubeScrubWheelControl)
+        control.handle(.init(.motion,id:id,sequence:3,x:7,y:22))
+        control.handle(.init(.motion,id:id,sequence:4,x:0,y:22))
+        releaseHold(id)
+        XCTAssertEqual(steps,[.seek(true),.seek(false)])
+        let legacy = nextID("press")
+        control.handle(.init(.press,id:legacy))
+        control.handle(.init(.motion,id:legacy,sequence:1,x:-7,y:30))
+        control.handle(.init(.release,id:legacy,sequence:2))
+        XCTAssertEqual(steps,[.seek(true),.seek(false),.seek(false)])
+        XCTAssertEqual(homeActions,Array(repeating:.youtubeScrubWheelControl,count:4))
+        XCTAssertEqual(control.focusedCell,.youtubeScrubWheelControl)
+        XCTAssertTrue(control.isOpen)
+    }
+
+    func testAQualifiedSliderConsumesCrosswiseMovementEvenBeforeTheFirstStep() {
+        openUtilities()
+        let zoom = WheelChordControl.zoom.utilityCell!
+        hoverAim(at:zoom)
+        let id = hold()
+        control.handle(.init(.qualify,id:id,sequence:1))
+        control.handle(.init(.motion,id:id,sequence:2,x:23))
+        XCTAssertEqual(control.focusedCell,zoom)
+        control.handle(.init(.motion,id:id,sequence:3,x:-12,y:7))
+        releaseHold(id)
+        XCTAssertEqual(wheelReleases,[.zoom])
+        XCTAssertEqual(adjustSteps.count,1)
+    }
+
     // MARK: Receiver-shaped helpers
 
     private func nextID(_ phase: String) -> String { counter += 1; return "\(phase)-\(counter)-wand" }

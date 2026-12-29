@@ -10,9 +10,10 @@ final class WandReceiverReleaseContractTests: XCTestCase {
             let fixture = Fixture()
             fixture.select(cell)
             XCTAssertEqual(fixture.actions, [cell])
-            // Ethan (2026-12-23): the hold that opened the HUD acts, then closes it.
-            XCTAssertFalse(fixture.control.isOpen)
-            XCTAssertEqual(fixture.contexts.last, false, "the receiver ends its own HUD session from this")
+            // Rewind is repeatable. Only it stays open after the initial release.
+            let repeats = cell == .youtubeScrubWheelControl
+            XCTAssertEqual(fixture.control.isOpen, repeats)
+            XCTAssertEqual(fixture.contexts.last, repeats, "the receiver follows this context")
             fixture.chooseAgain()
             XCTAssertEqual(fixture.actions, [cell], "a repeated terminal command never acts twice")
         }

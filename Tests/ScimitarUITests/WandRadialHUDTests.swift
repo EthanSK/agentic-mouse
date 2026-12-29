@@ -46,6 +46,14 @@ final class WandRadialHUDTests: XCTestCase {
         return try XCTUnwrap(hud.snapshots.last)
     }
 
+    func testHomeYouTubeShowsTheLeftRightScrubArrow() throws {
+        let home = try homeSnapshot(frontmost: .chrome)
+        let item = try XCTUnwrap(home.legend.first { $0.cell == .youtubeScrubWheelControl })
+        let entry = WandRadialWheel.entry(for: item, in: try XCTUnwrap(home.wandRadialLayout))
+        XCTAssertEqual(entry.icons.first?.motion, .leftRight)
+        XCTAssertEqual(WandCardIcon.symbol(for: .leftRight), "arrow.left.and.right")
+    }
+
     private func select(_ coordinator: ModePickerCoordinator, _ raw: Int) {
         let cell = PhysicalCell(rawValue: raw)!
         coordinator.handle(.init(action: .select, source: .wand, physicalCell: cell, phase: .press))

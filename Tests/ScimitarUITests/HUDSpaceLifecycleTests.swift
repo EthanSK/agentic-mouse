@@ -416,6 +416,39 @@ final class HUDSpaceLifecycleTests: VisibleHUDTestCase {
         panel.close()
     }
 
+    func testWandQuickRepeatReusesHostsButHiddenWindowsDoNotReceiveMovement() async throws {
+        let baseline = visibleHUDPanels()
+        let space = NotificationCenter()
+        let presenter = AppKitModeHUDPresenter(source:.wand,workspaceNotificationCenter:space)
+        defer { presenter.hide(); presenter.clearParked() }
+        presenter.setWandMovable(true)
+        let snap = DefaultMapLegend.snapshot(source:.wand)
+        XCTAssertTrue(snap.isActive)
+        presenter.show(snap)
+        await waitForMainQueueTurns()
+        let original = visibleHUDPanels().subtracting(baseline)
+        XCTAssertFalse(original.isEmpty)
+        presenter.hide()
+        XCTAssertTrue(presenter.movableWindowNumbers.isEmpty)
+        XCTAssertFalse(presenter.isVisible)
+        XCTAssertEqual(presenter.parkedWandPanelCount,original.count)
+        presenter.setWandMovable(false)
+        presenter.show(snap)
+        await waitForMainQueueTurns()
+        XCTAssertEqual(visibleHUDPanels().subtracting(baseline),original)
+        XCTAssertTrue(presenter.movableWindowNumbers.isEmpty)
+        XCTAssertEqual(presenter.parkedWandPanelCount,0)
+        presenter.hide()
+        space.post(name:NSWorkspace.activeSpaceDidChangeNotification,object:nil)
+        XCTAssertEqual(presenter.parkedWandPanelCount,0)
+        XCTAssertFalse(presenter.isVisible)
+        presenter.show(snap)
+        presenter.hide()
+        NotificationCenter.default.post(name:NSApplication.didChangeScreenParametersNotification,object:nil)
+        XCTAssertEqual(presenter.parkedWandPanelCount,0)
+        XCTAssertLessThanOrEqual(AppKitModeHUDPresenter.warmWindow,5)
+    }
+
     private func visibleHUDPanels() -> Set<ObjectIdentifier> {
         Set(NSApplication.shared.windows.compactMap { window in
             guard let panel = window as? HUDPanel, panel.isVisible else { return nil }

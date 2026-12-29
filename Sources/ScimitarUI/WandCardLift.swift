@@ -96,6 +96,7 @@ extension View {
 struct WandCardTextHalo: ViewModifier {
     /// True for black text on a selected review card or bright mode tile. — GPT-6.1 Sol
     let foregroundIsDark: Bool
+    var landscape = false
 
     static func haloColor(foregroundIsDark: Bool) -> Color {
         foregroundIsDark ? .white : .black
@@ -104,7 +105,7 @@ struct WandCardTextHalo: ViewModifier {
     func body(content: Content) -> some View {
         let halo = Self.haloColor(foregroundIsDark: foregroundIsDark)
         content
-            .shadow(color: halo.opacity(foregroundIsDark ? 0.5 : 0.7), radius: 0.8)
-            .shadow(color: halo.opacity(foregroundIsDark ? 0.25 : 0.4), radius: 2.5)
+            .shadow(color: halo.opacity(landscape ? 1 : foregroundIsDark ? 0.5 : 0.7), radius: landscape ? 1.1 : 0.8)
+            .shadow(color: halo.opacity(landscape ? 0.83 : foregroundIsDark ? 0.25 : 0.4), radius: landscape ? 3.0 : 2.5)
     }
 }

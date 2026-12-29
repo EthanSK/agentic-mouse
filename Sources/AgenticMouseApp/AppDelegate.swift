@@ -3729,7 +3729,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                     if let command = try WandPersistentCommand.decodeIfPresent(data) {
                         WandHUDTiming.active?.command(received: inputTime)
-                        self.wandPersistentController?.handle(command)
+                        self.wandPersistentController?.handle(command, received: inputTime)
                         // After the action itself, so the hint never delays it.
                         self.modeHUDPresenters[.wand]?.wandWasUsed()
                         return

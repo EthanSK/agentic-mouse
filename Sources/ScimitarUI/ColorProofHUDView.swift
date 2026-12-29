@@ -220,7 +220,7 @@ final class ModeHUDViewModel: ObservableObject {
         wandFocusAngle = target + turns * 2 * .pi
     }
 
-    /// Hidden panels are discarded, but this model outlives them. Forget the
+    /// A quick repeat may reuse the same panel and model. Forget the
     /// last session's outline and snapshot so a later problem banner or the
     /// next open can never render or diff against a stale page.
     func resetAfterHide() {
