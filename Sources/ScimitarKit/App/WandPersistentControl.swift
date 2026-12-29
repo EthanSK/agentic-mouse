@@ -432,8 +432,18 @@ public final class WandPersistentController {
             return
         }
         if command.phase == .appSpecific {
+            // Ethan wants Home to change into Current app in place. Cancel
+            // the old aim without choosing its last card. Release Command
+            // if we already sent it, but never click a pending wheel card.
+            let onHome = isOpen && target.isWandHome
+            if let old = hold {
+                lastFinished = old.id
+                if onHome && old.pressed && old.control == nil && old.cell == .switchApp {
+                    releasePress(old)
+                }
+            }
             clearGesture()
-            if target.isActive {target.exit(reason:.userRequested)}
+            if target.isActive && !onHome {target.exit(reason:.userRequested)}
             target.handle(.init(action:.openAppSpecific,source:.wand,physicalCell:.frontmostAppModeSelector,phase:.press),inputTime:clock.now)
             ownsHUD=target.isActive
             selected=WandSelectionController.startCell(for:target.page)
@@ -626,7 +636,7 @@ public final class WandPersistentController {
                 let steps=direction.move(dx:dx,dy:dy)
                 current.directional=direction
                 for step in steps {
-                    // A failed action must not be reinterpreted as a rewind.
+                    // A failed action must not be reinterpreted as a click.
                     current.sentSteps += 1
                     current.netSteps += step.positive ? 1 : -1
                     current.lastStepWasUp = !step.positive
@@ -706,7 +716,7 @@ public final class WandPersistentController {
             hold=nil;lastFinished=current.id
             if current.legacy, current.directional != nil {
                 // Centre-button operation has no separate choose packet.
-                // Only its explicit no-travel release means one rewind.
+                // Only its explicit no-travel release toggles playback.
                 if command.phase == .release, current.sentSteps == 0,
                    target.pageGeneration == current.pageGeneration, target.isWandHome {
                     use(current.cell,tap:true)
@@ -790,7 +800,11 @@ public final class WandPersistentController {
         if current.legacy, current.adjusting || current.control != nil {
             // A mouse-button-held operation ends with its own release; the HUD stays.
             releasePress(current)
-            keepOutline(after:current.cell,generation:current.pageGeneration)
+            if current.control != nil, current.sentSteps > 0 {
+                finishAdjustment(current)
+            } else {
+                keepOutline(after:current.cell,generation:current.pageGeneration)
+            }
             return
         }
         if current.adjusting, current.control == nil {
@@ -814,8 +828,12 @@ public final class WandPersistentController {
             if current.sentSteps > 0 {
                 // Release stops; the gesture's own click or held release is done.
                 consumeNextTerminal=true
-                if current.fromDotted, target.pageGeneration == card.pageGeneration {armed=card;showDotted(card)}
-                else {armed=nil;keepOutline(after:current.cell,generation:current.pageGeneration)}
+                finishAdjustment(current)
+            } else if current.pressed, control == .clipboard {
+                // A blocked copy or paste isn't a click, even on a quick release.
+                consumeNextTerminal = true
+                if current.fromDotted { select(card) }
+                else { keepOutline(after: current.cell, generation: current.pageGeneration) }
             } else {
                 pending=PendingTerminal(card:card,fromDotted:current.fromDotted)
                 if current.fromDotted {armed=card;showDotted(card)}
@@ -834,6 +852,34 @@ public final class WandPersistentController {
             if !current.legacy { releaseTarget=(focused,current.pageGeneration) }
         }
         keepOutline(after:current.navigation?.focusedCell ?? current.cell,generation:current.pageGeneration)
+    }
+
+    /// Ethan sets this per HUD item. A shared slot on a different page
+    /// does not make a command repeatable. Only accepted steps count.
+    private enum AfterUse {
+        case resumeAim, staySelected, repeatClick, asBefore
+    }
+
+    private func afterUse(_ cell: PhysicalCell, control: WheelChordControl? = nil) -> AfterUse {
+        switch control {
+        case .clipboard: return .resumeAim        // Copy or paste, then aim for Enter.
+        case .codexChatHistory: return .staySelected
+        case nil where target.isWandHome && cell == .youtubeScrubWheelControl: return .repeatClick
+        default: return .asBefore
+        }
+    }
+
+    private func finishAdjustment(_ current: Hold) {
+        guard target.isActive, target.pageGeneration == current.pageGeneration,
+              let control = current.control, target.wandAdjustableControl(for: current.cell) == control else { return }
+        let result = afterUse(current.cell, control: control)
+        if result == .staySelected || (result == .asBefore && current.fromDotted) {
+            // A tap unlocks the dots. A matching resume-on-touch still opts out.
+            select(ArmedCard(cell: current.cell, control: control, pageGeneration: current.pageGeneration))
+        } else {
+            armed = nil
+            keepOutline(after: current.cell, generation: current.pageGeneration)
+        }
     }
 
     /// A held gesture that never stepped: a tap or a still held release.
@@ -945,9 +991,7 @@ public final class WandPersistentController {
         // as this mode, so closing here would switch it straight off again.
         // Draw to Text hands the pointer to the writing pad even on a
         // parked HUD. Never leave both surfaces listening for the next press.
-        // Ethan repeats YouTube's five-second jump after the opening
-        // release. Physical slot 6 on a child page can mean another action.
-        let stayOpen = (target.isWandHome && cell == .youtubeScrubWheelControl)
+        let stayOpen = afterUse(cell) == .repeatClick
             || (keepFollowUpsOpen && cell.wandAwaitsNextAction)
         if (closesHUD && !stayOpen) || cell == .wandHandwriting, cell != .wandSpeed, target.wandAccepted(cell) {
             conceal()

@@ -75,6 +75,17 @@ struct KeysModeActionExecutor {
             return .failure(.nativeInputRequired)
         }
 
+        return tap(keyCode, flags: flags)
+    }
+
+    /// Redo shares Undo’s key, with Shift. It has no separate physical slot.
+    func performRedo() -> Result<Void, KeysModeActionError> {
+        guard inputAllowed() else { return .failure(.inputBlocked) }
+        guard accessibilityTrusted() else { return .failure(.accessibilityPermissionMissing) }
+        return tap(6, flags: [.maskCommand, .maskShift])
+    }
+
+    private func tap(_ keyCode: CGKeyCode, flags: CGEventFlags) -> Result<Void, KeysModeActionError> {
         let down = postEvent(keyCode, flags, true)
         let up = postEvent(keyCode, flags, false)
         return down && up ? .success(()) : .failure(.eventCreationFailed)

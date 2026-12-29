@@ -223,8 +223,12 @@ public final class ModePickerCoordinator {
             guard command.phase == .press else { return }
             enter(source: command.source)
         case .openAppSpecific:
-            guard command.phase == .press, !isActive else { return }
-            enterAppSpecific(source: command.source, fromWandHome: command.source == .wand)
+            guard command.phase == .press else { return }
+            if command.source == .wand, source == .wand, isWandHome, isLegendVisible {
+                openCurrentAppFromHome()
+            } else if !isActive {
+                enterAppSpecific(source: command.source, fromWandHome: command.source == .wand)
+            }
         case .openKeys:
             guard command.phase == .press else { return }
             enterKeys(source: command.source)
@@ -862,6 +866,14 @@ public final class ModePickerCoordinator {
         }
     }
 
+    /// The direct shortcut and Home’s Current app wedge share one page
+    /// transition, including the parent used by Back and the initial outline.
+    private func openCurrentAppFromHome() {
+        let context = resolveFrontmostApp?() ?? FrontmostAppModeContext(target: nil, displayName: "No frontmost app", bundleIdentifier: nil)
+        navigate(to: .appSpecific, definition: context.definition, target: context.target,
+                 followsFrontmostApp: true, openingCell: .frontmostAppModeSelector)
+    }
+
     private func routeWandHome(cell: PhysicalCell, phase: ModePickerCommand.Phase) {
         if let control = WheelChordControl.wandHomeControl(for: cell) {
             if phase == .press {
@@ -876,15 +888,15 @@ public final class ModePickerCoordinator {
         }
         guard phase == .release else { return }
         switch cell.rawValue {
-        case 2:
-            let context = resolveFrontmostApp?() ?? FrontmostAppModeContext(target: nil, displayName: "No frontmost app", bundleIdentifier: nil)
-            navigate(to: .appSpecific, definition: context.definition, target: context.target,
-                     followsFrontmostApp: true, openingCell: cell)
+        case 2: openCurrentAppFromHome()
         case 9: navigate(to: .keys, openingCell: cell)
         case 12: navigate(to: .modes, openingCell: cell)
         case 10: exit(reason: .userRequested) // Home is the root: its exit deliberately closes.
         default:
-            if onWandHomeInput?(cell) == true { recordSelection(cell: cell) }
+            // Ethan: the YouTube card plays or pauses on click. Share the outer
+            // YouTube command but keep the selection here for the next scrub.
+            let action = cell == .youtubeScrubWheelControl ? PhysicalCell.wandYouTubePlayPause : cell
+            if onWandHomeInput?(action) == true { recordSelection(cell: cell) }
             else {
                 let title = wandHomeSnapshot().legend.first { $0.cell == cell }?.actionTitle ?? "Action"
                 hud.flashProblem("\(title) could not be performed")
@@ -927,6 +939,7 @@ public final class ModePickerCoordinator {
         followsFrontmostApp: Bool = false,
         openingCell: PhysicalCell? = nil
     ) {
+        let reuseHome = source == .wand && isWandHome && destination == .appSpecific && isLegendVisible && hud.isVisible
         resetTabCloseGesture()
         clearWheelControl()
         var wandFocus: ModeHUDPointerFocus?
@@ -989,6 +1002,8 @@ public final class ModePickerCoordinator {
         if destination == .keypad {
             // The dedicated keypad HUD takes over the presentation.
             hud.hide()
+        } else if reuseHome {
+            hud.update(snapshot())
         } else {
             hud.show(snapshot())
         }
@@ -1243,12 +1258,13 @@ public final class ModePickerCoordinator {
         value.legend += [
             ModeHUDLegendItem(cell: .wandPlayPause, actionTitle: "Play/Pause", accent: ModeHUDActionFamilyPalette.media),
             ModeHUDLegendItem(cell: .wandNextTrack, actionTitle: "Next track", accent: ModeHUDActionFamilyPalette.media),
-            ModeHUDLegendItem(cell: .youtubeScrubWheelControl, actionTitle: "YouTube −5s ↔", accent: ModeHUDActionFamilyPalette.media),
+            ModeHUDLegendItem(cell: .youtubeScrubWheelControl, actionTitle: Self.wandYouTubePlayPauseItem.actionTitle + " ↔", accent: ModeHUDActionFamilyPalette.media),
             ModeHUDLegendItem(cell: .wandSpeed, actionTitle: "2×", accent: ModeHUDActionFamilyPalette.media),
             Self.wandYouTubePlayPauseItem,
             ModeHUDLegendItem(cell: .wandLevels, actionTitle: "Volume ↕ Brightness ↔", accent: WheelChordControl.brightness.hudAccent),
             ModeHUDLegendItem(cell: .wandHandwriting, actionTitle: "Draw to Text", accent: ModeHUDActionFamilyPalette.clipboard),
             ModeHUDLegendItem(cell: .wandUndo, actionTitle: "Undo", accent: KeysModeAction.undo.hudAccent),
+            ModeHUDLegendItem(cell: .wandRedo, actionTitle: "Redo", accent: KeysModeAction.undo.hudAccent),
             ModeHUDLegendItem(cell: .wandSelectAll, actionTitle: "Select All", accent: ModeHUDActionFamilyPalette.clipboard),
             ModeHUDLegendItem(cell: .wandSpace, actionTitle: "Space", accent: KeysModeAction.insertSpace.hudAccent),
             ModeHUDLegendItem(cell: .wandCodexNewChat, actionTitle: "New Codex chat", accent: CodexMode.accent),

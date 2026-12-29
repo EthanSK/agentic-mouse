@@ -54,6 +54,9 @@ final class WandGroupedLayoutTests: XCTestCase {
         XCTAssertEqual(layout.ringIndex(of: .modeExit), 3)
         XCTAssertNil(PhysicalCell(rawValue: PhysicalCell.wandHandwriting.rawValue))
         XCTAssertEqual(parent(.wandUndo), .keysModeEntry)
+        XCTAssertEqual(parent(.wandRedo), .keysModeEntry)
+        XCTAssertEqual(layout.outer.first { $0.cell == .wandRedo }?.layer, 2)
+        XCTAssertNil(PhysicalCell(rawValue: PhysicalCell.wandRedo.rawValue))
         XCTAssertNil(parent(.wandSpace))
         XCTAssertEqual(parent(.wandSpeed), .youtubeScrubWheelControl)
         XCTAssertEqual(parent(.wandNextTrack), .wandPlayPause)
@@ -119,12 +122,12 @@ final class WandGroupedLayoutTests: XCTestCase {
 
     func testCardsWithoutAThirdLayerKeepTheirSaturation() {
         let layout = coordinator(.chrome).wandRadialLayout
-        var navigator = WandRadialNavigator(layout: layout, start: .keysModeEntry)!
-        let theta = layout.angle(at: layout.ringIndex(of: .keysModeEntry)!)
+        var navigator = WandRadialNavigator(layout: layout, start: .wandPlayPause)!
+        let theta = layout.angle(at: layout.ringIndex(of: .wandPlayPause)!)
         navigator.apply(deltaX: sin(theta) * 40, deltaY: -cos(theta) * 40)
-        XCTAssertEqual(navigator.focusedCell, .wandUndo)
+        XCTAssertEqual(navigator.focusedCell, .wandNextTrack)
         XCTAssertEqual((navigator.positionX * navigator.positionX + navigator.positionY * navigator.positionY).squareRoot(),
-                       WandRadialTuning().outerMaximumDegrees, accuracy: 1e-9, "Undo's wedge stops at the second layer")
+                       WandRadialTuning().outerMaximumDegrees, accuracy: 1e-9, "Next track's wedge stops at the second layer")
     }
 
     // MARK: Submenus

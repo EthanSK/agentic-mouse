@@ -120,6 +120,35 @@ final class WandIvyPhotoTests: XCTestCase {
         }
     }
 
+    func testWindReachesTheHUDPromptlyAndMovesThroughQuieterSpells() throws {
+        let art = try makeArt(photos: true)
+        for count in [10, 12] {
+            let growth = try XCTUnwrap(art.growth(count: count))
+            XCTAssertLessThanOrEqual(growth.loose.count, 13)
+            let duration = try XCTUnwrap(growth.loose.first).breeze.duration
+            let ticks = Int(duration * 10)
+            var angles = [[Double]]()
+            for leaf in growth.loose {
+                var swing = Array(repeating: 0.0, count: ticks + 1)
+                for key in try poses(leaf) {
+                    let m = key.pose
+                    // Extract the rotation separately from the leaf's flutter.
+                    swing[Int((key.time * 10).rounded())] = atan2(m.m12 - m.m21, m.m11 + m.m22) * 180 / .pi
+                }
+                angles.append(swing)
+            }
+            for opening in stride(from: 0, to: ticks, by: ticks / 3) {
+                XCTAssertTrue(angles.contains { abs($0[opening + 5]) > 3 },
+                              "The first gust should be visible in half a second on every opening")
+            }
+            let visible = (0...ticks - 5).filter { t in
+                angles.contains { abs($0[t + 5] - $0[t]) > 2 }
+            }
+            XCTAssertGreaterThan(visible.count, ticks * 4 / 5,
+                                "A whole wheel should not look still between gusts")
+        }
+    }
+
     @MainActor private func moving(_ layer: CALayer) -> Int {
         (layer.animationKeys()?.count ?? 0) + (layer.sublayers ?? []).reduce(0) { $0 + moving($1) }
     }

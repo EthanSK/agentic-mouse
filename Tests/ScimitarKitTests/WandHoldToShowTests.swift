@@ -54,6 +54,218 @@ final class WandHoldToShowTests: XCTestCase {
         return hold()
     }
 
+    func testParkedHomeBecomesCodexWithoutClosingOrReopeningAnyPanel() {
+        frontmost = .codex
+        var modes: [Bool] = []
+        target.onModeChange = { modes.append($0) }
+        releaseHold(holdFromClosed())
+        hoverAim(at: .wandPlayPause)
+        let generation = target.pageGeneration
+        let frames = hud.snapshots.count
+        let current = holdCurrentApp()
+        XCTAssertEqual(modes, [true])
+        XCTAssertEqual(hud.hideCount, 0)
+        XCTAssertEqual(hud.showCount, 1)
+        XCTAssertTrue(hud.isVisible)
+        XCTAssertEqual(target.pageGeneration, generation + 1)
+        XCTAssertEqual(target.appSpecificTarget, .codex)
+        XCTAssertEqual(target.navigationPath, [.modes, .appSpecific])
+        XCTAssertEqual(target.wandBackDepth, 1)
+        XCTAssertTrue(hud.snapshots.dropFirst(frames).allSatisfy { $0.pointerFocus?.cell == .frontmostAppModeSelector })
+        releaseHold(current)
+        XCTAssertTrue(control.isOpen)
+        XCTAssertTrue(homeActions.isEmpty)
+        XCTAssertTrue(buttonPhases.isEmpty)
+        releaseHold(hold())
+        XCTAssertTrue(target.isWandHome)
+        XCTAssertEqual(target.pointerFocus?.cell, .frontmostAppModeSelector)
+        XCTAssertEqual(target.wandBackDepth, 0)
+        XCTAssertEqual(hud.hideCount, 0)
+    }
+
+    func testActiveHomeShortcutMayParkBeforeFreshAimWithoutUsingTheOldCard() {
+        var presses: [PhysicalCell] = []
+        target.onAppSpecificInput = { _, _, cell, phase, _ in
+            if phase == .press { presses.append(cell) }
+            return true
+        }
+        let old = holdFromClosed()
+        aim(old, at: .wandPlayPause)
+        let shortcut = nextID("current")
+        control.handle(.init(.appSpecific, id: shortcut, sequence: 1))
+        // Receiver now owns a fresh identifier even for the trailing park.
+        control.handle(.init(.park, id: shortcut, sequence: 2))
+        let current = hold()
+        control.handle(.init(.motion, id: old, sequence: 4, x: 31))
+        control.handle(.init(.park, id: old, sequence: 5))
+        control.handle(.init(.release, id: old, sequence: 6))
+        control.handle(.init(.choose, id: old))
+        XCTAssertEqual(hud.hideCount, 0)
+        XCTAssertEqual(hud.showCount, 1)
+        XCTAssertEqual(target.appSpecificTarget, .chrome)
+        XCTAssertTrue(homeActions.isEmpty)
+        XCTAssertTrue(presses.isEmpty)
+        aim(current, at: ChromeModeAction.newTab.cell)
+        releaseHold(current)
+        XCTAssertEqual(presses, [ChromeModeAction.newTab.cell])
+        XCTAssertTrue(homeActions.isEmpty)
+        XCTAssertEqual(hud.hideCount, 1, "Only a completed one-shot action may hide the HUD")
+    }
+
+    func testCurrentAppShortcutReleasesHeldCommandWithoutASecondSwitch() {
+        let held = adjustArmedSwitchApp()
+        control.handle(.init(.qualify, id: held, sequence: 1))
+        XCTAssertEqual(buttonPhases, ["press"])
+        let fresh = holdCurrentApp()
+        control.handle(.init(.park, id: held, sequence: 8))
+        XCTAssertFalse(control.switchAppAdjusting)
+        XCTAssertEqual(buttonPhases, ["press", "release"])
+        XCTAssertEqual(hud.hideCount, 0)
+        releaseHold(fresh)
+        XCTAssertEqual(target.page, .appSpecific)
+        XCTAssertTrue(homeActions.isEmpty)
+    }
+
+    func testCurrentAppShortcutEndsHomeBoostOnceAndLeavesNoParkedAction() {
+        var phases: [ModePickerCommand.Phase] = []
+        target.onAppSpecificInput = { _, app, cell, phase, _ in
+            XCTAssertEqual(app, .chrome)
+            XCTAssertEqual(cell, ChromeModeAction.holdYouTubeDoubleSpeed.cell)
+            phases.append(phase)
+            return true
+        }
+        releaseHold(holdFromClosed())
+        hoverAim(at: .wandSpeed)
+        let old = hold()
+        control.handle(.init(.qualify, id: old, sequence: 1))
+        frontmost = .codex
+        let fresh = holdCurrentApp()
+        control.handle(.init(.park, id: old, sequence: 2))
+        releaseHold(fresh)
+        XCTAssertEqual(phases, [.press, .release])
+        XCTAssertEqual(target.appSpecificTarget, .codex)
+        XCTAssertEqual(hud.hideCount, 0)
+        XCTAssertTrue(homeActions.isEmpty)
+    }
+
+    private func adjustChatFromParkedHUD(using legacy: Bool = false) -> String {
+        frontmost = .codex
+        releaseHold(holdCurrentApp())
+        hoverAim(at: CodexMode.chatHistoryWheelCell)
+        let id = nextID("chats")
+        control.handle(.init(legacy ? .press : .navigate, id: id))
+        control.handle(.init(.motion, id: id, sequence: 1, y: -14))
+        XCTAssertFalse(adjustSteps.isEmpty)
+        let terminal = nextID("quick")
+        if legacy {
+            control.handle(.init(.release, id: id, sequence: 2))
+        } else {
+            control.handle(.init(.park, id: id, sequence: 2))
+            control.handle(.init(.activate, id: terminal))
+        }
+        return terminal
+    }
+
+    func testChatDragInParkedCodexWaitsForATapEvenOnAQuickRelease() {
+        let consumed = adjustChatFromParkedHUD()
+        let card = CodexMode.chatHistoryWheelCell
+        let first = adjustSteps
+        XCTAssertEqual(control.releasedAdjustmentID, consumed)
+        XCTAssertEqual(wheelReleases, [.codexChatHistory])
+        XCTAssertNil(target.activeWheelControl)
+        XCTAssertEqual(target.pointerFocus?.adjustment?.isHeld, false)
+        control.handle(.init(.activate, id: consumed))
+        for _ in 0..<3 {
+            let id = nextID("reset")
+            control.handle(.init(.hover, id: id))
+            control.handle(.init(.motion, id: id, sequence: 1, x: 30, y: 30))
+            control.handle(.init(.park, id: id, sequence: 2))
+            XCTAssertEqual(control.focusedCell, card)
+            XCTAssertEqual(control.armedCell, card)
+        }
+        XCTAssertEqual(adjustSteps, first)
+        let again = hold()
+        control.handle(.init(.motion, id: again, sequence: 1, y: 14))
+        releaseHold(again)
+        XCTAssertGreaterThan(adjustSteps.count, first.count)
+        XCTAssertEqual(wheelReleases, [.codexChatHistory, .codexChatHistory])
+        XCTAssertEqual(control.armedCell, card)
+        let after = adjustSteps
+        tap(hold())
+        XCTAssertNil(control.armedCell)
+        XCTAssertNil(target.pointerFocus?.adjustment)
+        XCTAssertEqual(adjustSteps, after)
+        hoverAim(at: CodexModeAction.newTask.cell)
+        XCTAssertTrue(control.isOpen)
+    }
+
+    func testChatSelectionFromAnOpeningHoldUsesTheSameDottedLock() {
+        frontmost = .codex
+        let open = holdCurrentApp()
+        let card = CodexMode.chatHistoryWheelCell
+        aim(open, at: card)
+        releaseHold(open)
+        XCTAssertEqual(control.armedCell, card)
+        XCTAssertTrue(adjustSteps.isEmpty)
+        let drag = hold()
+        control.handle(.init(.motion, id: drag, sequence: 1, y: -14))
+        releaseHold(drag)
+        XCTAssertFalse(adjustSteps.isEmpty)
+        XCTAssertEqual(wheelReleases, [.codexChatHistory])
+        XCTAssertEqual(control.armedCell, card)
+        control.handle(.init(.dismiss, id: nextID("dismiss")))
+        XCTAssertFalse(control.isOpen)
+        XCTAssertNil(control.armedCell)
+    }
+
+    func testOnlyMatchingResumeOnTouchCanAutomaticallyFreeChatSelection() {
+        let terminal = adjustChatFromParkedHUD()
+        control.handle(.init(.hover, id: nextID("earlier"), resumeAdjustment: "older-hold"))
+        XCTAssertEqual(control.armedCell, CodexMode.chatHistoryWheelCell)
+        let before = adjustSteps
+        control.handle(.init(.hover, id: nextID("resume"), resumeAdjustment: terminal))
+        XCTAssertNil(control.armedCell)
+        XCTAssertNil(target.pointerFocus?.adjustment)
+        XCTAssertEqual(adjustSteps, before)
+        hoverAim(at: CodexModeAction.newTask.cell)
+    }
+
+    func testOlderCentreButtonProtocolAlsoParksChatAfterAdjustment() {
+        _ = adjustChatFromParkedHUD(using: true)
+        XCTAssertEqual(control.armedCell, CodexMode.chatHistoryWheelCell)
+        XCTAssertEqual(target.pointerFocus?.adjustment?.isHeld, false)
+        XCTAssertEqual(wheelReleases, [.codexChatHistory])
+        let before = adjustSteps
+        let tap = nextID("centre")
+        control.handle(.init(.press, id: tap))
+        control.handle(.init(.release, id: tap, sequence: 1))
+        XCTAssertNil(control.armedCell)
+        XCTAssertNil(target.pointerFocus?.adjustment)
+        XCTAssertEqual(adjustSteps, before)
+    }
+
+    func testParkDroppedAfterChatDragStillReleasesExactlyOnceAndPinsChat() {
+        frontmost = .codex
+        releaseHold(holdCurrentApp())
+        hoverAim(at: CodexMode.chatHistoryWheelCell)
+        let adjust = hold()
+        control.handle(.init(.motion, id: adjust, sequence: 1, y: 14))
+        XCTAssertFalse(adjustSteps.isEmpty)
+        let before = adjustSteps
+        control.handle(.init(.choose, id: nextID("release")))
+        control.handle(.init(.park, id: adjust, sequence: 2))
+        XCTAssertEqual(wheelReleases, [.codexChatHistory])
+        XCTAssertNil(target.activeWheelControl)
+        XCTAssertEqual(control.armedCell, CodexMode.chatHistoryWheelCell)
+        XCTAssertEqual(adjustSteps, before)
+        // Re-entering a different app must not keep a lock on a reused slot.
+        frontmost = .chrome
+        target.updateFrontmostApp(target.resolveFrontmostApp!())
+        control.handle(.init(.hover, id: nextID("otherApp")))
+        XCTAssertNil(control.armedCell)
+        XCTAssertEqual(adjustSteps, before)
+    }
+
     func testTopRightHoldKeepsDotsUntilARealCentrePressOrDismiss() {
         let id = holdCurrentApp()
         let centre = PhysicalCell.frontmostAppModeSelector
@@ -275,7 +487,7 @@ final class WandHoldToShowTests: XCTestCase {
         XCTAssertTrue(homeActions.isEmpty)
     }
 
-    func testYouTubeStaysOnReleaseSkipsBothWaysAndNeverRewindsAfterAScrub() {
+    func testYouTubeStaysOnReleaseSeeksBothWaysAndNeverTogglesAfterAScrub() {
         var steps: [WandDirectionalStep] = []
         control.onDirectionalStep = { steps.append($0); return true }
         let opening = holdFromClosed()
@@ -284,7 +496,7 @@ final class WandHoldToShowTests: XCTestCase {
         XCTAssertTrue(control.isOpen)
         for count in 1...3 {
             XCTAssertEqual(control.focusedCell,.youtubeScrubWheelControl)
-            XCTAssertEqual(homeActions,Array(repeating:.youtubeScrubWheelControl,count:count))
+            XCTAssertEqual(homeActions,Array(repeating:.wandYouTubePlayPause,count:count))
             hoverAim(at:.youtubeScrubWheelControl)
             clock.advance(by:0.52)
             tap(hold())
@@ -303,7 +515,10 @@ final class WandHoldToShowTests: XCTestCase {
         control.handle(.init(.motion,id:legacy,sequence:1,x:-7,y:30))
         control.handle(.init(.release,id:legacy,sequence:2))
         XCTAssertEqual(steps,[.seek(true),.seek(false),.seek(false)])
-        XCTAssertEqual(homeActions,Array(repeating:.youtubeScrubWheelControl,count:4))
+        XCTAssertEqual(homeActions,Array(repeating:.wandYouTubePlayPause,count:4))
+        tap(hold())
+        XCTAssertEqual(homeActions,Array(repeating:.wandYouTubePlayPause,count:5))
+        XCTAssertEqual(steps,[.seek(true),.seek(false),.seek(false)])
         XCTAssertEqual(control.focusedCell,.youtubeScrubWheelControl)
         XCTAssertTrue(control.isOpen)
     }
@@ -424,7 +639,7 @@ final class WandHoldToShowTests: XCTestCase {
         control.handle(.init(.motion, id: seek, sequence: 2, x: 0))
         releaseHold(seek)
         XCTAssertEqual(steps, [.seek(false), .seek(true)])
-        XCTAssertEqual(homeActions, [.youtubeScrubWheelControl])
+        XCTAssertEqual(homeActions, [.wandYouTubePlayPause])
         hoverAim(at: .wandLevels)
         tap(hold())
         XCTAssertEqual(control.armedCell, .wandLevels)
@@ -715,13 +930,13 @@ final class WandHoldToShowTests: XCTestCase {
         XCTAssertFalse(control.isOpen, "only the double click closes it")
     }
 
-    /// A single click reuses the five-second shortcut. Only a separate
+    /// A single click uses the YouTube toggle. Only a separate
     /// held scrub may send further seek steps.
     func testANonAdjustableWheelCardClicksOnceAndStaysOpen() {
         releaseHold(holdFromClosed())
         hoverAim(at: .youtubeScrubWheelControl)
         releaseHold(hold())
-        XCTAssertEqual(homeActions, [.youtubeScrubWheelControl])
+        XCTAssertEqual(homeActions, [.wandYouTubePlayPause])
         XCTAssertTrue(wheelReleases.isEmpty)
         XCTAssertNil(control.armedCell)
         XCTAssertTrue(control.isOpen)
@@ -837,9 +1052,8 @@ final class WandHoldToShowTests: XCTestCase {
         XCTAssertEqual(target.pointerFocus?.adjustment?.sentSteps, 2)
         releaseHold(held, sequence: 2)
         XCTAssertEqual(wheelReleases, [.clipboard], "release lets go once")
-        XCTAssertEqual(control.armedCell, scroll, "and keeps it selected")
-        tap(hold())
-        XCTAssertNil(control.armedCell, "a tap deselects")
+        XCTAssertNil(control.armedCell, "copying releases the selection")
+        XCTAssertNil(target.pointerFocus?.adjustment)
         XCTAssertTrue(control.isOpen, "back to wedge selection on the same page")
         XCTAssertEqual(control.focusedCell, scroll)
         XCTAssertEqual(adjustSteps.count, 2)
@@ -1114,8 +1328,7 @@ final class WandHoldToShowTests: XCTestCase {
         XCTAssertTrue(adjustSteps.isEmpty)
     }
 
-    /// Never both: a held adjustment of Copy/Paste lets go without its click
-    /// action; a plain click on it is one click and closes.
+    /// A plain click selects Copy / Paste. Releasing after use never clicks it again.
     func testCopyPasteGetsOneActionPerGesture() {
         openUtilities()
         tap(hold()) // Utilities' centre goes back home, still in wedge selection
@@ -1144,40 +1357,58 @@ final class WandHoldToShowTests: XCTestCase {
         XCTAssertTrue(keysActions.isEmpty)
     }
 
-    func testBriefAdjustmentKeepsCopyPasteLockedUntilANoActionTap() {
-        openUtilities()
-        tap(hold())
-        let clip = PhysicalCell(rawValue: 4)!
+    func testCopyAndPasteFreeTheOutlineForEnterAfterUseFromDotsOrHover() {
+        let clip = PhysicalCell.clipboardWheelControl
+        let enter = PhysicalCell(rawValue: 7)!
+        releaseHold(holdFromClosed())
+        for dotted in [true, false] {
+            for dy in [-7.0, 7.0] {
+                hoverAim(at: clip)
+                if dotted { tap(hold()) }
+                let drag = hold()
+                let before = homeActions.count
+                control.handle(.init(.motion, id: drag, sequence: 1, y: dy))
+                XCTAssertEqual(target.activeWheelControl, .clipboard)
+                XCTAssertEqual(target.pointerFocus?.adjustment?.isHeld, true)
+                control.handle(.init(.motion, id: drag, sequence: 2, x: 40, y: dy))
+                XCTAssertEqual(control.focusedCell, clip)
+                control.handle(.init(.park, id: drag, sequence: 3))
+                XCTAssertNil(target.activeWheelControl)
+                XCTAssertNil(control.armedCell)
+                XCTAssertNil(target.pointerFocus?.adjustment)
+                let release = nextID("finish")
+                control.handle(.init(dy < 0 ? .activate : .choose, id: release))
+                control.handle(.init(.activate, id: release))
+                XCTAssertEqual(homeActions.count, before, "release must never act twice")
+                XCTAssertNil(control.armedCell)
+                hoverAim(at: enter)
+                tap(hold())
+                XCTAssertEqual(homeActions.count, before + 1)
+                XCTAssertEqual(homeActions.last, enter)
+                XCTAssertTrue(control.isOpen)
+            }
+        }
+        XCTAssertEqual(wheelReleases, Array(repeating: .clipboard, count: 4))
+        XCTAssertEqual(adjustSteps, [.down, .up, .down, .up])
+    }
+
+    func testOnlyARealClipboardActionReturnsToAimAutomatically() {
+        let clip = PhysicalCell.clipboardWheelControl
+        releaseHold(holdFromClosed())
         hoverAim(at: clip)
         tap(hold())
+        releaseHold(hold())
+        XCTAssertEqual(control.armedCell, clip, "putting the Wand down did not copy")
+        control.onAdjustStep = { _ in false }
         let drag = hold()
         control.handle(.init(.motion, id: drag, sequence: 1, y: -7))
-        releaseHold(drag, sequence: 2)
-        XCTAssertEqual(control.armedCell, clip)
+        control.handle(.init(.park, id: drag, sequence: 2))
+        control.handle(.init(.activate, id: nextID("short")))
         XCTAssertNil(target.activeWheelControl)
-
-        // Ethan's later clarification: holding to do the action keeps the
-        // wedge locked. A brief but successful adjustment must not also
-        // become an unlock just because the receiver calls it a short tap.
-        let click = hold()
-        control.handle(.init(.motion, id: click, sequence: 1, y: -7))
-        control.handle(.init(.park, id: click, sequence: 2))
-        control.handle(.init(.activate, id: nextID("activate")))
-        XCTAssertEqual(control.armedCell, clip, "an actual adjustment keeps the selected wedge locked")
-        XCTAssertNotNil(target.pointerFocus?.adjustment)
-        XCTAssertNil(target.activeWheelControl)
-        XCTAssertEqual(wheelReleases, [.clipboard, .clipboard], "each actual held step is released once")
-        XCTAssertTrue(homeActions.isEmpty, "adjusting never falls through to a click action")
-
+        XCTAssertEqual(control.armedCell, clip, "a refused copy can be retried")
         tap(hold())
         XCTAssertNil(control.armedCell, "a separate tap without an action unlocks")
-        XCTAssertNil(target.pointerFocus?.adjustment)
-
-        let enter = PhysicalCell(rawValue: 7)!
-        hoverAim(at: enter)
-        tap(hold())
-        XCTAssertEqual(homeActions, [enter], "Enter is reachable without closing the HUD")
-        XCTAssertTrue(control.isOpen)
+        XCTAssertTrue(homeActions.isEmpty)
     }
 
     func testCodexSpeedClickCyclesAndCanRepeatWithoutArming() throws {

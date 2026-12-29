@@ -101,11 +101,13 @@ final class WandClipboardRoutingTests: XCTestCase {
         XCTAssertEqual(actions,[.copy,.paste],"held down immediately reverses to Paste")
         persistent.handle(.init(.park,id:"clipboard-adjust",sequence:3))
         persistent.handle(.init(.choose,id:"clipboard-adjusted"))
-        XCTAssertEqual(persistent.armedCell,cell,"release keeps it selected");XCTAssertNil(wheel.activeControl)
-        // A HUD button click deselects and types no Space.
-        persistent.handle(.init(.navigate,id:"clipboard-exit"))
-        persistent.handle(.init(.park,id:"clipboard-exit",sequence:1))
-        persistent.handle(.init(.activate,id:"clipboard-done"))
+        XCTAssertNil(persistent.armedCell, "go straight from Paste to Enter")
+        XCTAssertNil(wheel.activeControl)
+        let enter = PhysicalCell(rawValue: 7)!
+        let goalEnter = WandRadialNavigator.restingPosition(of: enter, in: layout)
+        persistent.handle(.init(.hover, id: "aim-enter"))
+        persistent.handle(.init(.motion, id: "aim-enter", sequence: 1, x: goalEnter.x-goal.x, y: goalEnter.y-goal.y))
+        XCTAssertEqual(persistent.focusedCell, enter)
         XCTAssertEqual(actions,[.copy,.paste]);XCTAssertEqual(spaces,0)
         XCTAssertTrue(persistent.isOpen,"back to wedge selection");XCTAssertNil(wheel.activeControl)
         XCTAssertEqual(events.map{$0.filter{$0.type == .keyDown}.map(\.keyCode)},[[8],[9]])

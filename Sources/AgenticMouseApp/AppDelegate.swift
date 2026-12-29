@@ -2264,6 +2264,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             wandNewChatService.createCodexChat()
             return true
         }
+        if cell == .wandRedo {
+            if case .success = keysModeActionExecutor.performRedo() { return true }
+            return false
+        }
         // Outer-layer quick actions: the same native keys Keys mode sends.
         if cell == .wandUndo || cell == .wandSpace || cell == .wandBackspace {
             let action: KeysModeAction = cell == .wandUndo ? .undo : cell == .wandSpace ? .insertSpace : .pressBackspace
@@ -2290,9 +2294,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let result = selectedAreaScreenshotController.handlePress(from: .wand)
             handleScreenshotTriggerResult(result, source: .wand)
             return true
-        case 6:
-            if case .success = modeUtilityActionExecutor.perform(.rewindYouTubeFiveSeconds) { return true }
-            return false
         case 7: return postWandHomeKey(36, flags: [])
         case 11: return postWandHomeKey(48, flags: .maskCommand)
         default: return false

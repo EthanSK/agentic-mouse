@@ -409,13 +409,22 @@ private enum WandIvyBreeze {
     /// Every chapter starts and ends with the whole wheel at rest, so an opening can begin at any.
     static let chapter = 9.0, chapters = 3
     private static let rate = 10, substeps = 6
+    // Ethan looks for wind on the HUD itself. Start the travelling front
+    // just outside the ring before the first frame and keep lighter gusts
+    // crossing the far side while the other leaves rest.
     private static let puffs: [[Puff]] = [
-        [Puff(at: 0.1, heading: 0.3, strength: 1, speed: 640, hold: 0.8, over: CGPoint(x: -0.35, y: 0.6)),
-         Puff(at: 3, heading: 0.7, strength: 0.55, speed: 430, hold: 0.4, over: CGPoint(x: 0.75, y: -0.2))],
-        [Puff(at: 0.1, heading: 2.8, strength: 0.9, speed: 560, hold: 0.5, over: CGPoint(x: 0.55, y: 0.45)),
-         Puff(at: 2.7, heading: 2.4, strength: 0.65, speed: 480, hold: 0.9, over: CGPoint(x: -0.65, y: -0.4))],
-        [Puff(at: 0.1, heading: -0.45, strength: 0.8, speed: 500, hold: 1.2, over: CGPoint(x: -0.6, y: -0.1)),
-         Puff(at: 3.3, heading: -0.15, strength: 0.9, speed: 610, hold: 0.3, over: CGPoint(x: 0.3, y: -0.75))]
+        [Puff(at: -0.13, heading: 0.3, strength: 1, speed: 640, hold: 0.8, over: CGPoint(x: -0.35, y: 0.6)),
+         Puff(at: 3, heading: 0.7, strength: 0.55, speed: 430, hold: 0.4, over: CGPoint(x: 0.75, y: -0.2)),
+         Puff(at: 5.0, heading: -0.6, strength: 0.95, speed: 560, hold: 0.6, over: CGPoint(x: -0.2, y: -0.6)),
+         Puff(at: 6.6, heading: 0.95, strength: 0.7, speed: 740, hold: 0.4, over: CGPoint(x: 0.1, y: 0.55))],
+        [Puff(at: -0.13, heading: 2.8, strength: 0.9, speed: 560, hold: 0.5, over: CGPoint(x: 0.55, y: 0.45)),
+         Puff(at: 2.7, heading: 2.4, strength: 0.65, speed: 480, hold: 0.9, over: CGPoint(x: -0.65, y: -0.4)),
+         Puff(at: 4.9, heading: 1.3, strength: 0.95, speed: 620, hold: 0.5, over: CGPoint(x: -0.7, y: 0.35)),
+         Puff(at: 6.2, heading: 2.6, strength: 0.8, speed: 590, hold: 0.8, over: CGPoint(x: 0.65, y: -0.55))],
+        [Puff(at: -0.13, heading: -0.45, strength: 0.8, speed: 500, hold: 1.2, over: CGPoint(x: -0.6, y: -0.1)),
+         Puff(at: 3.3, heading: -0.15, strength: 0.9, speed: 610, hold: 0.3, over: CGPoint(x: 0.3, y: -0.75)),
+         Puff(at: 5.2, heading: 0.8, strength: 0.92, speed: 710, hold: 0.5, over: CGPoint(x: 0.6, y: 0.2)),
+         Puff(at: 6.7, heading: -0.42, strength: 0.65, speed: 630, hold: 0.4, over: CGPoint(x: -0.5, y: 0.48))]
     ]
     private static func ease(_ x: Double) -> Double {
         let t = min(1, max(0, x))
@@ -430,10 +439,10 @@ private enum WandIvyBreeze {
             return Double(state >> 40) / 16777216
         }
         _ = sample()
-        // Longer leaves are slower, and none swings its tip by more than five points, clear of the words.
+        // Longer leaves are slower, and none swings its tip by more than six points, clear of the words.
         let size = min(1, max(0, (Double(length) - 14) / 33))
         let spring = 6.4 - 2.2 * size + 1.1 * sample(), twirl = 4.1 + 1.3 * sample()
-        let damping = 0.13 + 0.08 * sample(), give = min(0.17, 5 / Double(length))
+        let damping = 0.13 + 0.08 * sample(), give = min(0.205, 6 / Double(length))
         let gusty = (1.7 + sample(), 3.1 + 1.3 * sample(), 2.3 + 1.4 * sample())
         let phase = (2 * Double.pi * sample(), 2 * Double.pi * sample(), 2 * Double.pi * sample())
 
@@ -443,9 +452,9 @@ private enum WandIvyBreeze {
         let felt = puffs.map { book in
             book.map { puff -> (from: Double, power: Double, across: Double, hold: Double) in
                 let way = (x: cos(puff.heading), y: sin(puff.heading))
-                let far = hypot(x / radius - Double(puff.over.x), y / radius - Double(puff.over.y)) / 0.55
-                return (puff.at + (x * way.x + y * way.y + radius) / puff.speed,
-                        puff.strength * (0.12 + 0.88 * exp(-far * far / 2)),
+                let far = hypot(x / radius - Double(puff.over.x), y / radius - Double(puff.over.y)) / 0.69
+                return (puff.at + (x * way.x + y * way.y + radius) / (puff.speed * 1.25),
+                        puff.strength * (0.20 + 0.80 * exp(-far * far / 2)),
                         tip.x * way.y - tip.y * way.x, puff.hold)
             }
         }
@@ -456,7 +465,7 @@ private enum WandIvyBreeze {
         for frame in 0...total {
             let within = frame % frames, clock = Double(within) / Double(rate)
             if within == 0 { swing = 0; swinging = 0; twist = 0; twisting = 0 }
-            let settle = 1 - ease(clock - 7.7)
+            let settle = 1 - ease((clock - 8.2) / 0.8)
             let lean = give * tanh(swing) * settle, roll = 0.55 * tanh(twist) * settle
             // A leaf at rest holds one pose between two keys, however long the calm lasts.
             let still = abs(lean) * Double(length) < 0.05 && abs(roll) < 0.04

@@ -6,16 +6,17 @@ import XCTest
 final class WandReceiverReleaseContractTests: XCTestCase {
     func testHeldReleaseUsesEveryOrdinaryHomeActionOnce() throws {
         for cell in [PhysicalCell.wandPlayPause,
-                     PhysicalCell(rawValue: 7)!, .wandSpace, .wandHandwriting, .wandNextTrack, .youtubeScrubWheelControl, .wandYouTubePlayPause, .wandUndo, .wandCodexNewChat] {
+                     PhysicalCell(rawValue: 7)!, .wandSpace, .wandHandwriting, .wandNextTrack, .youtubeScrubWheelControl, .wandYouTubePlayPause, .wandUndo, .wandRedo, .wandCodexNewChat] {
             let fixture = Fixture()
             fixture.select(cell)
-            XCTAssertEqual(fixture.actions, [cell])
-            // Rewind is repeatable. Only it stays open after the initial release.
             let repeats = cell == .youtubeScrubWheelControl
+            let expected: PhysicalCell = repeats ? .wandYouTubePlayPause : cell
+            XCTAssertEqual(fixture.actions, [expected])
+            // Only the inner YouTube control stays open for another click or scrub.
             XCTAssertEqual(fixture.control.isOpen, repeats)
             XCTAssertEqual(fixture.contexts.last, repeats, "the receiver follows this context")
             fixture.chooseAgain()
-            XCTAssertEqual(fixture.actions, [cell], "a repeated terminal command never acts twice")
+            XCTAssertEqual(fixture.actions, [expected], "a repeated terminal command never acts twice")
         }
     }
 

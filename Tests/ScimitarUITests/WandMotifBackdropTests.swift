@@ -135,7 +135,7 @@ final class WandMotifBackdropTests: XCTestCase {
         XCTAssertEqual(try motif(.clipboardWheelControl, home), .clipboard)
         XCTAssertEqual(try motif(.modeExit, home), .close)
         XCTAssertEqual(try motif(.wandHandwriting, home), .create)
-        XCTAssertEqual(try motif(.youtubeScrubWheelControl, home), .rewind)
+        XCTAssertEqual(try motif(.youtubeScrubWheelControl, home), .equalizer)
         XCTAssertEqual(try motif(.keysModeEntry, home), .keys)
         // Exercise the real legends. A cell can change purpose with the app.
         let appPages = try AppSpecificTarget.allCases.map { try page($0, open: [2]) }

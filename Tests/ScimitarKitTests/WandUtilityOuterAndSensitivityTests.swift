@@ -118,12 +118,15 @@ final class WandUtilityOuterAndSensitivityTests: XCTestCase {
         var nav = WandRadialNavigator(layout: layout, start: .switchApp)!
         // A long sweep far beyond every band saturates instead of winding up...
         nav.apply(deltaX: sin(theta) * 90, deltaY: -cos(theta) * 90)
-        XCTAssertEqual(nav.focusedCell, .wandUndo)
+        XCTAssertEqual(nav.focusedCell, .wandRedo)
         let reach = (nav.positionX * nav.positionX + nav.positionY * nav.positionY).squareRoot()
-        XCTAssertEqual(reach, t.outerMaximumDegrees, accuracy: 1e-9)
+        XCTAssertEqual(reach, t.thirdMaximumDegrees, accuracy: 1e-9)
         // ...so coming back acts after only the band's own travel.
-        nav.apply(deltaX: -sin(theta) * (t.outerMaximumDegrees - t.outerReturnDegrees + 0.1),
-                  deltaY: cos(theta) * (t.outerMaximumDegrees - t.outerReturnDegrees + 0.1))
+        let back = t.thirdMaximumDegrees - t.thirdReturnDegrees + 0.1
+        nav.apply(deltaX: -sin(theta) * back, deltaY: cos(theta) * back)
+        XCTAssertEqual(nav.focusedCell, .wandUndo)
+        let inward = t.thirdReturnDegrees - t.outerReturnDegrees
+        nav.apply(deltaX: -sin(theta) * inward, deltaY: cos(theta) * inward)
         XCTAssertEqual(nav.focusedCell, .keysModeEntry)
         nav.apply(deltaX: -sin(theta) * (t.outerReturnDegrees - t.centerReturnDegrees + 0.2),
                   deltaY: cos(theta) * (t.outerReturnDegrees - t.centerReturnDegrees + 0.2))

@@ -51,6 +51,8 @@ final class WandRadialHUDTests: XCTestCase {
         let item = try XCTUnwrap(home.legend.first { $0.cell == .youtubeScrubWheelControl })
         let entry = WandRadialWheel.entry(for: item, in: try XCTUnwrap(home.wandRadialLayout))
         XCTAssertEqual(entry.icons.first?.motion, .leftRight)
+        XCTAssertEqual(entry.icons.first?.symbol, "playpause.fill")
+        XCTAssertTrue(WandRadialWheel.spokenTitle(for: item, on: .wand).contains("play or pause"))
         XCTAssertEqual(WandCardIcon.symbol(for: .leftRight), "arrow.left.and.right")
     }
 
@@ -280,7 +282,7 @@ final class WandRadialHUDTests: XCTestCase {
         XCTAssertEqual(layout.ring.last, .clipboardWheelControl, "Copy and Paste at noon")
         XCTAssertEqual(layout.ring.firstIndex(of: .frontmostAppModeSelector), layout.ring.firstIndex(of: .modePickerEntry).map { $0 + 1 },
                        "Current App is immediately left of Utility")
-        XCTAssertEqual(layout.outer.map(\.cell), [.wandSelectAll, .wandSpeed, .wandYouTubePlayPause, .wandUndo, .wandZoom, .wandNextTrack],
+        XCTAssertEqual(layout.outer.map(\.cell), [.wandSelectAll, .wandSpeed, .wandYouTubePlayPause, .wandUndo, .wandRedo, .wandZoom, .wandNextTrack],
                        "outer cards follow their parents clockwise, nearest first")
         XCTAssertEqual(layout.ringIndex(of: .wandPlayPause), 9, "Play/Pause in the former Volume/Brightness slot")
 
@@ -292,7 +294,7 @@ final class WandRadialHUDTests: XCTestCase {
             XCTAssertEqual(vsCode.angle(at: index), layout.angle(at: index), accuracy: 1e-12)
         }
         XCTAssertEqual(Set(vsCode.outer.map(\.cell)), [.wandReviewChanges, .wandReviewFiles, .wandSpeed, .wandYouTubePlayPause,
-                                                         .wandNextTrack, .wandSelectAll, .wandUndo, .wandZoom])
+                                                         .wandNextTrack, .wandSelectAll, .wandUndo, .wandRedo, .wandZoom])
         let app = try XCTUnwrap(vsCode.ringIndex(of: .frontmostAppModeSelector))
         let review = try XCTUnwrap(vsCode.outerIndex(of: .wandReviewChanges))
         let stage = try XCTUnwrap(vsCode.outerIndex(of: .wandReviewFiles))
@@ -302,6 +304,15 @@ final class WandRadialHUDTests: XCTestCase {
         let keys = try XCTUnwrap(vsCode.outerIndex(of: .wandUndo))
         XCTAssertEqual(vsCode.outerAngle(at: keys), vsCode.angle(at: try XCTUnwrap(vsCode.ringIndex(of: .keysModeEntry))), accuracy: 1e-12)
         XCTAssertEqual(vsCode.outer[keys].height, .thin, "Undo is a very thin card")
+        let redo = try XCTUnwrap(vsCode.outerIndex(of: .wandRedo))
+        // Away from 3 and 9 o'clock a third layer leans toward a diagonal
+        // to fit the frame. A straight reach through Undo must hit Redo.
+        let delta = abs(WandRadialLayout.angularDifference(vsCode.outerAngle(at: redo), vsCode.outerAngle(at: keys)))
+        XCTAssertEqual(vsCode.outerHalfWidth(at: redo) * 2, vsCode.sectorWidth * WandRadialLayout.thirdLayerSpan, accuracy: 1e-12)
+        XCTAssertLessThan(delta, vsCode.outerHalfWidth(at: redo))
+        XCTAssertLessThanOrEqual(delta + vsCode.outerHalfWidth(at: redo), vsCode.outerHalfWidth(at: keys) + 1e-12)
+        let geometry = WandWheelGeometry(layout: vsCode)
+        XCTAssertGreaterThan(geometry.outerWedge(at: redo).inner, geometry.outerWedge(at: keys).inner)
         XCTAssertEqual(vsCode.outer[review].height, .large, "the review pair is bigger")
     }
 

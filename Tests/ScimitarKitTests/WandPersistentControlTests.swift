@@ -303,7 +303,7 @@ final class WandPersistentControlTests:XCTestCase {
         control.handle(.init(.press,id:"youtube-1"))
         XCTAssertNil(target.activeWheelControl, "the wand never starts the physical scrub/boost chord")
         control.handle(.init(.release,id:"youtube-1",sequence:1))
-        XCTAssertTrue(released.isEmpty);XCTAssertEqual(clicks,[.youtubeScrubWheelControl])
+        XCTAssertTrue(released.isEmpty);XCTAssertEqual(clicks,[.wandYouTubePlayPause])
         XCTAssertTrue(control.isOpen)
     }
     func testDismissAndLostHeldReleaseCloseWithoutClick(){
@@ -424,7 +424,7 @@ final class WandPersistentControlTests:XCTestCase {
         XCTAssertEqual(control.focusedCell,.wandHandwriting,"the outline never jumps to whatever now sits there")
         XCTAssertEqual(target.wandRadialLayout.ring.count,12)
         XCTAssertEqual(Set(target.wandRadialLayout.outer.map(\.cell)),
-                       [.wandReviewChanges, .wandReviewFiles, .wandUndo, .wandNextTrack, .wandSpeed, .wandYouTubePlayPause, .wandSelectAll, .wandZoom])
+                       [.wandReviewChanges, .wandReviewFiles, .wandUndo, .wandRedo, .wandNextTrack, .wandSpeed, .wandYouTubePlayPause, .wandSelectAll, .wandZoom])
         control.handle(.init(.park,id:id,sequence:3))
         XCTAssertTrue(clicks.isEmpty,"hover alone never acts")
     }

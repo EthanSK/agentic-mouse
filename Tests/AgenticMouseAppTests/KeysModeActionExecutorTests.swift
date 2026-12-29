@@ -4,6 +4,26 @@ import XCTest
 
 @MainActor
 final class KeysModeActionExecutorTests: XCTestCase {
+    func testWandRedoShiftsUndoAndHonoursTheKeyboardGates() throws {
+        var events: [(CGKeyCode, CGEventFlags, Bool)] = []
+        var allowed = false, trusted = false
+        let keys = KeysModeActionExecutor(
+            postEvent: { events.append(($0, $1, $2)); return true },
+            accessibilityTrusted: { trusted }, inputAllowed: { allowed }
+        )
+        XCTAssertThrowsError(try keys.performRedo().get())
+        allowed = true
+        XCTAssertThrowsError(try keys.performRedo().get())
+        XCTAssertTrue(events.isEmpty)
+        trusted = true
+        try keys.perform(.undo).get()
+        try keys.performRedo().get()
+        XCTAssertEqual(events.map { $0.0 }, [6, 6, 6, 6])
+        XCTAssertEqual(events.map { $0.1 }, [.maskCommand, .maskCommand,
+                                             [.maskCommand, .maskShift], [.maskCommand, .maskShift]])
+        XCTAssertEqual(events.map { $0.2 }, [true, false, true, false])
+    }
+
     func testEveryKeyPostsExactlyOneNativeDownUpCycle() {
         var events: [(CGKeyCode, CGEventFlags, Bool)] = []
         var systemEvents: [(Int32, Bool)] = []

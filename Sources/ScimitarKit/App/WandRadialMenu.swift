@@ -186,6 +186,7 @@ public enum WandOuterLayer {
         WandOuterCard(cell: .wandSelectAll, parent: .wandSpace, height: .thin),
         // Ethan: "a very thin thing just outside of keys mode always".
         WandOuterCard(cell: .wandUndo, parent: .keysModeEntry, height: .thin),
+        WandOuterCard(cell: .wandRedo, parent: .keysModeEntry, height: .thin, layer: 2),
         // Ethan wants a second reach for the related media action, not a
         // second button. Space now has the former Back slot in the ring.
         WandOuterCard(cell: .wandNextTrack, parent: .wandPlayPause, height: .thin),
