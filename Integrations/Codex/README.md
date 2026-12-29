@@ -43,7 +43,14 @@ Switch away from Codex and back after saving. Voice availability depends on
 your Codex version and account.
 
 Pin uses Command-Option-P in the supported app; it needs no extra binding in
-this fragment. Speed and reasoning read Codex's configured native shortcuts.
+this fragment. With the Codex sidebar open, **Pin/Unpin** on Corsair 1,
+Razer 3 or the Wand opens the chat that was immediately below the current
+one before it moved. Agentic Mouse uses Accessibility to identify that
+row and confirm the pin change. If it cannot confirm both, or there is
+no chat below, it leaves navigation alone. The keyboard shortcut itself
+is unchanged.
+
+Speed and reasoning read Codex's configured native shortcuts.
 Other keyboard layouts and app versions still need the checks in the
 [first-run guide](../../docs/SETUP-GUIDE.md#codex-and-claude-app-shortcuts).
 

@@ -61,6 +61,7 @@ final class CodexModeActionExecutor {
     private let requestResponseSpeed: @MainActor (CodexResponseSpeedAction) -> Bool
     private let requestReasoningEffort: @MainActor (CodexReasoningEffortAction) -> Bool
     private let cancelReasoningRequest: @MainActor () -> Bool
+    private var pendingPinNavigation: Task<Void, Never>?
     private var responseSpeedPending = false
     private var reasoningEffortPending = false
 
@@ -158,12 +159,13 @@ final class CodexModeActionExecutor {
                 description: "Accessibility permission is required for Codex shortcuts"
             ))
         }
+        pendingPinNavigation?.cancel()
         let result: Result<Void, ActionError>
         switch action {
         case .newTask:
             result = postShortcut(Self.newTaskShortcut)
         case .togglePin:
-            result = postShortcut(Self.togglePinShortcut)
+            result = togglePin(requestAllowed: requestAllowed)
         case .pasteVoiceCommand:
             result = pasteVoiceCommand(requestAllowed: requestAllowed)
         case .toggleVoiceMode:
@@ -187,11 +189,36 @@ final class CodexModeActionExecutor {
         return result
     }
 
+    /// Both mice and the Wand keep one native toggle. Only a foreground
+    /// sidebar can supply the optional next chat, so manual background
+    /// controls never activate a window. — GPT-6.3 Astra
+    private func togglePin(requestAllowed: @escaping InputAllowedProvider) -> Result<Void, ActionError> {
+        guard let pid = resolveCodex(), isActive(pid) else { return postShortcut(Self.togglePinShortcut) }
+        let navigation = CodexPinNavigation.capture(pid: pid)
+        let result = shortcutDispatcher.perform(
+            Self.togglePinShortcut,
+            targetBundleIdentifier: CodexMode.bundleIdentifier,
+            targetDisplayName: "Codex",
+            targetProcessIdentifier: pid
+        )
+        if case .success = result, let navigation {
+            pendingPinNavigation = Task { [weak self] in
+                await navigation.advance(pid: pid) { [weak self] in
+                    guard let self else { return false }
+                    return self.inputAllowed() && self.accessibilityTrusted()
+                        && self.isActive(pid) && self.resolveCodex() == pid && requestAllowed()
+                }
+            }
+        }
+        return result
+    }
+
     func reopenClosedTab() -> Result<Void, ActionError> {
         postForegroundShortcut(Self.reopenClosedTabShortcut)
     }
 
     func cancelPendingActions() {
+        pendingPinNavigation?.cancel()
         cancelResponseSpeed()
         cancelReasoningEffort()
     }
@@ -253,7 +280,8 @@ final class CodexModeActionExecutor {
     func performChatHistory(
         _ action: CodexChatHistoryAction
     ) -> Result<Void, ActionError> {
-        postShortcut(
+        pendingPinNavigation?.cancel()
+        return postShortcut(
             action == .forward
                 ? Self.nextChatShortcut
                 : Self.previousChatShortcut
