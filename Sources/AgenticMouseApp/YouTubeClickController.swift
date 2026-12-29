@@ -19,15 +19,18 @@ final class YouTubeClickController {
     private var longReleases: [MouseSource: TimeInterval] = [:]
     private let inputAllowed: (MouseSource) -> Bool
     private let volumeFollowupInterval: () -> TimeInterval
-    private let notify: Notifier
+    private let notify: (Action, MouseSource) -> Bool
     var onAction: ((MouseSource, Action, Bool) -> Void)?
 
     init(inputAllowed: @escaping (MouseSource) -> Bool = { _ in true },
          volumeFollowupInterval: @escaping () -> TimeInterval = { NSEvent.doubleClickInterval },
-         notify: @escaping Notifier = YouTubeClickController.post) {
+         playback: YouTubePlaybackRequests? = nil, notify: Notifier? = nil) {
         self.inputAllowed = inputAllowed
         self.volumeFollowupInterval = volumeFollowupInterval
-        self.notify = notify
+        let playback = playback ?? YouTubePlaybackRequests()
+        self.notify = { action, source in
+            notify?(action) ?? playback.request(action == .togglePlayback ? .togglePlayback : .seekBackward, from: source)
+        }
     }
 
     /// Nil means duplicate/refused input, so it cannot disarm an existing volume hold. — GPT-6.1 Sol
@@ -99,25 +102,8 @@ final class YouTubeClickController {
 
     private func emit(_ action: Action, source: MouseSource) -> Bool {
         guard inputAllowed(source) else { return false }
-        let sent = notify(action)
+        let sent = notify(action, source)
         onAction?(source, action, sent)
         return sent
-    }
-
-    private static func post(_ action: Action) -> Bool {
-        let name: Notification.Name
-        let payload: [String: Any]?
-        switch action {
-        case .rewind:
-            name = ModeUtilityActionExecutor.youtubeSeekBackwardFiveSecondsNotification
-            payload = nil
-        case .togglePlayback:
-            name = notification
-            payload = ["videoAction": action.rawValue, "requestId": UUID().uuidString,
-                "issuedAt": Int(Date().timeIntervalSince1970 * 1_000)]
-        }
-        DistributedNotificationCenter.default().postNotificationName(name, object: nil,
-            userInfo: payload, deliverImmediately: true)
-        return true
     }
 }

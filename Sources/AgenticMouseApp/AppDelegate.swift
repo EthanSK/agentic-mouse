@@ -290,6 +290,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         return controller
     }()
+    private lazy var youtubePlaybackRequests: YouTubePlaybackRequests = {
+        let requests = YouTubePlaybackRequests(center: .default())
+        requests.onDisconnected = { [weak self] source in
+            self?.explainBlockedAction(source,
+                "Agent Flow Bridge isn’t connected to Chrome. Reconnect Chrome and try the YouTube control again.")
+        }
+        return requests
+    }()
     private lazy var youtubeClickController: YouTubeClickController = {
         let controller = YouTubeClickController(
             inputAllowed: { [weak self] source in
@@ -297,7 +305,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // button means YouTube. The wand asks through its own card,
                 // which Chrome's page has too.
                 self?.mouseCommandsAllowed == true && (source == .wand || self?.isDefaultWheelContext(source) == true)
-            })
+            }, playback: youtubePlaybackRequests)
         controller.onAction = { [weak self] source, action, sent in
             self?.log.info("YouTube gesture \(sent ? "requested" : "rejected"): \(action.rawValue) from \(source.displayName)")
         }
@@ -328,6 +336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     private lazy var chromeYouTubeSpeedHoldController: ChromeYouTubeSpeedHoldController = {
         let controller = ChromeYouTubeSpeedHoldController(
+            playback: youtubePlaybackRequests,
             inputAllowed: { [weak self] in self?.mouseCommandsAllowed == true }
         )
         controller.onStickyLockChange = { [weak self] source, locked in
@@ -381,6 +390,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wandPersistentController?.refreshContext(screenshotActive:isActive)
     }
     private lazy var modeUtilityActionExecutor = ModeUtilityActionExecutor(
+        playback: youtubePlaybackRequests,
         inputAllowed: { [weak self] in self?.mouseCommandsAllowed == true },
         typeStoredPassword: { [weak self] in
             self?.keysModeActionExecutor.performStoredPassword() ?? .failure(.inputBlocked)
@@ -795,6 +805,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         magnetWheelActionSequencer.cancelAll()
         WindowSnapController.shared.cancelAll()
         youtubeClickController.cancelAll()
+        youtubePlaybackRequests.cancelAll()
         chromeYouTubeSpeedHoldController.cancelAll()
         pendingSpaceDiagnostic = nil
         spaceDiagnosticGeneration &+= 1
@@ -900,6 +911,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         magnetWheelActionSequencer.cancelAll()
         WindowSnapController.shared.cancelAll()
         youtubeClickController.cancelAll()
+        youtubePlaybackRequests.cancelAll()
         chromeYouTubeSpeedHoldController.cancelAll()
         pendingSpaceDiagnostic = nil
         spaceDiagnosticGeneration &+= 1
@@ -967,6 +979,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         magnetWheelActionSequencer.cancelAll()
         WindowSnapController.shared.cancelAll()
         youtubeClickController.cancelAll()
+        youtubePlaybackRequests.cancelAll()
         chromeYouTubeSpeedHoldController.cancelAll()
         notificationCenterToggleVerifier.cancel()
         pendingSpaceDiagnostic = nil
@@ -2019,7 +2032,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         ? .started(message: action.actionTitle)
                         : .failed(message: nil)
                 }
-                switch self.modeUtilityActionExecutor.perform(action) {
+                switch self.modeUtilityActionExecutor.perform(action, source: source) {
                 case .success:
                     return .performed
                 case .failure(.storedPasswordAccessibilityPermissionMissing):
@@ -2203,7 +2216,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .volume(let increase):
                 if case .success = self.keysModeActionExecutor.performVolume(increase:increase) {return true}
             case .seek(let forward):
-                if case .success = self.modeUtilityActionExecutor.performYouTubeSeek(forward ? .forwardFiveSeconds : .backwardFiveSeconds) {return true}
+                if case .success = self.modeUtilityActionExecutor.performYouTubeSeek(
+                    forward ? .forwardFiveSeconds : .backwardFiveSeconds, source: .wand) {return true}
             }
             self.modeHUDPresenters[.wand]?.flashProblem("Couldn’t send this step")
             return false
@@ -2955,7 +2969,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                   self.mouseCommandsAllowed,
                   self.activeWheelControl(for: step.source) == .youtubeScrub
             else { return }
-            switch self.modeUtilityActionExecutor.performYouTubeSeek(action) {
+            switch self.modeUtilityActionExecutor.performYouTubeSeek(action, source: step.source) {
             case .success:
                 self.log.info(
                     "YouTube \(action.seconds > 0 ? "+5" : "−5") sec ratchet "
@@ -3780,7 +3794,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let feedback: ModeHUDFeedback
-        switch modeUtilityActionExecutor.perform(.rewindYouTubeFiveSeconds) {
+        switch modeUtilityActionExecutor.perform(.rewindYouTubeFiveSeconds, source: source) {
         case .success:
             feedback = ModeHUDFeedback(
                 message: "YouTube −5 sec requested",

@@ -36,6 +36,7 @@ final class ChromeYouTubeSpeedHoldController {
 
     private let scheduler: TickScheduler
     private let notify: Notifier
+    private let begin: (MouseSource, String) -> Bool
     private let inputAllowed: InputAllowedProvider
     private let makeToken: TokenProvider
     private let clock: MonotonicClock
@@ -57,7 +58,8 @@ final class ChromeYouTubeSpeedHoldController {
         clock: MonotonicClock = SystemMonotonicClock(),
         renewalInterval: TimeInterval = 0.75,
         doubleClickInterval: TimeInterval = 0.34,
-        notify: @escaping Notifier = ChromeYouTubeSpeedHoldController.post,
+        playback: YouTubePlaybackRequests? = nil,
+        notify: Notifier? = nil,
         inputAllowed: @escaping InputAllowedProvider = { true },
         makeToken: @escaping TokenProvider = { UUID().uuidString }
     ) {
@@ -65,7 +67,12 @@ final class ChromeYouTubeSpeedHoldController {
         self.clock = clock
         self.renewalInterval = renewalInterval
         self.doubleClickInterval = max(0.15, doubleClickInterval)
-        self.notify = notify
+        self.notify = notify ?? Self.post
+        let playback = playback ?? YouTubePlaybackRequests()
+        self.begin = { source, token in
+            notify?(Self.beginNotification, token, nil)
+                ?? playback.request(.speedBegin, from: source, holdToken: token)
+        }
         self.inputAllowed = inputAllowed
         self.makeToken = makeToken
     }
@@ -118,7 +125,7 @@ final class ChromeYouTubeSpeedHoldController {
             onStickyLockChange?(source,false)
             return true
         }
-        guard token == nil, heldSources.isEmpty, beginLease() else { return false }
+        guard token == nil, heldSources.isEmpty, beginLease(source: source) else { return false }
         stickyLockSource=source
         onStickyLockChange?(source,true)
         return true
@@ -130,7 +137,7 @@ final class ChromeYouTubeSpeedHoldController {
         guard heldSources.insert(source).inserted else { return true }
         guard token == nil else { return true }
 
-        guard beginLease() else {
+        guard beginLease(source: source) else {
             heldSources.remove(source)
             return false
         }
@@ -178,10 +185,10 @@ final class ChromeYouTubeSpeedHoldController {
         end()
     }
 
-    private func beginLease() -> Bool {
+    private func beginLease(source: MouseSource) -> Bool {
         let token = makeToken()
         self.token = token
-        guard notify(Self.beginNotification, token, nil) else {
+        guard begin(source, token) else {
             self.token = nil
             return false
         }

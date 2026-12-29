@@ -97,7 +97,7 @@ struct ModeUtilityActionExecutor {
     private let spaces: DesktopSpaceActionExecutor
     private let magnet: MagnetWindowActionExecutor
     private let systemOverview: SystemOverviewActionExecutor
-    private let notifyYouTube: YouTubeNotifier
+    private let notifyYouTube: (YouTubeSeekAction, MouseSource?) -> Bool
     private let notifyYouTubeVolume: YouTubeVolumeNotifier
     private let notifyChromeTabHistory: ChromeTabHistoryNotifier
     private let notifyChromeWebsite: ChromeWebsiteNotifier
@@ -114,6 +114,7 @@ struct ModeUtilityActionExecutor {
         spaces: DesktopSpaceActionExecutor? = nil,
         magnet: MagnetWindowActionExecutor? = nil,
         systemOverview: SystemOverviewActionExecutor? = nil,
+        playback: YouTubePlaybackRequests? = nil,
         notifyYouTube: YouTubeNotifier? = nil,
         notifyYouTubeVolume: YouTubeVolumeNotifier? = nil,
         notifyChromeTabHistory: ChromeTabHistoryNotifier? = nil,
@@ -135,7 +136,11 @@ struct ModeUtilityActionExecutor {
             inputAllowed: inputAllowed
         )
         self.systemOverview = systemOverview ?? SystemOverviewActionExecutor()
-        self.notifyYouTube = notifyYouTube ?? Self.postYouTubeNotification
+        let playback = playback ?? YouTubePlaybackRequests()
+        self.notifyYouTube = { action, source in
+            notifyYouTube?(action) ?? playback.request(
+                action == .forwardFiveSeconds ? .seekForward : .seekBackward, from: source)
+        }
         self.notifyYouTubeVolume = notifyYouTubeVolume ?? { Self.postYouTubeVolumeNotification($0) }
         self.notifyChromeTabHistory = notifyChromeTabHistory ?? Self.postChromeTabHistoryNotification
         self.notifyChromeWebsite = notifyChromeWebsite ?? Self.postChromeWebsiteNotification
@@ -157,7 +162,7 @@ struct ModeUtilityActionExecutor {
                 return .failure(.displayBrightnessEventCreationFailed)
             }
         case .rewindYouTubeFiveSeconds:
-            return performYouTubeSeek(.backwardFiveSeconds)
+            return performYouTubeSeek(.backwardFiveSeconds, source: source)
         case .openIntelligenceOnDemand:
             guard inputAllowed() else {
                 return .failure(.intelligenceOnDemandInputBlocked)
@@ -300,9 +305,9 @@ struct ModeUtilityActionExecutor {
     }
 
     func performYouTubeSeek(
-        _ action: YouTubeSeekAction
+        _ action: YouTubeSeekAction, source: MouseSource? = nil
     ) -> Result<Void, ModeUtilityActionError> {
-        notifyYouTube(action)
+        notifyYouTube(action, source)
             ? .success(())
             : .failure(.youtubeBridgeNotificationFailed)
     }
@@ -329,19 +334,6 @@ struct ModeUtilityActionExecutor {
         notifyChromeWebsite(action)
             ? .success(())
             : .failure(.chromeWebsiteBridgeNotificationFailed)
-    }
-
-    private static func postYouTubeNotification(_ action: YouTubeSeekAction) -> Bool {
-        let notification = action == .forwardFiveSeconds
-            ? youtubeSeekForwardFiveSecondsNotification
-            : youtubeSeekBackwardFiveSecondsNotification
-        DistributedNotificationCenter.default().postNotificationName(
-            notification,
-            object: nil,
-            userInfo: nil,
-            deliverImmediately: true
-        )
-        return true
     }
 
     static func postYouTubeVolumeNotification(_ action: YouTubeVolumeAction, userInfo: [String: Any]? = nil) -> Bool {
