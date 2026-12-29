@@ -131,7 +131,8 @@ final class VSCodeEyesReceiptObserver {
         // publish receipts, and activation of another main revokes admission.
         guard activated || codePID == nil || codePID == pid else { return }
         if activated && codePID != pid { invalidate() }
-        refresh()
+        hasAttemptedRecovery = false
+        readCurrentProof(reactivating: activated ? pid : nil)
     }
 
     func refresh() {
@@ -155,11 +156,18 @@ final class VSCodeEyesReceiptObserver {
         readCurrentProof()
     }
 
-    private func readCurrentProof() {
+    private func readCurrentProof(reactivating pid: Int32? = nil) {
         guard started else { return }
         configureWatcher()
-        generation &+= 1
         guard allowed() else { invalidate(); return }
+        // Ethan saw two numbered VS Code icons on Command-Tab. Code --status
+        // launches another registered app. Only a return to the same watched
+        // editor may join an existing read or try the full unchanged-proof
+        // comparison below. A refused press still requests a fresh snapshot.
+        // Found and fixed by GPT-6.3 Astra.
+        let sameEditor = pid != nil && pid == codePID && pid == admitted?.code.pid && gate.isEnabled
+        if sameEditor && busy { return }
+        generation &+= 1
         guard !busy else { pending = true; return }
         guard let target = targetProvider() else {
             // The status helper can make a soft target snapshot ambiguous. Live
@@ -183,7 +191,7 @@ final class VSCodeEyesReceiptObserver {
         }
         guard cancelCodeWatch != nil else { gate.reset(); onStatus(false); return }
         let token = generation, directory = directory, diagnostic = diagnostic
-        let candidate = unchangedReceiptCandidate
+        let candidate = unchangedReceiptCandidate ?? (sameEditor && target.pid == pid ? admitted : nil)
         // Both snapshot routes share the epoch captured before queuing any work. — GPT-6.2 Astra
         let run = reader.scopedRun()
         let readProof: ReadProof = self.readProof ?? { target, directory in

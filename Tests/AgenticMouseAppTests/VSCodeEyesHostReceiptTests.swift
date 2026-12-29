@@ -716,6 +716,80 @@ final class VSCodeEyesReceiptObserverTests: XCTestCase {
         XCTAssertFalse(observer.supportsContinuousStagePreview)
     }
 
+    func testReturningToWatchedCodeSkipsStatusButAnExitedHostOrRefusedPressNeedsIt() async throws {
+        // A real parent and child exercise the same kernel and ps checks as
+        // Command-Tab without opening Code, changing focus or sending input.
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("eyes-return-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                               attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let editor = Process(), input = Pipe(), output = Pipe()
+        editor.executableURL = URL(fileURLWithPath: "/bin/sh")
+        editor.arguments = ["-c", "/bin/sh -c 'echo $$; read -t 20 line' <&0; exit 0"]
+        editor.environment = ChildProcessEnvironment.minimal
+        editor.standardInput = input
+        editor.standardOutput = output
+        try editor.run()
+        defer { input.fileHandleForWriting.closeFile(); editor.waitUntilExit() }
+        func childPID() throws -> Int32 {
+            let value = String(decoding: output.fileHandleForReading.availableData, as: UTF8.self)
+            return try XCTUnwrap(Int32(value.trimmingCharacters(in: .whitespacesAndNewlines)))
+        }
+        // /bin/sh can exec the system shell after Process.run returns.
+        // Wait for the child's handshake before capturing either lifetime.
+        let hostPID = try childPID()
+        let code = try XCTUnwrap(VSCodeEyesHostProof.NativeProcess.read(editor.processIdentifier))
+        let host = try XCTUnwrap(VSCodeEyesHostProof.NativeProcess.read(hostPID))
+        let proof = VSCodeEyesHostProof(
+            code: .init(pid: code.pid, startTime: "code", path: code.path),
+            hosts: [.init(pid: host.pid, startTime: "host", path: host.path)],
+            capabilities: ["atomic-default-eyes-begin-v2"],
+            receiptSnapshot: try XCTUnwrap(VSCodeEyesHostReceipts.snapshot(directory)),
+            nativeProcesses: [code, host], codeChildren: [host.pid])
+        let gate = VSCodeEyesBeginGate(lease: ReceiptLease(), scheduler: ManualTickScheduler(),
+            usesLegacyTap: { true }, allowed: { true }, validate: { _, _ in true }, watch: { _, _, _ in {} })
+        let reads = ReceiptReadCounter(), target = VSCodeEyesHostReceipts.Target(pid: code.pid, appURL: URL(fileURLWithPath: "/fixture.app"))
+        var completed: XCTestExpectation?
+        let observer = VSCodeEyesReceiptObserver(gate: gate, directory: directory, allowed: { true },
+            onStatus: { _ in }, targetProvider: { completed?.fulfill(); return target },
+            readProof: { _, _ in
+                reads.increment()
+                return reads.value <= 2 ? .success(proof) : .failure(.unqualified)
+            }, observeCode: { _, _, _ in {} })
+        defer { observer.stop() }
+        func check(_ action: () -> Void) async {
+            let done = expectation(description: "worker returned to check the target")
+            // One target lookup before the read and one when it completes,
+            // even for multiple activations in the same run-loop turn.
+            done.expectedFulfillmentCount = 2
+            completed = done
+            action()
+            await fulfillment(of: [done], timeout: 4)
+            completed = nil
+        }
+        await check { observer.start() }
+        XCTAssertEqual(observer.atomicNavigationOwner, proof)
+        for returns in [1, 2, 3] {
+            await check {
+                for _ in 0..<returns { observer.applicationChanged(pid: code.pid, activated: true) }
+            }
+            guard reads.value == 1 else {
+                XCTFail("Returning to unchanged Code must not launch a status helper")
+                return
+            }
+            XCTAssertEqual(observer.atomicNavigationOwner, proof)
+        }
+        await check { observer.requestNavigationReadiness() }
+        XCTAssertEqual(reads.value, 2, "A refused press must still force discovery")
+        input.fileHandleForWriting.write(Data("\n".utf8))
+        editor.waitUntilExit()
+        XCTAssertFalse(proof.hasCurrentNativeProcesses)
+        await check { observer.applicationChanged(pid: code.pid, activated: true) }
+        XCTAssertEqual(reads.value, 3)
+        XCTAssertNil(observer.atomicNavigationOwner, "Exited processes must not retain readiness")
+        XCTAssertFalse(gate.isEnabled)
+    }
+
     func testStatusHelperLaunchAndTerminationDoNotInvalidateTheirOwnQuery() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("eyes-helper-\(UUID())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
