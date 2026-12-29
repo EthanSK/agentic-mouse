@@ -163,6 +163,45 @@ final class WandIvyPhotoTests: XCTestCase {
         }
     }
 
+    func testNewWildlifeAppearsWithoutAddingMoreRidersOrTouchingTheLabels() throws {
+        let sheets = WandIvyVisitor.sheets
+        XCTAssertEqual(sheets.count, 4, "The original ladybird uses the Receiver atlas")
+        XCTAssertLessThan(sheets.values.reduce(0) { $0 + $1.bytesPerRow * $1.height }, 3 * 1024 * 1024)
+        var last = [WandIvyVisitor]()
+        for _ in 0..<40 {
+            let visit = WandIvyVisitor.encounter(after: last)
+            XCTAssertEqual(visit.count, 3)
+            XCTAssertEqual(Set(visit).count, 3)
+            XCTAssertTrue(visit.contains(.treeSnake))
+            XCTAssertNotEqual(visit, last)
+            last = visit
+        }
+        let center = WandWheelMetrics.wheelSize / 2
+        let rim = WandWheelMetrics.outerRadius + WandWheelMetrics.gap / 2
+        for visitor in WandIvyVisitor.allCases {
+            let journey = visitor.journey(from: .pi * 0.9, clockwise: true, start: 12)
+            let tracks = try XCTUnwrap(journey.animations as? [CAKeyframeAnimation])
+            let travel = try XCTUnwrap(tracks.first { $0.keyPath == "position" })
+            let path = try XCTUnwrap(travel.values as? [NSValue]).map(\.pointValue)
+            XCTAssertGreaterThan(path.count, 100)
+            XCTAssertTrue(path.allSatisfy { abs(hypot($0.x - center, $0.y - center) - rim) <= 10.01 })
+            let poses = tracks.first { $0.keyPath == "contentsRect" }
+            if visitor == .ladybird { XCTAssertNil(poses); continue }
+            let sheet = try XCTUnwrap(sheets[visitor])
+            let frames = try XCTUnwrap(poses?.values as? [NSValue]).map(\.rectValue)
+            XCTAssertEqual(poses?.calculationMode, .discrete)
+            XCTAssertEqual(frames.count, path.count)
+            XCTAssertGreaterThan(Set(frames.map(\.minX)).count, 7)
+            for frame in frames {
+                XCTAssertGreaterThanOrEqual(frame.minX, 0)
+                XCTAssertLessThanOrEqual(frame.maxX, 1.00001)
+                XCTAssertEqual(frame.width * CGFloat(sheet.width), visitor.size.width * 2, accuracy: 0.01)
+            }
+            XCTAssertEqual(journey.beginTime, 12)
+            XCTAssertGreaterThan(journey.duration, travel.duration, "Let each animal rest between visits")
+        }
+    }
+
     @MainActor private func moving(_ layer: CALayer) -> Int {
         (layer.animationKeys()?.count ?? 0) + (layer.sublayers ?? []).reduce(0) { $0 + moving($1) }
     }

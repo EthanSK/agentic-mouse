@@ -7,13 +7,18 @@ import SwiftUI
 /// Both downs deliberately carry clickCount 1. Pair only stationary releases
 /// delivered to this same panel, leaving macOS click counts elsewhere alone.
 struct WandPanelClicks {
+    // Ethan: a little shake while double-clicking must not move the HUD.
+    // Use the same four-point radius as Receiver's panel pickup. Measuring
+    // from the original grab avoids delaying the first deliberate movement.
+    static let tolerance: CGFloat = 4
+
     private var tap: (time: TimeInterval, point: CGPoint, source: Int64?)?
     private var press: (time: TimeInterval, point: CGPoint, source: Int64?, count: Int, repeatTap: Bool)?
 
     mutating func down(at point: CGPoint, time: TimeInterval, source: Int64?, count: Int) {
         let follows = tap.map {
             count == 1 && source == $0.source && time >= $0.time + 0.03 && time <= $0.time + 0.30 &&
-                hypot(point.x - $0.point.x, point.y - $0.point.y) <= 4
+                hypot(point.x - $0.point.x, point.y - $0.point.y) <= Self.tolerance
         } ?? false
         tap = nil
         press = (time, point, source, count, follows)
@@ -21,11 +26,12 @@ struct WandPanelClicks {
 
     mutating func resetOnRelease(at point: CGPoint, time: TimeInterval, moved: Bool) -> Bool {
         defer { press = nil }
-        guard let press, !moved else { return false }
-        if press.count == 2 { return true }
-        guard press.count == 1, time >= press.time, time < press.time + 0.22,
-              hypot(point.x - press.point.x, point.y - press.point.y) <= 4 else { return false }
-        if press.repeatTap { return true }
+        guard let press, !moved, time >= press.time,
+              hypot(point.x - press.point.x, point.y - press.point.y) <= Self.tolerance else { return false }
+        // The second down establishes the pair. Just like a native double
+        // click it may stay down until release, unless it turns into a drag.
+        if press.count == 2 || press.repeatTap { return true }
+        guard press.count == 1, time < press.time + 0.22 else { return false }
         tap = (time, point, press.source)
         return false
     }
@@ -110,9 +116,9 @@ final class HUDPanel: NSPanel {
             guard let grab else { return }
             let p = convertPoint(toScreen: event.locationInWindow)
             let next = NSPoint(x:p.x - grab.offset.x, y:p.y - grab.offset.y)
-            if grab.moved || hypot(next.x - grab.origin.x, next.y - grab.origin.y) > 2 {
+            if grab.moved || hypot(next.x - grab.origin.x, next.y - grab.origin.y) > WandPanelClicks.tolerance {
                 self.grab?.moved = true
-                setFrameOrigin(next)
+                if next != frame.origin { setFrameOrigin(next) }
             }
         case .leftMouseUp:
             let completed = grab

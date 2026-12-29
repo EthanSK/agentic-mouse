@@ -78,10 +78,75 @@ final class WandHUDPlacementTests:XCTestCase {
         XCTAssertFalse(tap(&laptop, 2, p))
         XCTAssertFalse(tap(&laptop, 2.2, NSPoint(x: p.x + 5, y: p.y)))
         XCTAssertFalse(tap(&laptop, 3, p))
-        XCTAssertFalse(tap(&laptop, 3.2, p, held: 0.4))
+        XCTAssertTrue(tap(&laptop, 3.2, p, held: 0.4), "A stationary second hold is still a pair")
         XCTAssertFalse(tap(&laptop, 3.7, p))
         XCTAssertFalse(tap(&laptop, 3.9, p, dragged: true))
         XCTAssertFalse(tap(&laptop, 4.1, p))
+        XCTAssertFalse(tap(&laptop, 5, p, held: 0.4))
+        XCTAssertFalse(tap(&laptop, 5.5, p), "A long first hold cannot prime a pair")
+        XCTAssertFalse(tap(&laptop, 5.86, p), "Do not pair a fresh tap more than 300 ms after release")
+    }
+
+    @MainActor
+    func testWandPanelToleratesSmallSlipsUntilTheSecondRelease() throws {
+        let panel = HUDPanel(contentRect: NSRect(x: 140, y: 160, width: 420, height: 400))
+        let start = panel.frame.origin
+        var drops = [Bool]()
+        panel.onWandDrop = { drops.append($0) }
+        var time = 1.0
+        func send(_ kind: NSEvent.EventType, x: CGFloat = 90, y: CGFloat = 90,
+                  count: Int = 1, after seconds: Double = 0.01) throws {
+            time += seconds
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: kind, location: NSPoint(x: x, y: y),
+                modifierFlags: [], timestamp: time, windowNumber: panel.windowNumber, context: nil,
+                eventNumber: 0, clickCount: count, pressure: 0))
+            panel.sendEvent(event)
+        }
+        // A touch-pad pair can arrive as counts 1, 1 and a third down
+        // as 3. Include a short and two longer second holds from the report.
+        for (first, second) in [(0.088, 0.119), (0.095, 0.552), (0.136, 0.929)] {
+            drops.removeAll()
+            try send(.leftMouseDown, after: 1)
+            try send(.leftMouseDragged, x: 93, y: 92)
+            try send(.leftMouseUp, x: 92, after: first - 0.01)
+            try send(.leftMouseDown, x: 96, after: 0.12)
+            try send(.leftMouseDragged, x: 92)
+            try send(.leftMouseDragged, x: 99)
+            XCTAssertTrue(drops.isEmpty)
+            try send(.leftMouseUp, x: 99, after: second - 0.02)
+            XCTAssertEqual(drops, [true])
+            try send(.leftMouseDown, count: 3, after: 0.06)
+            try send(.leftMouseUp, count: 3, after: 0.06)
+            XCTAssertEqual(drops, [true], "One reset for the entire 1/1/3 sequence")
+            XCTAssertEqual(panel.frame.origin, start)
+        }
+        // The ordinary mouse count follows the same movement rule.
+        drops.removeAll()
+        try send(.leftMouseDown, count: 2, after: 1)
+        try send(.leftMouseDragged, x: 93, count: 2)
+        try send(.leftMouseDragged, x: 87, count: 2)
+        try send(.leftMouseUp, count: 2)
+        XCTAssertEqual(drops, [true])
+        try send(.leftMouseDown, count: 2, after: 1)
+        try send(.leftMouseUp, x: 95, count: 2)
+        XCTAssertEqual(drops, [true], "A displaced release alone cannot reset the HUD")
+        for repeated in [false, true] {
+            if repeated {
+                try send(.leftMouseDown, after: 1)
+                try send(.leftMouseUp)
+            }
+            try send(.leftMouseDown, after: 0.12)
+            try send(.leftMouseDragged, x: 94)
+            XCTAssertEqual(panel.frame.origin, start)
+            try send(.leftMouseDragged, x: 95)
+            XCTAssertEqual(panel.frame.origin.x, start.x + 5, "The first intentional report moves all five points")
+            try send(.leftMouseDragged, x: 85)
+            try send(.leftMouseUp, after: 0.55)
+            XCTAssertEqual(panel.frame.origin, start)
+            XCTAssertEqual(drops.last, false, "A drag returning to the anchor is still a drag")
+        }
+        XCTAssertEqual(drops, [true, false, false])
+        XCTAssertFalse(panel.isKeyWindow || panel.isVisible)
     }
 
     @MainActor
@@ -122,8 +187,8 @@ final class WandHUDPlacementTests:XCTestCase {
         try send(.leftMouseUp,90,90,2)
         XCTAssertEqual(drops,[false,true,false])
         try send(.leftMouseDown,90,90,2)
-        try send(.leftMouseDragged,93,90,2)
-        try send(.leftMouseDragged,87,90,2)
+        try send(.leftMouseDragged,95,90,2)
+        try send(.leftMouseDragged,85,90,2)
         try send(.leftMouseUp,90,90,2)
         XCTAssertEqual(drops.last,false,"Dragging back to the start must not count as a reset")
         // The touch pad sends two single counts. A moving second press

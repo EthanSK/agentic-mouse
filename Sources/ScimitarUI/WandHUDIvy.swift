@@ -192,7 +192,7 @@ struct IvyLeaf: Sendable {
     }
 }
 
-/// Bake the stationary leaves and vines. Loose leaves and three ladybirds
+/// Bake the stationary leaves and vines. Loose leaves and visiting animals
 /// animate independently, so moving the pointer never repaints the canopy.
 private enum WandIvyCanopy {
     /// One leaf where it grows, turned about its petiole.
@@ -540,7 +540,10 @@ struct WandHUDIvy: NSViewRepresentable, Equatable {
 
 final class WandIvyView: NSView {
     let garden = CALayer()
-    private var paths: [(CALayer, CGPath)] = []
+    private var visitors: [CALayer] = []
+    private var sheets: [WandIvyVisitor: CGImage] = [:]
+    private var hatch: Task<Void, Never>?
+    private var lastVisit: [WandIvyVisitor] = []
     private var blades: [(CALayer, CAKeyframeAnimation)] = []
     private var arrival: Task<Void, Never>?
     private var permitsMotion = false
@@ -562,12 +565,8 @@ final class WandIvyView: NSView {
     required init?(coder: NSCoder) { nil }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    /// Ladybirds move around the rim without covering words or the opening
-    /// app icon. The natural curves stay put when the user changes direction.
+    /// Keep the rim clear of text and leave the centre free for the app icon.
     private func grow(_ art: WandIvyArt, count: Int) {
-        let size = bounds.width
-        let centre = size / 2
-        let rim = WandWheelMetrics.outerRadius + WandWheelMetrics.gap / 2
         let picture = CALayer()
         picture.frame = bounds
         picture.contentsScale = 2
@@ -585,29 +584,28 @@ final class WandIvyView: NSView {
             self.unfurl(growth.loose, on: picture)
             CATransaction.commit()
         }
-        for i in 0..<3 {
-            let path = CGMutablePath()
-            for j in 0...144 {
-                let a = (CGFloat(i) + CGFloat(j) / 144) * (CGFloat.pi * 2 / 3)
-                let radius = rim + 2.3 * sin(9 * a)
-                let p = CGPoint(x: centre + sin(a) * radius, y: centre + cos(a) * radius)
-                if j == 0 { path.move(to: p) } else { path.addLine(to: p) }
-            }
+        sheets[.ladybird] = art.ladybird
+        for _ in 0..<3 {
             let rider = CALayer()
-            let bug = CALayer()
-            bug.contents = art.ladybird
-            bug.minificationFilter = .trilinear
-            bug.bounds = CGRect(x: 0, y: 0, width: 24, height: 24)
-            bug.setAffineTransform(CGAffineTransform(rotationAngle: -.pi / 2))
-            rider.addSublayer(bug)
+            rider.contentsScale = 2
             rider.opacity = 0
-            paths.append((rider, path))
+            visitors.append(rider)
             garden.addSublayer(rider)
         }
     }
 
-    /// Put the loose leaves back where they grew, over the canopy and under the
-    /// ladybirds. Each hangs from its own petiole, so that is what it turns about.
+    // The first opening may precede the sheets. The creatures take their
+    // current poses as soon as the worker returns, without replaying entry.
+    private func dressVisitors() {
+        for (rider, species) in zip(visitors, lastVisit) {
+            rider.contents = sheets[species]
+            rider.bounds = CGRect(origin: .zero, size: species.size)
+            rider.contentsRect = species.tile(0)
+        }
+    }
+
+    /// Put the loose leaves back where they grew, over the canopy and under
+    /// the visitors. Each leaf turns about its own petiole.
     private func unfurl(_ leaves: [WandIvyGrowth.Leaf], on picture: CALayer) {
         for leaf in leaves {
             let blade = CALayer()
@@ -658,28 +656,38 @@ final class WandIvyView: NSView {
     }
 
     /// All motion runs on Core Animation, independent of pointer updates.
-    /// Each ladybird starts under a leaf and disappears before reappearing.
     func start() {
-        guard permitsMotion else { return }
+        guard permitsMotion, !moving else { return }
         moving = true
         stir()
-        for (i, (rider, path)) in paths.enumerated() where rider.animation(forKey: "crawl") == nil {
-            let walk = CAKeyframeAnimation(keyPath: "position")
-            walk.path = path
-            walk.rotationMode = .rotateAuto
-            walk.calculationMode = .paced
-            walk.duration = 6 + Double(i)
-            let fade = CAKeyframeAnimation(keyPath: "opacity")
-            fade.values = [0, 1, 1, 0]
-            fade.keyTimes = [0, 0.08, 0.91, 1]
-            fade.duration = walk.duration
-            let travel = CAAnimationGroup()
-            travel.animations = [walk, fade]
-            travel.beginTime = rider.convertTime(CACurrentMediaTime(), from: nil) + Double(i) * 5.75
-            travel.duration = 18 + Double(i) * 1.7
-            travel.repeatCount = .infinity
+        // Don't charge the cost of making poses to the first leaf, a hidden
+        // panel or a user who has Reduce Motion on.
+        if hatch == nil {
+            hatch = Task { @MainActor [weak self] in
+                let sprites = await Task.detached(priority: .userInitiated) { WandIvyVisitor.sheets }.value
+                guard !Task.isCancelled, let self else { return }
+                sheets.merge(sprites) { first, _ in first }
+                guard moving else { return }
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                dressVisitors()
+                CATransaction.commit()
+            }
+        }
+        lastVisit = WandIvyVisitor.encounter(after: lastVisit)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        dressVisitors()
+        let now = CACurrentMediaTime()
+        let offset = Double.random(in: 0..<(2 * .pi))
+        for (i, rider) in visitors.enumerated() {
+            let species = lastVisit[i]
+            let start = rider.convertTime(now, from: nil) + [0, 0.3, 2.1][i]
+            let travel = species.journey(from: offset + Double(i) * 2 * .pi / 3,
+                                         clockwise: i != 1, start: start)
             rider.add(travel, forKey: "crawl")
         }
+        CATransaction.commit()
     }
 
     /// One breeze for the whole wheel, so every leaf shares its clock. Openings
@@ -699,7 +707,7 @@ final class WandIvyView: NSView {
 
     func stop() {
         moving = false
-        for (rider, _) in paths { rider.removeAnimation(forKey: "crawl") }
+        for rider in visitors { rider.removeAnimation(forKey: "crawl") }
         for (blade, _) in blades { blade.removeAnimation(forKey: "breeze") }
     }
 
@@ -708,6 +716,8 @@ final class WandIvyView: NSView {
     func retire() {
         arrival?.cancel()
         arrival = nil
+        hatch?.cancel()
+        hatch = nil
         permitsMotion = false
         stop()
     }
