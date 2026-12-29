@@ -6,6 +6,49 @@ final class WandHUDPlacementTests:XCTestCase {
     let screen=NSRect(x:-1728,y:612,width:1728,height:1090)
     let size=NSSize(width:500,height:300)
 
+    func testEachDisplayRestoresItsOwnDropAndResetAcrossReconnection() throws {
+        let suite = "WandHUDPlacementTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let old = WandHUDPlacement.Drop(origin: NSPoint(x: -1170, y: 775), size: size, visible: screen)
+        defaults.set(try JSONEncoder().encode(old), forKey: "wand.hud.drop.v1")
+        var positions = WandHUDPlacement.Positions(defaults: defaults)
+        XCTAssertEqual(positions.drop(on: "laptop"), old)
+        XCTAssertEqual(positions.drop(on: "external"), old)
+        let raised = WandHUDPlacement.Drop(origin: NSPoint(x: -510, y: 1350), size: size, visible: screen)
+        positions.set(raised, on: "external")
+        XCTAssertEqual(positions.drop(on: "laptop"), old)
+        positions.set(nil, on: "laptop")
+        let restored = WandHUDPlacement.Positions(defaults: defaults)
+        XCTAssertNil(restored.drop(on: "laptop"))
+        XCTAssertEqual(restored.drop(on: "external"), raised)
+        XCTAssertEqual(restored.drop(on: "disconnected"), old)
+        let moved = NSRect(x: 200, y: -900, width: 1200, height: 840)
+        let actual = try XCTUnwrap(restored.drop(on: "external")).frame(
+            size: NSSize(width: 700, height: 420), visible: moved)
+        XCTAssertTrue(moved.contains(actual))
+        XCTAssertEqual(actual.minX, 200 + 500 * raised.x, accuracy: 0.01)
+        XCTAssertEqual(actual.minY, -900 + 420 * raised.y, accuracy: 0.01)
+    }
+
+    func testNewScreenWithoutLegacyDropUsesRecorderAnchor() throws {
+        let suite = "WandHUDPlacementTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var positions = WandHUDPlacement.Positions(defaults: defaults)
+        let drop = WandHUDPlacement.Drop(origin: screen.origin, size: size, visible: screen)
+        positions.set(drop, on: "first")
+        XCTAssertNil(positions.drop(on: "second"))
+        XCTAssertNil(positions.drop(on: nil))
+        positions.set(drop, on: "second")
+        positions.set(nil, on: "first")
+        XCTAssertNil(positions.drop(on: "first"))
+        XCTAssertEqual(positions.drop(on: "second"), drop)
+        let recorder = NSRect(x: screen.midX - 150, y: screen.minY + 25, width: 300, height: 95)
+        let anchor = WandHUDPlacement.Anchor { [recorder] }
+        XCTAssertEqual(anchor.frame(size: size, visible: screen).minY, recorder.maxY + 12)
+    }
+
     func testDraggedPositionIsRestoredAndConstrainedAfterScaling() throws {
         let origin = NSPoint(x:screen.midX-size.width/2,y:screen.midY-size.height/2)
         let drop = WandHUDPlacement.Drop(origin:origin,size:size,visible:screen)

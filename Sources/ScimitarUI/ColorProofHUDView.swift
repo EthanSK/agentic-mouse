@@ -21,6 +21,7 @@ final class ModeHUDViewModel: ObservableObject {
         get { pointer.focus }
         set {
             guard newValue != pointer.focus else { return }
+            if source == .wand, isActive { WandHUDTiming.active?.changed() }
             // A new card changes the lift, fan and motif. The physical
             // mice's grid still draws its own focus as part of the grid.
             if source != .wand || newValue?.cell != pointer.focus?.cell {
@@ -223,6 +224,7 @@ final class ModeHUDViewModel: ObservableObject {
     /// last session's outline and snapshot so a later problem banner or the
     /// next open can never render or diff against a stale page.
     func resetAfterHide() {
+        if source == .wand { WandHUDTiming.active?.hide() }
         appliedSnapshot = nil
         wandCenterPullRadius = nil
         isActive = false

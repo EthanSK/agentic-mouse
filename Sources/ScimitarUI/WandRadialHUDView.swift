@@ -43,6 +43,7 @@ struct WandRadialWheel: View {
     }
 
     var body: some View {
+        let start = WandHUDTiming.active?.startWheel()
         let geometry = geometry
         let plan = WandWheelPlan.plan(
             for: geometry,
@@ -63,7 +64,12 @@ struct WandRadialWheel: View {
                                        increasedContrast: contrast == .increased)
         let showsIvy = (usesNativeGlass || canopyPreview != nil) && model.isActive && model.wandNatureTrail
             && !geometry.layout.ring.isEmpty && contrast != .increased
-        ZStack {
+        defer {
+            if let start {
+                WandHUDTiming.active?.wheel(since: start, ivy: showsIvy, smooth: model.smoothHUDSelection && !reduceMotion)
+            }
+        }
+        return ZStack {
             if showsIvy {
                 Group {
                     if let canopyPreview, !usesNativeGlass {
@@ -855,6 +861,7 @@ private struct WandRadialFocusLayer: View {
     let openParent: PhysicalCell?
 
     var body: some View {
+        let _ = WandHUDTiming.active?.outlined()
         ZStack {
             if model.isActive, let focus = pointer.focus, let slot = geometry.slot(for: focus.cell) {
                 // One outline view for every card, so a move between the

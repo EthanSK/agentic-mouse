@@ -41,6 +41,60 @@ enum WandHUDPlacement {
         }
     }
 
+    /// Ethan wants a separate position on each physical screen. Resolving a
+    /// display by its frame, current index or scale would move the HUD to the
+    /// wrong monitor after a dock reconnect. Keep UUIDs in local defaults only.
+    static func displayKey(for screen: NSScreen) -> String? {
+        guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
+              let uuid = CGDisplayCreateUUIDFromDisplayID(number)?.takeRetainedValue() else { return nil }
+        return CFUUIDCreateString(nil, uuid) as String
+    }
+
+    /// The old shared drop remains the initial position on untouched screens,
+    /// including screens unplugged during the upgrade. A stationary double
+    /// click must override that fallback for just the clicked display.
+    struct Positions {
+        private enum Position: Codable {
+            case automatic
+            case placed(Drop)
+        }
+        private struct Saved: Codable {
+            var legacy: Drop?
+            var screens: [String: Position] = [:]
+        }
+        private static let key = "wand.hud.positions.v2"
+        private let defaults: UserDefaults
+        private var saved: Saved
+
+        init(defaults: UserDefaults = .standard) {
+            self.defaults = defaults
+            if let data = defaults.data(forKey: Self.key),
+               let current = try? JSONDecoder().decode(Saved.self, from: data) {
+                saved = current
+            } else {
+                let old = defaults.data(forKey: "wand.hud.drop.v1")
+                    .flatMap { try? JSONDecoder().decode(Drop.self, from: $0) }
+                saved = Saved(legacy: old)
+            }
+        }
+
+        func drop(on display: String?) -> Drop? {
+            guard let display else { return saved.legacy }
+            switch saved.screens[display] {
+            case .none: return saved.legacy
+            case .placed(let drop): return drop
+            case .automatic: return nil
+            }
+        }
+
+        mutating func set(_ drop: Drop?, on display: String) {
+            saved.screens[display] = drop.map(Position.placed) ?? .automatic
+            if let data = try? JSONEncoder().encode(saved) {
+                defaults.set(data, forKey: Self.key)
+            }
+        }
+    }
+
     static func frame(size:NSSize,on screen:NSScreen,margin:CGFloat=12)->NSRect {
         frame(size:size,visible:screen.visibleFrame,recorderFrames:recorderFrames(),margin:margin)
     }

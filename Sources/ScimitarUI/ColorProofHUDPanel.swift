@@ -28,10 +28,9 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
     private let workspaceNotificationCenter: NotificationCenter
     private var scaleObservation: AnyCancellable?
     private var wandPlacementAnchor: WandHUDPlacement.Anchor?
+    private var resetAnchors: [ObjectIdentifier: WandHUDPlacement.Anchor] = [:]
     private var wandMovable = false
-    private let dropKey = "wand.hud.drop.v1"
-    private lazy var wandDrop: WandHUDPlacement.Drop? = UserDefaults.standard.data(forKey:dropKey)
-        .flatMap {try? JSONDecoder().decode(WandHUDPlacement.Drop.self,from:$0)}
+    private lazy var positions = WandHUDPlacement.Positions()
     private var problemDismissWorkItem: DispatchWorkItem?
     private var feedbackDismissWorkItem: DispatchWorkItem?
     private var delayedScreenReconcileWorkItem: DispatchWorkItem?
@@ -127,15 +126,18 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
         }
         panel.onWandDrop = { [weak self, weak panel] reset in
             guard let self, let panel, self.wandMovable,
-                  let screen = panel.screen, self.panels.values.contains(where: {$0.panel === panel}) else {return}
-            if reset {
-                self.wandDrop = nil
-                UserDefaults.standard.removeObject(forKey:self.dropKey)
-                self.wandPlacementAnchor = nil
-            } else {
-                let drop = WandHUDPlacement.Drop(origin:panel.frame.origin, size:panel.frame.size, visible:screen.visibleFrame)
-                self.wandDrop = drop
-                if let data = try? JSONEncoder().encode(drop) { UserDefaults.standard.set(data,forKey:self.dropKey) }
+                  let screen = panel.screen, self.panels.values.contains(where: { $0.panel === panel }) else { return }
+            // Use the destination after a drag across screens, even when the
+            // grabbed panel was originally one of several visible copies.
+            if let display = WandHUDPlacement.displayKey(for: screen) {
+                let drop = reset ? nil : WandHUDPlacement.Drop(
+                    origin: panel.frame.origin, size: panel.frame.size, visible: screen.visibleFrame
+                )
+                self.positions.set(drop, on: display)
+                if reset {
+                    // Refresh recorder clearance on this screen only.
+                    self.resetAnchors[ObjectIdentifier(screen)] = .init()
+                }
             }
             self.reconcilePanels(show:true)
         }
@@ -317,6 +319,7 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
 
     @objc private func screenParametersDidChange(_ notification: Notification) {
         wandPlacementAnchor = nil
+        resetAnchors.removeAll()
         guard isVisible else { return }
         reconcilePanels(show: true)
         scheduleSettledScreenReconciliation()
@@ -377,6 +380,7 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
     private func reconcilePanels(show: Bool) {
 
         let screens = targetScreens()
+        if source == .wand { WandHUDTiming.active?.panelCount(screens.count) }
         let targetKeys = Set(screens.map(ObjectIdentifier.init))
 
         let staleKeys = panels.keys.filter { !targetKeys.contains($0) }
@@ -400,7 +404,10 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
             !onlyStalePanels || !instance.panel.isVisible || !panelIsOnActiveSpace(instance.panel)
                 ? key : nil
         }
-        if !onlyStalePanels || keys.count == panels.count { wandPlacementAnchor = nil }
+        if !onlyStalePanels || keys.count == panels.count {
+            wandPlacementAnchor = nil
+            resetAnchors.removeAll()
+        }
         for key in keys {
             guard let instance = panels.removeValue(forKey: key) else { continue }
             HUDScaleHoverCoordinator.shared.unregister(hudPanel: instance.panel)
@@ -463,8 +470,11 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
         let margin = CGFloat(configuration.margin)
 
         let frame: NSRect
-        if source == .wand, wandMovable, let drop = wandDrop {
+        if source == .wand, wandMovable,
+           let drop = positions.drop(on: WandHUDPlacement.displayKey(for: screen)) {
             frame = drop.frame(size:size,visible:visible)
+        } else if source == .wand, let reset = resetAnchors[ObjectIdentifier(screen)] {
+            frame = reset.frame(size: size, on: screen, margin: margin)
         } else if source == .wand {
             if wandPlacementAnchor == nil { wandPlacementAnchor = .init() }
             frame = wandPlacementAnchor!.frame(size: size, on: screen, margin: margin)

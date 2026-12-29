@@ -1,5 +1,6 @@
 import AppKit
 import Carbon
+import class CodexModelBarCore.DiagnosticLog
 import ScimitarKit
 import ScimitarUI
 import ServiceManagement
@@ -426,6 +427,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // opt-out as soon as did-finish begins. The signed login helper is the
         // recovery layer, but there is no reason to leave a launch-time gap.
         runtimeRetention.retain()
+        WandHUDTiming.installIfRequested {
+            let log = DiagnosticLog(url: FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Logs/Agentic Mouse/wand-hud.log"), maximumBytes: 512 * 1024)
+            let writer = DispatchQueue(label: "com.ethan.agentic-mouse.hud-timing", qos: .utility)
+            let available = DispatchSemaphore(value: 1)
+            return { line in
+                // Drop a summary rather than ever queue behind a slow disk.
+                guard available.wait(timeout: .now()) == .success else { return }
+                writer.async {
+                    log.append(line)
+                    available.signal()
+                }
+            }
+        }
         installTerminationHandlers()
         installWorkspaceObservers()
         sessionSecurityController?.confirmActiveSessionAfterLaunch()
@@ -3713,12 +3728,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         return
                     }
                     if let command = try WandPersistentCommand.decodeIfPresent(data) {
+                        WandHUDTiming.active?.command(received: inputTime)
                         self.wandPersistentController?.handle(command)
                         // After the action itself, so the hint never delays it.
                         self.modeHUDPresenters[.wand]?.wandWasUsed()
                         return
                     }
                     if let command = try WandSelectionCommand.decodeIfPresent(data) {
+                        WandHUDTiming.active?.command(received: inputTime)
                         self.wandSelectionController?.handle(command)
                         return
                     }

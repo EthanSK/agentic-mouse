@@ -28,29 +28,33 @@ struct WandIvyArt: Sendable {
 
     // One atlas owns its renderings. NSCache serializes access to immutable
     // keys and images, even if two displays request the same wheel at once.
-    private final class Canopies: NSCache<NSNumber, CGImage>, @unchecked Sendable {
+    private final class Canopies: NSCache<NSNumber, WandIvyGrowth>, @unchecked Sendable {
         // Two openings can race the same cold render. Only worker tasks wait.
         let renderLock = NSLock()
     }
     private let canopies: Canopies = {
         let result = Canopies()
         result.countLimit = 3
-        result.totalCostLimit = 34 * 1024 * 1024
+        // Three wheels, each with its few small loose leaves.
+        result.totalCostLimit = 38 * 1024 * 1024
         return result
     }()
 
-    func canopy(count: Int) -> CGImage? {
+    /// The part of the wheel that never moves. Its loose leaves are not in it.
+    func canopy(count: Int) -> CGImage? { growth(count: count)?.still }
+
+    func growth(count: Int) -> WandIvyGrowth? {
         let key = NSNumber(value: count)
         if let old = canopies.object(forKey: key) { return old }
         canopies.renderLock.lock()
         defer { canopies.renderLock.unlock() }
         if let old = canopies.object(forKey: key) { return old }
-        guard let image = WandIvyCanopy.render(art: self, count: count,
+        guard let grown = WandIvyCanopy.render(art: self, count: count,
             size: WandWheelMetrics.wheelSize,
             inner: (WandWheelMetrics.centerRadius + WandWheelMetrics.innerRadius) / 2,
             rim: WandWheelMetrics.outerRadius + WandWheelMetrics.gap / 2) else { return nil }
-        canopies.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
-        return image
+        canopies.setObject(grown, forKey: key, cost: grown.cost)
+        return grown
     }
 
     @MainActor private static var cached: WandIvyArt?
@@ -65,6 +69,32 @@ struct WandIvyArt: Sendable {
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         cached = Self(image)
         return cached
+    }
+}
+
+/// One wheel's ivy, rendered once and shared by every opening and display.
+/// Nothing here changes after it is made. Core Animation copies each breeze as
+/// it is added to a layer, so the originals are only ever read.
+final class WandIvyGrowth: @unchecked Sendable {
+    /// A leaf that can move. Its picture is already turned and shaded for its
+    /// place, so at rest it lands on the very pixels it was lifted from.
+    struct Leaf {
+        let image: CGImage
+        let frame: CGRect
+        /// Where its petiole joins the vine, in the wheel. It never moves.
+        let root: CGPoint
+        let breeze: CAKeyframeAnimation
+    }
+    let still: CGImage
+    let loose: [Leaf]
+
+    init(still: CGImage, loose: [Leaf]) {
+        self.still = still
+        self.loose = loose
+    }
+
+    var cost: Int {
+        loose.reduce(still.bytesPerRow * still.height) { $0 + $1.image.bytesPerRow * $1.image.height }
     }
 }
 
@@ -111,6 +141,8 @@ struct WandHomeScenes: Sendable {
 struct IvyLeaf: Sendable {
     let image: CGImage
     let length: CGFloat
+    /// Its edge, from the petiole with the tip straight up, in the scan's units.
+    let lobes: [CGPoint]
 
     static func fromScan(_ url: URL) -> [IvyLeaf] {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
@@ -120,12 +152,16 @@ struct IvyLeaf: Sendable {
             let root = CGPoint(x: outline[0], y: outline[1])
             let dx = outline[2] - root.x, dy = outline[3] - root.y
             let length = hypot(dx, dy)
-            let path = CGMutablePath()
-            path.move(to: root)
+            var edge = [root]
             for i in stride(from: 4, to: outline.count, by: 2) {
-                path.addLine(to: CGPoint(x: outline[i], y: outline[i+1]))
+                edge.append(CGPoint(x: outline[i], y: outline[i+1]))
             }
+            let path = CGMutablePath()
+            path.addLines(between: edge)
             path.closeSubpath()
+            let upright = CGAffineTransform(rotationAngle: atan2(dx, -dy))
+                .scaledBy(x: 1, y: -1).translatedBy(x: -root.x, y: -root.y)
+            let lobes = edge.map { $0.applying(upright) }
             guard let c = CGContext(data: nil, width: 480, height: 384, bitsPerComponent: 8, bytesPerRow: 0,
                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
             c.translateBy(x: 240, y: 132)
@@ -137,7 +173,7 @@ struct IvyLeaf: Sendable {
             c.translateBy(x: 0, y: CGFloat(image.height))
             c.scaleBy(x: 1, y: -1)
             c.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-            return c.makeImage().map { IvyLeaf(image: $0, length: length) }
+            return c.makeImage().map { IvyLeaf(image: $0, length: length, lobes: lobes) }
         }
         return [
             cut([388,223,414,9, 365,256,334,275,310,276,288,266,277,245,264,225,245,193,
@@ -156,10 +192,87 @@ struct IvyLeaf: Sendable {
     }
 }
 
-/// Bake only the stationary leaves and vines. Three ladybirds animate
-/// independently, so moving the pointer never repaints the canopy.
+/// Bake the stationary leaves and vines. A few loose leaves and three ladybirds
+/// animate independently, so moving the pointer never repaints the canopy.
 private enum WandIvyCanopy {
-    static func render(art: WandIvyArt, count: Int, size: CGFloat, inner: CGFloat, rim: CGFloat) -> CGImage? {
+    /// One leaf where it grows, turned about its petiole.
+    private struct Leaf {
+        let image: CGImage, box: CGRect, place: CGAffineTransform
+        let root: CGPoint, turn: CGFloat, length: CGFloat
+        /// Its edge in the wheel, and all that its picture can touch.
+        let edge: [CGPoint], outline: CGPath, reach: CGRect
+
+        init(_ image: CGImage, box: CGRect, lobes: [CGPoint], place: CGAffineTransform,
+             root: CGPoint, turn: CGFloat, length: CGFloat, whole: Bool) {
+            self.image = image; self.box = box; self.place = place
+            self.root = root; self.turn = turn; self.length = length
+            edge = lobes.map { $0.applying(place) }
+            let path = CGMutablePath()
+            path.addLines(between: edge)
+            path.closeSubpath()
+            outline = path
+            // Room for the shadow too, on whole points so a lifted leaf keeps its exact pixels.
+            reach = (whole ? box.applying(place) : path.boundingBox).insetBy(dx: -3, dy: -3).integral
+        }
+
+        func draw(in canvas: CGContext) {
+            canvas.saveGState()
+            canvas.concatenate(place)
+            canvas.setShadow(offset: CGSize(width: 0, height: -1), blur: 2,
+                             color: CGColor(gray: 0, alpha: 0.5))
+            canvas.draw(image, in: box)
+            canvas.restoreGState()
+        }
+    }
+    private enum Part { case stalk([CGPoint], vine: Bool), leaf(Leaf) }
+
+    /// Up to thirteen leaves that can move, spread unevenly round the rim and along the dividers.
+    /// Nothing baked may lie over one, or lifting it out would change the still wheel.
+    private static func loosen(_ parts: [Part], center: CGFloat, rim: CGFloat) -> [Int] {
+        var taken = Set<Int>(), free = [Int](), above = [Part]()
+        for i in parts.indices.reversed() {
+            if case let .leaf(leaf) = parts[i], leaf.length >= 14 {
+                let x = leaf.root.x - center, y = leaf.root.y - center
+                let outer = hypot(x, y) > rim - 10, places = outer ? 9 : 4
+                let around = (atan2(x, y) + .pi) / (2 * .pi)
+                let slot = min(places - 1, Int(around * CGFloat(places))) + (outer ? 0 : 9)
+                if !taken.contains(slot), !above.contains(where: { covers($0, leaf) }) {
+                    taken.insert(slot)
+                    free.append(i)
+                    continue
+                }
+            }
+            above.append(parts[i])
+        }
+        return free.reversed()
+    }
+    private static func covers(_ part: Part, _ leaf: Leaf) -> Bool {
+        func over(_ points: [CGPoint]) -> Bool {
+            points.contains { leaf.reach.contains($0) && leaf.outline.contains($0) }
+        }
+        switch part {
+        case let .stalk(points, _): return over(points)
+        case let .leaf(other):
+            return other.reach.intersects(leaf.reach) &&
+                (over(other.edge) || leaf.edge.contains { other.outline.contains($0) })
+        }
+    }
+    /// The same drawing on its own small sheet.
+    private static func lift(_ leaf: Leaf, center: CGFloat, rim: CGFloat, seed: Int) -> WandIvyGrowth.Leaf? {
+        guard let sheet = CGContext(data: nil, width: Int(leaf.reach.width * 2), height: Int(leaf.reach.height * 2),
+            bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        sheet.scaleBy(x: 2, y: 2)
+        sheet.translateBy(x: -leaf.reach.minX, y: -leaf.reach.minY)
+        sheet.interpolationQuality = .high
+        leaf.draw(in: sheet)
+        guard let image = sheet.makeImage() else { return nil }
+        let breeze = WandIvyBreeze.sway(from: CGPoint(x: leaf.root.x - center, y: leaf.root.y - center),
+                                        rim: rim, turn: leaf.turn, length: leaf.length, seed: seed)
+        return WandIvyGrowth.Leaf(image: image, frame: leaf.reach, root: leaf.root, breeze: breeze)
+    }
+
+    static func render(art: WandIvyArt, count: Int, size: CGFloat, inner: CGFloat, rim: CGFloat) -> WandIvyGrowth? {
         let width = Int(size * 2)
         guard count > 0, let canvas = CGContext(data: nil, width: width, height: width,
             bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
@@ -171,16 +284,16 @@ private enum WandIvyCanopy {
         func position(_ a: CGFloat, _ r: CGFloat) -> CGPoint {
             CGPoint(x: center + r * sin(a), y: center + r * cos(a))
         }
-        func stalk(_ path: CGPath, _ vine: Bool) {
+        func stalk(_ points: [CGPoint], _ vine: Bool) {
             let shade = vine ? CGColor(red: 0.05, green: 0.19, blue: 0.07, alpha: 1)
                              : CGColor(red: 0.12, green: 0.09, blue: 0.04, alpha: 1)
             let light = vine ? CGColor(red: 0.52, green: 0.73, blue: 0.22, alpha: 1)
                              : CGColor(red: 0.45, green: 0.46, blue: 0.19, alpha: 1)
-            canvas.addPath(path)
+            canvas.addLines(between: points)
             canvas.setStrokeColor(shade)
             canvas.setLineWidth(vine ? 2.0 : 3.4)
             canvas.strokePath()
-            canvas.addPath(path)
+            canvas.addLines(between: points)
             canvas.setStrokeColor(light)
             canvas.setLineWidth(vine ? 0.8 : 1.25)
             canvas.strokePath()
@@ -192,35 +305,39 @@ private enum WandIvyCanopy {
             state = state &* 6364136223846793005 &+ 1442695040888963407
             return CGFloat(state >> 40) / 16777216
         }
+        // Plan the whole wheel in drawing order before inking any of it.
+        var parts = [Part]()
         func leaf(_ a: CGFloat, _ r: CGFloat, _ length: CGFloat, _ turn: CGFloat) {
             let p = position(a, r)
-            canvas.saveGState()
-            canvas.translateBy(x: p.x, y: p.y)
-            canvas.rotate(by: turn - a)
-            canvas.setShadow(offset: CGSize(width: 0, height: -1), blur: 2,
-                             color: CGColor(gray: 0, alpha: 0.5))
+            let stand = CGAffineTransform(translationX: p.x, y: p.y).rotated(by: turn - a)
             if !art.leaves.isEmpty {
                 let cut = art.leaves[Int(sample() * CGFloat(art.leaves.count))]
                 let scale = length / cut.length
-                canvas.scaleBy(x: (sample() < 0.5 ? -1 : 1) * scale * (0.68 + 0.32 * sample()), y: scale)
-                canvas.draw(cut.image, in: CGRect(x: -240, y: -132, width: 480, height: 384))
+                let hand: CGFloat = sample() < 0.5 ? -1 : 1
+                let wide = hand * scale * (0.68 + 0.32 * sample())
+                parts.append(.leaf(Leaf(cut.image, box: CGRect(x: -240, y: -132, width: 480, height: 384),
+                    lobes: cut.lobes, place: stand.scaledBy(x: wide, y: scale),
+                    root: p, turn: turn - a, length: length, whole: false)))
             } else {
-                canvas.draw(sample() < 0.5 ? art.young : art.mature,
-                    in: CGRect(x: -length * 0.7, y: -length * 0.3, width: length * 1.4, height: length * 1.4))
+                // The painted leaves have no known edge. Allow for a round one.
+                let lobes = (0..<16).map { k -> CGPoint in
+                    let around = CGFloat(k) * .pi / 8
+                    return CGPoint(x: length * 0.7 * sin(around), y: length * (0.4 + 0.7 * cos(around)))
+                }
+                parts.append(.leaf(Leaf(sample() < 0.5 ? art.young : art.mature,
+                    box: CGRect(x: -length * 0.7, y: -length * 0.3, width: length * 1.4, height: length * 1.4),
+                    lobes: lobes, place: stand, root: p, turn: turn - a, length: length, whole: true)))
             }
-            canvas.restoreGState()
         }
         let arc = CGFloat.pi * 2 / CGFloat(count)
         func curl(_ a: CGFloat) -> CGFloat { 2.2 * sin(7*a) + 1.5 * sin(13*a+1) + 0.9 * cos(23*a) }
         for radius in [inner, rim] {
             for phase in [-1.0, 1.0] as [CGFloat] {
-                let path = CGMutablePath()
-                for step in 0...360 {
+                let points = (0...360).map { step -> CGPoint in
                     let angle = CGFloat(step) * .pi / 180
-                    let p = position(angle, radius + phase * curl(angle))
-                    if step == 0 { path.move(to: p) } else { path.addLine(to: p) }
+                    return position(angle, radius + phase * curl(angle))
                 }
-                stalk(path, phase > 0)
+                parts.append(.stalk(points, vine: phase > 0))
             }
         }
         for k in 0..<count {
@@ -228,13 +345,11 @@ private enum WandIvyCanopy {
             let offset = sample() * 6, turns = 5 + 6 * sample()
             func sway(_ t: CGFloat) -> CGFloat { sin(t * turns + offset) * 3 + sin(t * 17) * 1.1 }
             for phase in [-1.0, 1.0] as [CGFloat] {
-                let path = CGMutablePath()
-                for j in 0...48 {
+                let points = (0...48).map { j -> CGPoint in
                     let t = CGFloat(j) / 48, r = inner + t * (rim - inner)
-                    let p = position(a + phase * sway(t) / r, r)
-                    if j == 0 { path.move(to: p) } else { path.addLine(to: p) }
+                    return position(a + phase * sway(t) / r, r)
                 }
-                stalk(path, phase > 0)
+                parts.append(.stalk(points, vine: phase > 0))
             }
             var t = sample() * 0.23
             while t < 0.94 {
@@ -257,8 +372,139 @@ private enum WandIvyCanopy {
                 leaf(angle, rim + curl(angle), length, tilt)
             }
         }
+        // Leave the loose leaves out of the bake, so none has a ghost beneath it when it moves.
+        let free = loosen(parts, center: center, rim: rim), skip = Set(free)
+        for (i, part) in parts.enumerated() where !skip.contains(i) {
+            switch part {
+            case let .stalk(points, vine): stalk(points, vine)
+            case let .leaf(leaf): leaf.draw(in: canvas)
+            }
+        }
         guard let image = canvas.makeImage() else { return nil }
-        return image
+        // Still in drawing order, so two that touch keep the right one on top.
+        let loose = free.compactMap { i -> WandIvyGrowth.Leaf? in
+            guard case let .leaf(leaf) = parts[i] else { return nil }
+            return lift(leaf, center: center, rim: rim, seed: i)
+        }
+        return WandIvyGrowth(still: image, loose: loose)
+    }
+}
+
+/// Ethan: "You know what I think looks so weird about the ivy? It doesn't like sway in the wind or
+/// look dynamic. That's why it looks dead and fake."
+///
+/// So a few puffs of air cross the wheel, each with its own direction, speed and strength, and a
+/// patch where it is strongest. The front reaches each leaf in its turn. A leaf is a damped spring
+/// on its petiole: broadside it swings, end on it flutters, small ones are quicker, and all of them
+/// ring down on their own. Then the air drops and they rest.
+///
+/// It is worked out once, beside the canopy, and becomes one Core Animation timeline for each leaf.
+/// Nothing runs in this process while they play. — Claude Opus 5.6
+private enum WandIvyBreeze {
+    private struct Puff {
+        let at: Double, heading: Double, strength: Double, speed: Double, hold: Double
+        /// Where it is strongest, with the rim at 1.
+        let over: CGPoint
+    }
+    /// Every chapter starts and ends with the whole wheel at rest, so an opening can begin at any.
+    static let chapter = 9.0, chapters = 3
+    private static let rate = 10, substeps = 6
+    private static let puffs: [[Puff]] = [
+        [Puff(at: 0.1, heading: 0.3, strength: 1, speed: 640, hold: 0.8, over: CGPoint(x: -0.35, y: 0.6)),
+         Puff(at: 3, heading: 0.7, strength: 0.55, speed: 430, hold: 0.4, over: CGPoint(x: 0.75, y: -0.2))],
+        [Puff(at: 0.1, heading: 2.8, strength: 0.9, speed: 560, hold: 0.5, over: CGPoint(x: 0.55, y: 0.45)),
+         Puff(at: 2.7, heading: 2.4, strength: 0.65, speed: 480, hold: 0.9, over: CGPoint(x: -0.65, y: -0.4))],
+        [Puff(at: 0.1, heading: -0.45, strength: 0.8, speed: 500, hold: 1.2, over: CGPoint(x: -0.6, y: -0.1)),
+         Puff(at: 3.3, heading: -0.15, strength: 0.9, speed: 610, hold: 0.3, over: CGPoint(x: 0.3, y: -0.75))]
+    ]
+    private static func ease(_ x: Double) -> Double {
+        let t = min(1, max(0, x))
+        return t * t * (3 - 2 * t)
+    }
+
+    /// `root` is measured from the middle of the wheel. `turn` is the leaf's angle from upright.
+    static func sway(from root: CGPoint, rim: CGFloat, turn: CGFloat, length: CGFloat, seed: Int) -> CAKeyframeAnimation {
+        var state = UInt64(seed + 1) &* 104729
+        func sample() -> Double {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return Double(state >> 40) / 16777216
+        }
+        _ = sample()
+        // Longer leaves are slower, and none swings its tip by more than five points, clear of the words.
+        let size = min(1, max(0, (Double(length) - 14) / 33))
+        let spring = 6.4 - 2.2 * size + 1.1 * sample(), twirl = 4.1 + 1.3 * sample()
+        let damping = 0.13 + 0.08 * sample(), give = min(0.17, 5 / Double(length))
+        let gusty = (1.7 + sample(), 3.1 + 1.3 * sample(), 2.3 + 1.4 * sample())
+        let phase = (2 * Double.pi * sample(), 2 * Double.pi * sample(), 2 * Double.pi * sample())
+
+        // What each puff does here: when it arrives, how hard, and how far across the leaf.
+        let x = Double(root.x), y = Double(root.y), radius = Double(rim)
+        let tip = (x: -sin(Double(turn)), y: cos(Double(turn)))
+        let felt = puffs.map { book in
+            book.map { puff -> (from: Double, power: Double, across: Double, hold: Double) in
+                let way = (x: cos(puff.heading), y: sin(puff.heading))
+                let far = hypot(x / radius - Double(puff.over.x), y / radius - Double(puff.over.y)) / 0.55
+                return (puff.at + (x * way.x + y * way.y + radius) / puff.speed,
+                        puff.strength * (0.12 + 0.88 * exp(-far * far / 2)),
+                        tip.x * way.y - tip.y * way.x, puff.hold)
+            }
+        }
+
+        let frames = Int(chapter) * rate, total = frames * chapters, dt = 1 / Double(rate * substeps)
+        var values = [NSValue](), times = [NSNumber](), calm = 0
+        var swing = 0.0, swinging = 0.0, twist = 0.0, twisting = 0.0
+        for frame in 0...total {
+            let within = frame % frames, clock = Double(within) / Double(rate)
+            if within == 0 { swing = 0; swinging = 0; twist = 0; twisting = 0 }
+            let settle = 1 - ease(clock - 7.7)
+            let lean = give * tanh(swing) * settle, roll = 0.55 * tanh(twist) * settle
+            // A leaf at rest holds one pose between two keys, however long the calm lasts.
+            let still = abs(lean) * Double(length) < 0.05 && abs(roll) < 0.04
+            let time = NSNumber(value: Double(frame) / Double(total))
+            if still && calm >= 2 {
+                times[times.count - 1] = time
+            } else {
+                values.append(NSValue(caTransform3D: still ? CATransform3DIdentity : pose(lean, roll, turn)))
+                times.append(time)
+            }
+            calm = still ? calm + 1 : 0
+
+            let air = felt[(frame / frames) % chapters]
+            for step in 0..<substeps {
+                let now = clock + Double(step) * dt
+                var across = 0.0, along = 0.0
+                for puff in air {
+                    let since = now - puff.from
+                    let power = puff.power * ease(since / 0.35) * (1 - ease((since - 0.35 - puff.hold) / 0.9))
+                    across += power * puff.across
+                    along += power
+                }
+                // Rough air. The three rates never line up, and none of it is felt in the calm.
+                let first = sin(now * gusty.0 + phase.0), second = sin(now * gusty.1 + phase.1)
+                let push = across * (1.3 + 0.5 * first) + along * 0.22 * second
+                let flutter = along * 1.5 * sin(now * gusty.2 + phase.2)
+                swinging += (spring * spring * (push - swing) - 2 * damping * spring * swinging) * dt
+                swing += swinging * dt
+                twisting += (twirl * twirl * (flutter - twist) - 2 * damping * twirl * twisting) * dt
+                twist += twisting * dt
+            }
+        }
+        let breeze = CAKeyframeAnimation(keyPath: "transform")
+        breeze.values = values
+        breeze.keyTimes = times
+        breeze.calculationMode = .linear
+        breeze.duration = chapter * Double(chapters)
+        breeze.repeatCount = .infinity
+        return breeze
+    }
+
+    /// The petiole is stiff where it meets the vine, so the leaf turns less there than at its tip.
+    /// A flutter rolls it about its midrib, seen here as a narrower leaf. All about the root.
+    private static func pose(_ lean: Double, _ roll: Double, _ turn: CGFloat) -> CATransform3D {
+        let flex = CGAffineTransform(a: cos(roll), b: 0, c: -tan(0.3 * lean), d: 1, tx: 0, ty: 0)
+        let moved = CGAffineTransform(rotationAngle: -turn).concatenating(flex)
+            .concatenating(CGAffineTransform(rotationAngle: turn + CGFloat(0.7 * lean)))
+        return CATransform3DMakeAffineTransform(moved)
     }
 }
 
@@ -268,13 +514,17 @@ struct WandHUDIvy: NSViewRepresentable, Equatable {
     let count: Int
     func makeNSView(context: Context) -> WandIvyView { WandIvyView(art: .installed(), count: count) }
     func updateNSView(_ view: WandIvyView, context: Context) { view.setMotion(!reduceMotion) }
-    static func dismantleNSView(_ view: WandIvyView, coordinator: ()) { view.stop() }
+    static func dismantleNSView(_ view: WandIvyView, coordinator: ()) { view.retire() }
 }
 
 final class WandIvyView: NSView {
     let garden = CALayer()
     private var paths: [(CALayer, CGPath)] = []
+    private var blades: [(CALayer, CAKeyframeAnimation)] = []
+    private var arrival: Task<Void, Never>?
     private var permitsMotion = false
+    /// Between `start` and `stop`. The leaves can arrive on either side of it.
+    private var moving = false
 
     init(art: WandIvyArt?, count: Int = WandRingOrder.home.count) {
         let size = WandWheelMetrics.wheelSize
@@ -301,15 +551,17 @@ final class WandIvyView: NSView {
         picture.frame = bounds
         picture.contentsScale = 2
         garden.addSublayer(picture)
-        // The still canopy is reused across all displays and HUD openings.
+        // The canopy and its loose leaves are reused across all displays and HUD openings.
         // Ignore a completed render when its view has already gone away.
-        Task { @MainActor [weak picture] in
-            let image = await Task.detached(priority: .userInitiated) {
-                art.canopy(count: count)
+        arrival = Task { @MainActor [weak self, weak picture] in
+            let growth = await Task.detached(priority: .userInitiated) {
+                art.growth(count: count)
             }.value
+            guard !Task.isCancelled, let self, let picture, let growth else { return }
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            picture?.contents = image
+            picture.contents = growth.still
+            self.unfurl(growth.loose, on: picture)
             CATransaction.commit()
         }
         for i in 0..<3 {
@@ -331,6 +583,23 @@ final class WandIvyView: NSView {
             paths.append((rider, path))
             garden.addSublayer(rider)
         }
+    }
+
+    /// Put the loose leaves back where they grew, over the canopy and under the
+    /// ladybirds. Each hangs from its own petiole, so that is what it turns about.
+    private func unfurl(_ leaves: [WandIvyGrowth.Leaf], on picture: CALayer) {
+        for leaf in leaves {
+            let blade = CALayer()
+            blade.contents = leaf.image
+            blade.contentsScale = 2
+            blade.bounds = CGRect(origin: .zero, size: leaf.frame.size)
+            blade.anchorPoint = CGPoint(x: (leaf.root.x - leaf.frame.minX) / leaf.frame.width,
+                                        y: (leaf.root.y - leaf.frame.minY) / leaf.frame.height)
+            blade.position = leaf.root
+            picture.addSublayer(blade)
+            blades.append((blade, leaf.breeze))
+        }
+        if moving { stir() }
     }
 
     func setMotion(_ allowed: Bool) {
@@ -371,6 +640,8 @@ final class WandIvyView: NSView {
     /// Each ladybird starts under a leaf and disappears before reappearing.
     func start() {
         guard permitsMotion else { return }
+        moving = true
+        stir()
         for (i, (rider, path)) in paths.enumerated() where rider.animation(forKey: "crawl") == nil {
             let walk = CAKeyframeAnimation(keyPath: "position")
             walk.path = path
@@ -390,7 +661,32 @@ final class WandIvyView: NSView {
         }
     }
 
+    /// One breeze for the whole wheel, so every leaf shares its clock. Openings
+    /// begin in different air, always at a moment when all the leaves are still.
+    private func stir() {
+        guard let first = blades.first?.0, first.animation(forKey: "breeze") == nil else { return }
+        let now = first.convertTime(CACurrentMediaTime(), from: nil)
+        let opening = Double(Int.random(in: 0..<WandIvyBreeze.chapters)) * WandIvyBreeze.chapter
+        for (blade, sway) in blades {
+            guard let breeze = sway.copy() as? CAKeyframeAnimation else { continue }
+            breeze.beginTime = now
+            breeze.timeOffset = opening
+            blade.add(breeze, forKey: "breeze")
+        }
+    }
+
     func stop() {
+        moving = false
         for (rider, _) in paths { rider.removeAnimation(forKey: "crawl") }
+        for (blade, _) in blades { blade.removeAnimation(forKey: "breeze") }
+    }
+
+    /// This wheel has gone for good. A canopy still on its way, or one last
+    /// notice from its window, must not set it moving again.
+    func retire() {
+        arrival?.cancel()
+        arrival = nil
+        permitsMotion = false
+        stop()
     }
 }
