@@ -33,8 +33,7 @@ struct CodexPinNavigation {
     private static let log = Logger(subsystem: "com.ethan.agentic-mouse", category: "codex-pin-navigation")
     private let window: AXUIElement
     private let source: Row
-    private let originalNeighbour: Row?
-    private var wasPinned: Bool { originalNeighbour != nil }
+    private let originalNeighbour: Row
 
     private static func selection(in rows: [Row]) -> Row? {
         guard let current = rows.first(where: \.selected), !current.title.isEmpty,
@@ -46,20 +45,18 @@ struct CodexPinNavigation {
     /// Pinned and Recents are adjacent AXContentLists. Flattening both
     /// let the last pin lead straight into Recents. Found and fixed by
     /// GPT-6.3 Astra.
-    private static func neighbour(of current: Row, in rows: [Row], unpinning: Bool) -> Row? {
+    private static func neighbour(of current: Row, in rows: [Row]) -> Row? {
         let section = rows.filter { $0.list == current.list }
         guard let index = section.firstIndex(where: \.selected),
-              let target = CodexPinnedChatRoute.neighbour(index: index, count: section.count, unpinning: unpinning)
+              let target = CodexPinnedChatRoute.previousPin(index: index, count: section.count)
         else { return nil }
         let row = section[target]
         return row.title.isEmpty ? nil : row
     }
 
     static func plan(window: AXUIElement, rows: [Row], pinned: Bool) -> Self? {
-        guard let current = selection(in: rows) else { return nil }
-        // When pinning from Recents, wait for the new position in Pinned.
-        let neighbour = pinned ? neighbour(of: current, in: rows, unpinning: true) : nil
-        guard !pinned || neighbour != nil else { return nil }
+        guard pinned, let current = selection(in: rows),
+              let neighbour = neighbour(of: current, in: rows) else { return nil }
         return Self(window: window, source: current, originalNeighbour: neighbour)
     }
 
@@ -70,7 +67,7 @@ struct CodexPinNavigation {
               let current = selection(in: rows),
               let pinned = pinState(current.button),
               let plan = plan(window: window, rows: rows, pinned: pinned),
-              plan.originalNeighbour.map({ pinState($0.button) == true }) ?? true,
+              pinState(plan.originalNeighbour.button) == true,
               isSelected(current.button), focusedWindow(pid) == window,
               ProcessInfo.processInfo.systemUptime < deadline else {
             log.notice("Pin shortcut only: no confirmed sidebar selection or neighbour")
@@ -80,15 +77,12 @@ struct CodexPinNavigation {
     }
 
     func target(in rows: [Row], pinned: Bool) -> Row? {
-        guard pinned != wasPinned, let current = Self.selection(in: rows),
+        guard !pinned, let current = Self.selection(in: rows),
               current.title == source.title else { return nil }
-        if let originalNeighbour {
-            let matches = rows.filter { $0.matches(originalNeighbour) }
-            guard matches.count == 1, let match = matches.first,
-                  !match.selected, match.list != current.list else { return nil }
-            return match
-        }
-        return Self.neighbour(of: current, in: rows, unpinning: false)
+        let matches = rows.filter { $0.matches(originalNeighbour) }
+        guard matches.count == 1, let match = matches.first,
+              !match.selected, match.list != current.list else { return nil }
+        return match
     }
 
     /// Wait only for the follow-up. A slow sidebar never causes another
@@ -107,7 +101,7 @@ struct CodexPinNavigation {
                 Self.log.notice("Navigation cancelled: selection changed")
                 return
             }
-            guard let pinned = Self.pinState(current.button), pinned != wasPinned,
+            guard let pinned = Self.pinState(current.button),
                   let destination = target(in: rows, pinned: pinned) else { continue }
             let pressed = await MainActor.run {
                 guard !Task.isCancelled, allowed(), Self.focusedWindow(pid) == window,

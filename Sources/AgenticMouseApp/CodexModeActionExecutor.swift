@@ -214,7 +214,7 @@ final class CodexModeActionExecutor {
             return self.inputAllowed() && self.accessibilityTrusted()
                 && self.isActive(pid) && self.resolveCodex() == pid
         }
-        if let route {
+        if let route, route.unpinDestination != nil {
             pendingPinNavigation = Task { [readPinRoute, openPinnedChat] in
                 await route.advance(allowed: allowed, read: readPinRoute) { openPinnedChat($0, pid) }
             }

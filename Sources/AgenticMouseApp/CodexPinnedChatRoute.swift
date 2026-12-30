@@ -51,25 +51,26 @@ struct CodexPinnedChatRoute: Equatable, Sendable {
         case waiting, cancel, open(UUID)
     }
 
-    func decision(after current: Self) -> Decision {
-        guard owner == current.owner, selected == current.selected else { return .cancel }
-        if pins == current.pins { return .waiting }
-        let unpinning = pins.contains(selected)
-        let ordered = unpinning ? pins : current.pins
-        let remaining = unpinning ? current.pins : pins
-        // Ignore any other pin, removal, reorder or account change.
-        guard ordered.count == remaining.count + 1,
-              ordered.filter({ $0 != selected }) == remaining,
-              let index = ordered.firstIndex(of: selected),
-              let next = Self.neighbour(index: index, count: ordered.count, unpinning: unpinning)
-        else { return .cancel }
-        return .open(ordered[next])
+    // Ethan wants the chat to stay open when pinning. Only a chat that
+    // was already pinned can have a destination. — GPT-6.3 Astra
+    var unpinDestination: UUID? {
+        guard let index = pins.firstIndex(of: selected),
+              let previous = Self.previousPin(index: index, count: pins.count) else { return nil }
+        return pins[previous]
     }
 
-    static func neighbour(index: Int, count: Int, unpinning: Bool) -> Int? {
+    func decision(after current: Self) -> Decision {
+        guard let destination = unpinDestination,
+              owner == current.owner, selected == current.selected else { return .cancel }
+        if pins == current.pins { return .waiting }
+        // Require exactly the selected chat to have left Pinned, with no reorder.
+        guard pins.filter({ $0 != selected }) == current.pins else { return .cancel }
+        return .open(destination)
+    }
+
+    static func previousPin(index: Int, count: Int) -> Int? {
         guard count > 1, (0..<count).contains(index) else { return nil }
-        if unpinning { return index == 0 ? count - 1 : index - 1 }
-        return index + 1 < count ? index + 1 : index - 1
+        return index == 0 ? count - 1 : index - 1
     }
 
     private static let log = Logger(subsystem: "com.ethan.agentic-mouse", category: "codex-pin-navigation")

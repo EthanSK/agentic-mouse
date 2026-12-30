@@ -45,11 +45,10 @@ your Codex version and account.
 Pin uses Command-Option-P in the supported app; it needs no extra binding in
 this fragment. In the active Codex window, **Pin/Unpin** on Corsair 1,
 Razer 3 or the Wand opens the pinned chat above the one you unpin. At
-the top it wraps to the last pin. When pinning a chat, it opens the
-next pinned chat below its new position, or the one above at the bottom.
+the top it wraps to the last pin. Pinning keeps the current chat open.
 Agentic Mouse reads the active account’s pinned order and selected chat
-from Codex’s local settings in read-only mode. Once Codex changes that
-pin, it opens the destination by its Codex chat link and checks which
+from Codex’s local settings in read-only mode. Once Codex removes the
+selected pin, it opens the destination by its Codex chat link and checks which
 chat opened. Closing the Wand panel does not cancel the move. If the
 settings are unavailable, the visible sidebar provides an Accessibility
 fallback. With no other pin, navigation stays put. The keyboard shortcut

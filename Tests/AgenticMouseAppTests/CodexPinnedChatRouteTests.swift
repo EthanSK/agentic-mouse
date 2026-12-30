@@ -19,11 +19,38 @@ final class CodexPinnedChatRouteTests: XCTestCase {
         XCTAssertEqual(only.decision(after: Route(owner: "account", pins: [], selected: first)), .cancel)
     }
 
-    func testPinFromRecentsChoosesAnotherPinAndNeverOpensRecents() {
+    func testPinNeverNavigatesRegardlessOfInsertionPosition() {
         let start = Route(owner: "account", pins: [first, last], selected: middle)
-        for order in [[first, middle, last], [first, last, middle]] {
-            XCTAssertEqual(start.decision(after: Route(owner: start.owner, pins: order, selected: middle)), .open(last))
+        XCTAssertNil(start.unpinDestination)
+        for order in [[middle, first, last], [first, middle, last], [first, last, middle]] {
+            XCTAssertEqual(start.decision(after: Route(owner: start.owner, pins: order, selected: middle)), .cancel)
         }
+    }
+
+    @MainActor
+    func testPinSendsOneShortcutAndDoesNotFollowUp() async throws {
+        var current = Route(owner: "account", pins: [first, last], selected: middle)
+        var reads = 0
+        var phases: [Bool] = []
+        let executor = CodexModeActionExecutor(
+            targetProcessResolver: { 42 },
+            postEvent: { _, key, flags, down in
+                XCTAssertEqual(key, CodexModeActionExecutor.togglePinShortcut.keyCode)
+                XCTAssertEqual(flags, CodexModeActionExecutor.togglePinShortcut.flags)
+                phases.append(down)
+                return true
+            },
+            targetProcessIsActive: { $0 == 42 },
+            accessibilityTrusted: { true },
+            readPinRoute: { reads += 1; return current },
+            openPinnedChat: { _, _ in XCTFail("Pin must leave the selected chat open"); return false }
+        )
+        defer { executor.cancelPendingActions() }
+        try executor.perform(.togglePin).get()
+        current = Route(owner: current.owner, pins: [first, last, middle], selected: middle)
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(phases, [true, false])
+        XCTAssertEqual(reads, 1, "Only unpinning should poll for a change")
     }
 
     func testIgnoreOtherPinChangesSwitchesAndReorders() {

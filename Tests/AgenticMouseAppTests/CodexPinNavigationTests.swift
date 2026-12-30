@@ -46,12 +46,10 @@ final class CodexPinNavigationTests: XCTestCase {
         XCTAssertNil(nav.target(in: [row(3, name: "Last"), moved], pinned: false))
     }
 
-    func testPinFromRecentsUsesNewPositionAmongPins() throws {
-        let nav = try XCTUnwrap(plan([row(1), row(2), row(3, selected: true, recent: true), row(4, recent: true)], pinned: false))
-        let moved = row(30, selected: true, name: "Chat 3")
-        XCTAssertEqual(nav.target(in: [row(1), moved, row(2), row(4, recent: true)], pinned: true)?.button, row(2).button)
-        XCTAssertEqual(nav.target(in: [row(1), row(2), moved, row(4, recent: true)], pinned: true)?.button, row(2).button)
-        XCTAssertNil(nav.target(in: [moved, row(4, recent: true)], pinned: true))
+    func testPinFromRecentsNeverPlansASidebarPress() {
+        let recents = [row(3, selected: true, recent: true), row(4, recent: true)]
+        XCTAssertNil(plan(recents, pinned: false))
+        XCTAssertNil(plan([row(1), row(2)] + recents, pinned: false))
     }
 
     func testNeverPicksAnotherSectionWhenThereIsNoSecondPin() {
