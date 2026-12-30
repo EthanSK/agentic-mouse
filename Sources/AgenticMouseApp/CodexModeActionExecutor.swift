@@ -61,9 +61,6 @@ final class CodexModeActionExecutor {
     private let requestResponseSpeed: @MainActor (CodexResponseSpeedAction) -> Bool
     private let requestReasoningEffort: @MainActor (CodexReasoningEffortAction) -> Bool
     private let cancelReasoningRequest: @MainActor () -> Bool
-    private let readPinRoute: @MainActor () -> CodexPinnedChatRoute?
-    private let openPinnedChat: @MainActor (UUID, pid_t) -> Bool
-    private var pendingPinNavigation: Task<Void, Never>?
     private var responseSpeedPending = false
     private var reasoningEffortPending = false
 
@@ -90,14 +87,10 @@ final class CodexModeActionExecutor {
         adjustmentFeedback: @escaping CodexMouseAdjustment.Feedback = { _, _ in },
         readNativeShortcut: @escaping CodexMouseAdjustment.ShortcutReader = CodexShortcuts.load,
         postNativeShortcut: CodexMouseAdjustment.ShortcutPoster? = nil,
-        readPinRoute: @escaping @MainActor () -> CodexPinnedChatRoute? = { CodexPinnedChatRoute.read() },
-        openPinnedChat: @escaping @MainActor (UUID, pid_t) -> Bool = CodexPinnedChatRoute.open,
         pasteSession: ClipboardPasteSession = ClipboardPasteSession()
     ) {
         self.resolveCodex = targetProcessResolver
         self.isActive = targetProcessIsActive
-        self.readPinRoute = readPinRoute
-        self.openPinnedChat = openPinnedChat
         self.pasteSession = pasteSession
         self.shortcutDispatcher = ApplicationShortcutDispatcher(
             targetProcessResolver: { _ in targetProcessResolver() },
@@ -165,13 +158,15 @@ final class CodexModeActionExecutor {
                 description: "Accessibility permission is required for Codex shortcuts"
             ))
         }
-        pendingPinNavigation?.cancel()
         let result: Result<Void, ActionError>
         switch action {
         case .newTask:
             result = postShortcut(Self.newTaskShortcut)
         case .togglePin:
-            result = togglePin()
+            // Ethan wants the same follow-up after every manual unpin. Model Bar
+            // observes this single Codex shortcut from either mouse or the Wand.
+            // Never navigate here as well, even when the panel closes. — GPT-6.3 Astra
+            result = postShortcut(Self.togglePinShortcut)
         case .pasteVoiceCommand:
             result = pasteVoiceCommand(requestAllowed: requestAllowed)
         case .toggleVoiceMode:
@@ -195,41 +190,11 @@ final class CodexModeActionExecutor {
         return result
     }
 
-    /// Both mice and the Wand keep one native toggle. A released Wand
-    /// closes its controls, but the accepted unpin still owns navigation.
-    /// Background shortcuts must never activate a window. — GPT-6.3 Astra
-    private func togglePin() -> Result<Void, ActionError> {
-        guard let pid = resolveCodex(), isActive(pid) else { return postShortcut(Self.togglePinShortcut) }
-        let route = readPinRoute()
-        let sidebar = route == nil ? CodexPinNavigation.capture(pid: pid) : nil
-        let result = shortcutDispatcher.perform(
-            Self.togglePinShortcut,
-            targetBundleIdentifier: CodexMode.bundleIdentifier,
-            targetDisplayName: "Codex",
-            targetProcessIdentifier: pid
-        )
-        guard case .success = result else { return result }
-        let allowed: InputAllowedProvider = { [weak self] in
-            guard let self else { return false }
-            return self.inputAllowed() && self.accessibilityTrusted()
-                && self.isActive(pid) && self.resolveCodex() == pid
-        }
-        if let route, route.unpinDestination != nil {
-            pendingPinNavigation = Task { [readPinRoute, openPinnedChat] in
-                await route.advance(allowed: allowed, read: readPinRoute) { openPinnedChat($0, pid) }
-            }
-        } else if let sidebar {
-            pendingPinNavigation = Task { await sidebar.advance(pid: pid, allowed: allowed) }
-        }
-        return result
-    }
-
     func reopenClosedTab() -> Result<Void, ActionError> {
         postForegroundShortcut(Self.reopenClosedTabShortcut)
     }
 
     func cancelPendingActions() {
-        pendingPinNavigation?.cancel()
         cancelResponseSpeed()
         cancelReasoningEffort()
     }
@@ -291,7 +256,6 @@ final class CodexModeActionExecutor {
     func performChatHistory(
         _ action: CodexChatHistoryAction
     ) -> Result<Void, ActionError> {
-        pendingPinNavigation?.cancel()
         return postShortcut(
             action == .forward
                 ? Self.nextChatShortcut

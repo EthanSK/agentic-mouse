@@ -23,7 +23,7 @@ struct CodexPinNotice: Equatable, Sendable {
 
     var taskURL: URL? {
         guard let id = UUID(uuidString: threadID) else { return nil }
-        return CodexPinnedChatRoute.link(to: id)
+        return URL(string: "codex://threads/\(id.uuidString.lowercased())")
     }
 
     var content: UNMutableNotificationContent {
