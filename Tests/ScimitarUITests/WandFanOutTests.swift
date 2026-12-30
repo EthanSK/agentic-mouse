@@ -63,6 +63,27 @@ final class WandFanOutTests: XCTestCase {
         XCTAssertEqual(youtube.outerIndices(ofRing: youtube.ringIndex(of: .youtubeScrubWheelControl)!).count, 2)
     }
 
+    @MainActor
+    func testFoldedArrowsPointOutwardsAndOpenIntoTheirOwnActions() throws {
+        for app in [AppSpecificTarget.chrome, .codex, .vsCode] {
+            let home = page(app)
+            let layout = try XCTUnwrap(home.wandRadialLayout)
+            let geometry = WandWheelGeometry(layout: layout)
+            let undo = geometry.fanOut(at: try XCTUnwrap(layout.outerIndex(of: .wandUndo)))
+            let redo = geometry.fanOut(at: try XCTUnwrap(layout.outerIndex(of: .wandRedo)))
+            XCTAssertLessThan(WandWheelGeometry.bandMiddle(of: undo.strip).x,
+                              WandWheelGeometry.bandMiddle(of: redo.strip).x)
+            XCTAssertLessThan(undo.card.outer, redo.card.inner)
+            for (cell, name, symbol) in [(PhysicalCell.wandUndo, "Undo", "arrow.uturn.backward"),
+                                         (.wandRedo, "Redo", "arrow.uturn.forward")] {
+                let item = try XCTUnwrap(home.legend.first { $0.cell == cell })
+                XCTAssertEqual(WandRadialWheel.entry(for: item, in: layout).icons.first?.symbol, symbol)
+                XCTAssertTrue(WandRadialWheel.spokenTitle(for: item, on: .wand).contains(name))
+                XCTAssertEqual(WandFanOut.openParent(focus: cell, isActive: true, in: layout), .keysModeEntry)
+            }
+        }
+    }
+
     func testAClosedStripIsSlimmerThanAnyOpenCard() {
         XCTAssertLessThan(WandFanOut.stripHeight, WandWheelMetrics.thinOuterHeight)
         for (name, geometry) in pages {

@@ -92,12 +92,20 @@ struct WandFanOut: Equatable {
 
 extension WandWheelGeometry {
     /// Outer card `index` with its piece of the closed strip. A parent's
-    /// actions line up in the strip nearest first, then clockwise.
+    /// actions normally line up nearest first, then clockwise.
     func fanOut(at index: Int) -> WandFanOut {
         let card = outerWedge(at: index)
         guard let parent = layout.parentRingIndex(ofOuter: index) else { return WandFanOut(strip: card, card: card) }
-        let group = layout.outerIndices(ofRing: parent).sorted {
+        var group = layout.outerIndices(ofRing: parent).sorted {
             layout.outer[$0].layer != layout.outer[$1].layer ? layout.outer[$0].layer < layout.outer[$1].layer : $0 < $1
+        }
+        // Ethan wants the minimised Undo and Redo arrows pointing outwards.
+        // Clockwise runs right to left below the centre. Only swap their
+        // folded slots, so Undo still opens nearer the ring. — GPT-6.3 Astra
+        if layout.ring[parent] == .keysModeEntry, group.count == 2,
+           layout.outer[group[0]].cell == .wandUndo, layout.outer[group[1]].cell == .wandRedo,
+           cos(layout.angle(at: parent)) < 0 {
+            group.reverse()
         }
         let inner = WandWheelMetrics.outerLayerInner
         let outer = inner + WandFanOut.stripHeight

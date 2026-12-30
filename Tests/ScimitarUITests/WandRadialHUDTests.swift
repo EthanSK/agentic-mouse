@@ -636,9 +636,16 @@ final class WandRadialHUDTests: XCTestCase {
                                               moves: [(appDirection.x * 4.5, appDirection.y * 4.5)])
         states.append(("home-vscode-app-lean-out", leanOut))
 
-        var undo = home
-        undo.pointerFocus = navigatorFocus(layout, from: .keysModeEntry, moves: [(-8.5, 0)])
-        states.append(("home-outer-undo", undo))
+        // Follow the current Keys wedge. A fixed leftward move now reaches
+        // the app selector and leaves both arrows folded. — GPT-6.3 Astra
+        for (cell, name) in [(PhysicalCell.wandUndo, "home-outer-undo"), (.wandRedo, "home-outer-redo")] {
+            let target = WandRadialNavigator.restingPosition(of: cell, in: layout)
+            let moves = Array(repeating: (target.x / 60, target.y / 60), count: 60)
+            var action = home
+            action.pointerFocus = navigatorFocus(layout, from: .switchApp, moves: moves)
+            XCTAssertEqual(action.pointerFocus?.cell, cell)
+            states.append((name, action))
+        }
 
         var space = home
         space.pointerFocus = ModeHUDPointerFocus(cell: .wandSpace)
