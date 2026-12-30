@@ -48,14 +48,10 @@ struct CodexPinNavigation {
     /// GPT-6.3 Astra.
     private static func neighbour(of current: Row, in rows: [Row], unpinning: Bool) -> Row? {
         let section = rows.filter { $0.list == current.list }
-        guard section.count > 1, let index = section.firstIndex(where: \.selected) else { return nil }
-        // Going up from the first pin wraps to the last remaining pin.
-        let row: Row
-        if unpinning {
-            row = section[index == 0 ? section.count - 1 : index - 1]
-        } else {
-            row = section[index + 1 < section.count ? index + 1 : index - 1]
-        }
+        guard let index = section.firstIndex(where: \.selected),
+              let target = CodexPinnedChatRoute.neighbour(index: index, count: section.count, unpinning: unpinning)
+        else { return nil }
+        let row = section[target]
         return row.title.isEmpty ? nil : row
     }
 

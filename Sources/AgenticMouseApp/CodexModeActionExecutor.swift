@@ -61,6 +61,8 @@ final class CodexModeActionExecutor {
     private let requestResponseSpeed: @MainActor (CodexResponseSpeedAction) -> Bool
     private let requestReasoningEffort: @MainActor (CodexReasoningEffortAction) -> Bool
     private let cancelReasoningRequest: @MainActor () -> Bool
+    private let readPinRoute: @MainActor () -> CodexPinnedChatRoute?
+    private let openPinnedChat: @MainActor (UUID, pid_t) -> Bool
     private var pendingPinNavigation: Task<Void, Never>?
     private var responseSpeedPending = false
     private var reasoningEffortPending = false
@@ -88,10 +90,14 @@ final class CodexModeActionExecutor {
         adjustmentFeedback: @escaping CodexMouseAdjustment.Feedback = { _, _ in },
         readNativeShortcut: @escaping CodexMouseAdjustment.ShortcutReader = CodexShortcuts.load,
         postNativeShortcut: CodexMouseAdjustment.ShortcutPoster? = nil,
+        readPinRoute: @escaping @MainActor () -> CodexPinnedChatRoute? = { CodexPinnedChatRoute.read() },
+        openPinnedChat: @escaping @MainActor (UUID, pid_t) -> Bool = CodexPinnedChatRoute.open,
         pasteSession: ClipboardPasteSession = ClipboardPasteSession()
     ) {
         self.resolveCodex = targetProcessResolver
         self.isActive = targetProcessIsActive
+        self.readPinRoute = readPinRoute
+        self.openPinnedChat = openPinnedChat
         self.pasteSession = pasteSession
         self.shortcutDispatcher = ApplicationShortcutDispatcher(
             targetProcessResolver: { _ in targetProcessResolver() },
@@ -165,7 +171,7 @@ final class CodexModeActionExecutor {
         case .newTask:
             result = postShortcut(Self.newTaskShortcut)
         case .togglePin:
-            result = togglePin(requestAllowed: requestAllowed)
+            result = togglePin()
         case .pasteVoiceCommand:
             result = pasteVoiceCommand(requestAllowed: requestAllowed)
         case .toggleVoiceMode:
@@ -189,26 +195,31 @@ final class CodexModeActionExecutor {
         return result
     }
 
-    /// Both mice and the Wand keep one native toggle. Only a foreground
-    /// sidebar can supply the optional next chat, so manual background
-    /// controls never activate a window. — GPT-6.3 Astra
-    private func togglePin(requestAllowed: @escaping InputAllowedProvider) -> Result<Void, ActionError> {
+    /// Both mice and the Wand keep one native toggle. A released Wand
+    /// closes its controls, but the accepted unpin still owns navigation.
+    /// Background shortcuts must never activate a window. — GPT-6.3 Astra
+    private func togglePin() -> Result<Void, ActionError> {
         guard let pid = resolveCodex(), isActive(pid) else { return postShortcut(Self.togglePinShortcut) }
-        let navigation = CodexPinNavigation.capture(pid: pid)
+        let route = readPinRoute()
+        let sidebar = route == nil ? CodexPinNavigation.capture(pid: pid) : nil
         let result = shortcutDispatcher.perform(
             Self.togglePinShortcut,
             targetBundleIdentifier: CodexMode.bundleIdentifier,
             targetDisplayName: "Codex",
             targetProcessIdentifier: pid
         )
-        if case .success = result, let navigation {
-            pendingPinNavigation = Task { [weak self] in
-                await navigation.advance(pid: pid) { [weak self] in
-                    guard let self else { return false }
-                    return self.inputAllowed() && self.accessibilityTrusted()
-                        && self.isActive(pid) && self.resolveCodex() == pid && requestAllowed()
-                }
+        guard case .success = result else { return result }
+        let allowed: InputAllowedProvider = { [weak self] in
+            guard let self else { return false }
+            return self.inputAllowed() && self.accessibilityTrusted()
+                && self.isActive(pid) && self.resolveCodex() == pid
+        }
+        if let route {
+            pendingPinNavigation = Task { [readPinRoute, openPinnedChat] in
+                await route.advance(allowed: allowed, read: readPinRoute) { openPinnedChat($0, pid) }
             }
+        } else if let sidebar {
+            pendingPinNavigation = Task { await sidebar.advance(pid: pid, allowed: allowed) }
         }
         return result
     }
