@@ -50,7 +50,7 @@ public struct WandRadialLayout: Equatable, Sendable {
     public func outerIndex(of cell: PhysicalCell) -> Int? { outer.firstIndex { $0.cell == cell } }
 
     /// Indices into `outer` of the cards beyond ring card `ringIndex`,
-    /// clockwise; `layer` limits them to one reach (1 or 2).
+    /// clockwise; `layer` limits them to one reach (1, 2 or 3).
     public func outerIndices(ofRing ringIndex: Int, layer: Int? = nil) -> [Int] {
         guard ring.indices.contains(ringIndex) else { return [] }
         let parent = ring[ringIndex]
@@ -171,7 +171,7 @@ public struct WandOuterCard: Equatable, Sendable {
         self.cell = cell
         self.parent = parent
         self.height = height
-        self.layer = min(2, max(1, layer))
+        self.layer = min(3, max(1, layer))
     }
 }
 
@@ -191,9 +191,9 @@ public enum WandOuterLayer {
         // second button. Space now has the former Back slot in the ring.
         WandOuterCard(cell: .wandNextTrack, parent: .wandPlayPause, height: .thin),
         WandOuterCard(cell: .wandSpeed, parent: .youtubeScrubWheelControl, height: .thin),
-        // Ethan: Play/Pause is on the Home wedge now. A further reach
-        // beyond 2× is the up/down player volume control. — GPT-6.3 Astra
+        // Ethan: rewind is primary. Reach past 2× and Volume to play or pause.
         WandOuterCard(cell: .wandYouTubeVolume, parent: .youtubeScrubWheelControl, height: .thin, layer: 2),
+        WandOuterCard(cell: .wandYouTubePlayPause, parent: .youtubeScrubWheelControl, height: .thin, layer: 3),
         // Ethan (2026-10-31): "Just move zoom to the second layer. We don't
         // need brightness." Only home's outer Utility branch changes;
         // Brightness remains available inside the Utility submenu.
@@ -339,7 +339,7 @@ public enum WandRingOrder {
     public static let utility: [PhysicalCell] = [
         .extraUtilitiesSelector, .zoomWheelControl, .brightnessWheelControl,
         .systemOverviewWheelControl, .spacesWheelControl, .magnetWheelControl,
-        .wandSelectAll, PhysicalCell(rawValue: 7)!, PhysicalCell(rawValue: 8)!,
+        .wandSelectAll, .storedPassword, .wandQuitApp,
         .keysModeSelector, .appSpecificModeSelector,
     ]
 
@@ -419,6 +419,9 @@ public struct WandRadialTuning: Equatable, Sendable {
     public var thirdReturnDegrees: Double
     public var thirdMaximumDegrees: Double
     public var thirdRestingDegrees: Double
+
+    // Continue the same spacing and return margin for the third outer reach.
+    fileprivate var extraReach: Double { thirdReachDegrees - outerReachDegrees }
 
     public init(
         // Ethan (2026-10-31): "The sensitivity on the HUD between switching
@@ -579,7 +582,9 @@ public struct WandRadialNavigator: Equatable, Sendable {
     ) -> (x: Double, y: Double) {
         if let outerIndex {
             let theta = layout.outerAngle(at: outerIndex)
-            let resting = layout.outer[outerIndex].layer > 1 ? tuning.thirdRestingDegrees : tuning.outerRestingDegrees
+            let layer = layout.outer[outerIndex].layer
+            let resting = layer == 1 ? tuning.outerRestingDegrees :
+                tuning.thirdRestingDegrees + (layer == 3 ? tuning.extraReach : 0)
             return (sin(theta) * resting, -cos(theta) * resting)
         }
         guard let ringIndex else { return (0, 0) }
@@ -605,12 +610,19 @@ public struct WandRadialNavigator: Equatable, Sendable {
         return !layout.outerIndices(ofRing: ringIndex, layer: 2).isEmpty
     }
 
+    private var ringHasFourth: Bool {
+        guard let ringIndex else { return false }
+        return !layout.outerIndices(ofRing: ringIndex, layer: 3).isEmpty
+    }
+
     private var saturation: Double {
-        ringHasThird ? tuning.thirdMaximumDegrees : ringHasOuter ? tuning.outerMaximumDegrees : tuning.maximumDegrees
+        if ringHasFourth { return tuning.thirdMaximumDegrees + tuning.extraReach }
+        return ringHasThird ? tuning.thirdMaximumDegrees : ringHasOuter ? tuning.outerMaximumDegrees : tuning.maximumDegrees
     }
 
     /// The widest band any card on this wheel allows.
     private var widestSaturation: Double {
+        if layout.outer.contains(where: { $0.layer == 3 }) { return tuning.thirdMaximumDegrees + tuning.extraReach }
         if layout.outer.contains(where: { $0.layer > 1 }) { return tuning.thirdMaximumDegrees }
         return layout.outer.isEmpty ? tuning.maximumDegrees : tuning.outerMaximumDegrees
     }
@@ -735,6 +747,15 @@ public struct WandRadialNavigator: Equatable, Sendable {
         let first = layout.outerIndices(ofRing: ringIndex, layer: 1)
         let third = layout.outerIndices(ofRing: ringIndex, layer: 2)
         guard !first.isEmpty || !third.isEmpty else { outerIndex = nil; return }
+        if let far = layout.outerIndices(ofRing: ringIndex, layer: 3).first {
+            let threshold = outerIndex == far ? tuning.thirdReturnDegrees : tuning.thirdReachDegrees
+            if length >= threshold + tuning.extraReach {
+                outerIndex = far
+                return
+            }
+            // A single inward move may cross more than one return boundary.
+            if outerIndex == far { outerIndex = nearestOuter(third, theta: theta) }
+        }
         // On the third layer: below its return radius, back to the first.
         var leavingThird = false
         if let current = outerIndex, third.contains(current) {
@@ -806,11 +827,15 @@ public struct WandRadialNavigator: Equatable, Sendable {
             let offset = WandRadialLayout.angularDifference(WandRadialLayout.angle(x: positionX, y: positionY), theta)
             let edge = layout.outerHalfWidth(at: outerIndex) + hysteresisRadians
             let along = max(-1, min(1, offset / max(edge, 0.0001)))
-            let isThird = layout.outer[outerIndex].layer > 1
-            let reach = isThird ? tuning.thirdReachDegrees : tuning.outerReachDegrees
-            let back = isThird ? tuning.thirdReturnDegrees : tuning.outerReturnDegrees
+            let layer = layout.outer[outerIndex].layer
+            let offsetOut = layer == 3 ? tuning.extraReach : 0
+            let reach = layer == 1 ? tuning.outerReachDegrees : tuning.thirdReachDegrees + offsetOut
+            let back = layer == 1 ? tuning.outerReturnDegrees : tuning.thirdReturnDegrees + offsetOut
             var inward = max(0, min(1, (reach - length) / (reach - back)))
-            if !isThird, ringHasThird {
+            if layer == 2, ringHasFourth {
+                inward -= max(0, min(1, (length - tuning.thirdMaximumDegrees)
+                    / (tuning.thirdReachDegrees + tuning.extraReach - tuning.thirdMaximumDegrees)))
+            } else if layer == 1, ringHasThird {
                 // Past the first layer's saturation the outline leans out
                 // toward the third card, so the third reach is visible.
                 inward -= max(0, min(1, (length - tuning.outerMaximumDegrees)

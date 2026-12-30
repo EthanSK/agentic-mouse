@@ -60,7 +60,7 @@ final class WandFanOutTests: XCTestCase {
             }
         }
         let youtube = pages[0].geometry.layout
-        XCTAssertEqual(youtube.outerIndices(ofRing: youtube.ringIndex(of: .youtubeScrubWheelControl)!).count, 2)
+        XCTAssertEqual(youtube.outerIndices(ofRing: youtube.ringIndex(of: .youtubeScrubWheelControl)!).count, 3)
     }
 
     @MainActor
@@ -144,7 +144,7 @@ final class WandFanOutTests: XCTestCase {
     /// Lifted, outlined and at the top of its bounce, every action still fits
     /// inside the panel, whose size never changes.
     func testEveryOpenActionFitsThePanel() {
-        XCTAssertEqual(WandWheelMetrics.panelWidth, 936)
+        XCTAssertEqual(WandWheelMetrics.panelWidth, 1054)
         XCTAssertEqual(WandWheelMetrics.wheelSize, 820, "the wheel and the panel's height are unchanged")
         let side = WandWheelMetrics.panelPadding + WandWheelMetrics.sideRoom, above = WandWheelMetrics.panelPadding
         for (name, geometry) in pages {
@@ -183,7 +183,7 @@ final class WandFanOutTests: XCTestCase {
         func open(_ cell: PhysicalCell?, isActive: Bool = true) -> PhysicalCell? {
             WandFanOut.openParent(focus: cell, isActive: isActive, in: layout)
         }
-        for cell in [PhysicalCell.youtubeScrubWheelControl, .wandSpeed, .wandYouTubeVolume] {
+        for cell in [PhysicalCell.youtubeScrubWheelControl, .wandSpeed, .wandYouTubeVolume, .wandYouTubePlayPause] {
             XCTAssertEqual(open(cell), .youtubeScrubWheelControl, "moving between them never closes it")
         }
         XCTAssertEqual(open(.wandUndo), .keysModeEntry)
@@ -255,7 +255,7 @@ final class WandFanOutTests: XCTestCase {
         XCTAssertGreaterThan(try alpha(.switchApp, radius: strip), 0.95, "the strip is there at rest")
         XCTAssertLessThan(try alpha(.switchApp, radius: speed), 0.05, "and nothing beyond it")
         XCTAssertLessThan(try alpha(.switchApp, radius: play), 0.05)
-        for focus in [PhysicalCell.youtubeScrubWheelControl, .wandSpeed, .wandYouTubeVolume] {
+        for focus in [PhysicalCell.youtubeScrubWheelControl, .wandSpeed, .wandYouTubeVolume, .wandYouTubePlayPause] {
             XCTAssertGreaterThan(try alpha(focus, radius: play), 0.95, "\(focus): Volume is out")
         }
     }

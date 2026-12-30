@@ -87,7 +87,9 @@ public enum ModeUtilityAction: Equatable, Sendable {
 
     public static func directAction(for cell: PhysicalCell, source: MouseSource = .corsair) -> ModeUtilityAction? {
         if cell == (source == .wand ? .wandSelectAll : .selectAll) { return .selectAll }
-        if cell == (source == .wand ? .wandIntelligenceOnDemand : .intelligenceOnDemand) {
+        if source == .wand {
+            if cell == .wandQuitApp { return .quitApp }
+        } else if cell == .intelligenceOnDemand {
             return .openIntelligenceOnDemand
         }
         switch cell {

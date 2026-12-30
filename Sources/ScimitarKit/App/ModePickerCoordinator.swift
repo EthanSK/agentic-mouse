@@ -624,11 +624,11 @@ public final class ModePickerCoordinator {
                 navigate(to: .extraUtilities, openingCell: cell)
                 log.info("Extra Utilities opened from Utility on \(source.displayName)")
             } else if let action = utilityAction {
-                guard !nativeOutputHandled else {
-                    hud.flashProblem("Unexpected native route for \(action.actionTitle)")
-                    return
-                }
                 if action == .selectAll {
+                    guard !nativeOutputHandled else {
+                        hud.flashProblem("Unexpected native route for \(action.actionTitle)")
+                        return
+                    }
                     selectAllGesture.handlePress(source: source) { [weak self] in
                         self?.performSelectAll(source: source, cell: cell)
                     } doublePress: { [weak self] in
@@ -639,18 +639,7 @@ public final class ModePickerCoordinator {
                     }
                     return
                 }
-                let outcome = onUtilityAction?(source, action)
-                    ?? .failed(message: nil)
-                guard case .performed = outcome else {
-                    if case .failed(let message) = outcome {
-                        hud.flashProblem(
-                            message ?? "\(action.actionTitle) could not be performed"
-                        )
-                    }
-                    return
-                }
-                recordSelection(cell: cell)
-                log.info("\(action.actionTitle) from \(source.displayName)")
+                performDirectUtility(action, source: source, cell: cell, nativeOutputHandled: nativeOutputHandled)
             } else if source == .wand, cell == .appSpecificModeSelector {
                 navigate(to: .appSelector, openingCell: cell)
                 log.info("App selector opened from \(source.displayName)")
@@ -673,57 +662,7 @@ public final class ModePickerCoordinator {
             guard phase == .press,
                   let action = ModeUtilityAction.extraUtilitiesAction(for: cell)
             else { return }
-            if action == .organizeWindows, organizeWindowsRequested {
-                hud.flashFeedback(ModeHUDFeedback(
-                    message: "Stay restore already requested",
-                    tone: .informational
-                ))
-                log.info("Ignored repeated Organize Windows request on \(source.displayName)")
-                return
-            }
-            if action == .quitApp, quitAppRequested {
-                hud.flashFeedback(ModeHUDFeedback(
-                    message: "Quit App already sent",
-                    tone: .informational
-                ))
-                log.info("Ignored repeated Quit App request on \(source.displayName)")
-                return
-            }
-            guard !nativeOutputHandled else {
-                hud.flashProblem("Unexpected native route for \(action.actionTitle)")
-                return
-            }
-            let outcome = onUtilityAction?(source, action) ?? .failed(message: nil)
-            if case .started(let message) = outcome {
-                if action == .organizeWindows { organizeWindowsRequested = true }
-                recordSelection(cell: cell)
-                hud.flashFeedback(ModeHUDFeedback(message: message, tone: .informational))
-                return
-            }
-            guard case .performed = outcome else {
-                if case .failed(let message) = outcome {
-                    hud.flashProblem(
-                        message ?? "\(action.actionTitle) could not be performed"
-                    )
-                }
-                return
-            }
-            if action == .organizeWindows {
-                hud.flashFeedback(ModeHUDFeedback(
-                    message: "Stay restore requested",
-                    tone: .informational
-                ))
-            } else if action == .save {
-                hud.flashFeedback(ModeHUDFeedback(message: "Save sent", tone: .informational))
-            } else if action == .quitApp {
-                quitAppRequested = true
-                hud.flashFeedback(ModeHUDFeedback(
-                    message: "Quit App sent",
-                    tone: .informational
-                ))
-            }
-            recordSelection(cell: cell)
-            log.info("\(action.actionTitle) from Extra Utilities on \(source.displayName)")
+            performDirectUtility(action, source: source, cell: cell, nativeOutputHandled: nativeOutputHandled)
         case .keypad:
             onKeypadInput?(source, cell, phase)
         case .appSelector:
@@ -866,6 +805,64 @@ public final class ModePickerCoordinator {
         }
     }
 
+    /// Both Utility pages must guard Quit App. After a successful request the
+    /// next frontmost app may already be different, even in the same HUD visit.
+    private func performDirectUtility(
+        _ action: ModeUtilityAction, source: MouseSource, cell: PhysicalCell, nativeOutputHandled: Bool
+    ) {
+        if action == .organizeWindows, organizeWindowsRequested {
+            hud.flashFeedback(ModeHUDFeedback(
+                message: "Stay restore already requested",
+                tone: .informational
+            ))
+            log.info("Ignored repeated Organize Windows request on \(source.displayName)")
+            return
+        }
+        if action == .quitApp, quitAppRequested {
+            hud.flashFeedback(ModeHUDFeedback(
+                message: "Quit App already sent",
+                tone: .informational
+            ))
+            log.info("Ignored repeated Quit App request on \(source.displayName)")
+            return
+        }
+        guard !nativeOutputHandled else {
+            hud.flashProblem("Unexpected native route for \(action.actionTitle)")
+            return
+        }
+        let outcome = onUtilityAction?(source, action) ?? .failed(message: nil)
+        if case .started(let message) = outcome {
+            if action == .organizeWindows { organizeWindowsRequested = true }
+            recordSelection(cell: cell)
+            hud.flashFeedback(ModeHUDFeedback(message: message, tone: .informational))
+            return
+        }
+        guard case .performed = outcome else {
+            if case .failed(let message) = outcome {
+                hud.flashProblem(
+                    message ?? "\(action.actionTitle) could not be performed"
+                )
+            }
+            return
+        }
+        if action == .organizeWindows {
+            hud.flashFeedback(ModeHUDFeedback(
+                message: "Stay restore requested",
+                tone: .informational
+            ))
+        } else if action == .save {
+            hud.flashFeedback(ModeHUDFeedback(message: "Save sent", tone: .informational))
+        } else if action == .quitApp {
+            quitAppRequested = true
+            hud.flashFeedback(ModeHUDFeedback(
+                message: "Quit App sent",
+                tone: .informational
+            ))
+        }
+        recordSelection(cell: cell)
+        log.info("\(action.actionTitle) from \(page) on \(source.displayName)")
+    }
+
     /// The direct shortcut and Home’s Current app wedge share one page
     /// transition, including the parent used by Back and the initial outline.
     private func openCurrentAppFromHome() {
@@ -874,7 +871,12 @@ public final class ModePickerCoordinator {
                  followsFrontmostApp: true, openingCell: .frontmostAppModeSelector)
     }
 
+    private var homePlaybackPress: UInt64?
+
     private func routeWandHome(cell: PhysicalCell, phase: ModePickerCommand.Phase) {
+        // Only a matching pair on this Home page can toggle the player.
+        let playbackPressed = homePlaybackPress == pageGeneration
+        homePlaybackPress = cell == .wandYouTubePlayPause && phase == .press ? pageGeneration : nil
         if let control = WheelChordControl.wandHomeControl(for: cell) {
             if phase == .press {
                 activeWheelControl = control
@@ -893,11 +895,8 @@ public final class ModePickerCoordinator {
         case 12: navigate(to: .modes, openingCell: cell)
         case 10: exit(reason: .userRequested) // Home is the root: its exit deliberately closes.
         default:
-            // Only the inner card sends Chrome’s Play/Pause command from Home.
-            // Stale outer clicks and taps on the slider must never play anything.
-            guard cell != .wandYouTubePlayPause, cell != .wandYouTubeVolume else { return }
-            let action = cell == .youtubeScrubWheelControl ? PhysicalCell.wandYouTubePlayPause : cell
-            if onWandHomeInput?(action) == true { recordSelection(cell: cell) }
+            guard cell != .wandYouTubeVolume, cell != .wandYouTubePlayPause || playbackPressed else { return }
+            if onWandHomeInput?(cell) == true { recordSelection(cell: cell) }
             else {
                 let title = wandHomeSnapshot().legend.first { $0.cell == cell }?.actionTitle ?? "Action"
                 hud.flashProblem("\(title) could not be performed")
@@ -1259,9 +1258,10 @@ public final class ModePickerCoordinator {
         value.legend += [
             ModeHUDLegendItem(cell: .wandPlayPause, actionTitle: "Play/Pause", accent: ModeHUDActionFamilyPalette.media),
             ModeHUDLegendItem(cell: .wandNextTrack, actionTitle: "Next track", accent: ModeHUDActionFamilyPalette.media),
-            ModeHUDLegendItem(cell: .youtubeScrubWheelControl, actionTitle: Self.wandYouTubePlayPauseItem.actionTitle + " ↔", accent: ModeHUDActionFamilyPalette.media),
+            ModeHUDLegendItem(cell: .youtubeScrubWheelControl, actionTitle: "YouTube −5s ↔", accent: ModeHUDActionFamilyPalette.media),
             ModeHUDLegendItem(cell: .wandSpeed, actionTitle: "2×", accent: ModeHUDActionFamilyPalette.media),
             ModeHUDLegendItem(cell: .wandYouTubeVolume, actionTitle: WheelChordControl.youtubeVolume.actionTitle + " ↕", accent: WheelChordControl.youtubeVolume.hudAccent),
+            Self.wandYouTubePlayPauseItem,
             ModeHUDLegendItem(cell: .wandLevels, actionTitle: "Volume ↕ Brightness ↔", accent: WheelChordControl.brightness.hudAccent),
             ModeHUDLegendItem(cell: .wandHandwriting, actionTitle: "Draw to Text", accent: ModeHUDActionFamilyPalette.clipboard),
             ModeHUDLegendItem(cell: .wandUndo, actionTitle: "Undo", accent: KeysModeAction.undo.hudAccent),

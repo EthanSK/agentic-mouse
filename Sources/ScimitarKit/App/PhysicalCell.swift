@@ -276,7 +276,10 @@ public struct PhysicalCell: RawRepresentable, Hashable, Codable, Sendable, Compa
     /// Opens Codex's global intelligence-on-demand window with Option-Space
     /// from Utility. Cell 5 is printed 5 on both exact mice.
     public static let intelligenceOnDemand = PhysicalCell(rawValue: 5)!
-    public static let wandIntelligenceOnDemand = PhysicalCell(rawValue: 8)!
+
+    /// Wand Utility replaces Intelligence on demand with Quit App. New Codex
+    /// chat stays on Home. Extra Utilities keeps its existing Quit App slot.
+    public static let wandQuitApp = PhysicalCell(rawValue: 8)!
 
     /// Holds open the native macOS application switcher outside modes.
     public static let switchApp = PhysicalCell(rawValue: 11)!

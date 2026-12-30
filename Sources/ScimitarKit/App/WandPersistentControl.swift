@@ -718,7 +718,7 @@ public final class WandPersistentController {
             hold=nil;lastFinished=current.id
             if current.legacy, current.directional != nil {
                 // Centre-button operation has no separate choose packet.
-                // Only the inner YouTube wedge has a playback action.
+                // An unused hold on the inner YouTube wedge rewinds once.
                 if command.phase == .release, current.cell == .youtubeScrubWheelControl, current.sentSteps == 0,
                    target.pageGeneration == current.pageGeneration, target.isWandHome {
                     use(current.cell,tap:true)

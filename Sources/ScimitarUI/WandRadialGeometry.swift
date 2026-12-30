@@ -27,10 +27,9 @@ enum WandWheelMetrics {
     static let gap: CGFloat = 9
     static let cornerRadius: CGFloat = 16
     static let panelPadding: CGFloat = 22
-    /// Extra room at each side of the wheel, for the one card that opens a
-    /// third band out at 3 o'clock (YouTube volume). The wheel itself,
-    /// and the panel's height, stay exactly as they were.
-    static let sideRoom: CGFloat = 36
+    /// Reserve Play/Pause beyond Volume at 3 o’clock without moving the wheel
+    /// when YouTube opens. The wheel and panel height stay the same.
+    static let sideRoom: CGFloat = 36 + thinOuterHeight + gap
     static var panelWidth: CGFloat { wheelSize + (panelPadding + sideRoom) * 2 }
     /// Same outset as the grid outline: drawn in the gutter, outside the card.
     static let focusOutset: CGFloat = 4
@@ -207,13 +206,12 @@ struct WandWheelGeometry {
         let card = layout.outer[index]
         var inner = WandWheelMetrics.outerLayerInner
         if card.layer > 1, let parent = layout.parentRingIndex(ofOuter: index) {
-            // One gutter beyond the deepest first-layer card on this wedge.
-            // Without one (Utility's Zoom since New Codex chat joined the
-            // ring), it keeps the band a thin first-layer card would leave,
-            // so the third layer stays at its radius and its frame-safe fit.
-            let first = layout.outerIndices(ofRing: parent, layer: 1)
-                .map { WandWheelMetrics.outerHeight(layout.outer[$0].height) }.max() ?? WandWheelMetrics.thinOuterHeight
-            inner += first + WandWheelMetrics.gap
+            // Reserve a thin band for any missing level, as for Utility’s Zoom.
+            for depth in 1..<card.layer {
+                let height = layout.outerIndices(ofRing: parent, layer: depth)
+                    .map { WandWheelMetrics.outerHeight(layout.outer[$0].height) }.max() ?? WandWheelMetrics.thinOuterHeight
+                inner += height + WandWheelMetrics.gap
+            }
         }
         let height = WandWheelMetrics.outerHeight(card.height)
         return WandWedge(

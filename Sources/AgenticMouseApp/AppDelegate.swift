@@ -2237,8 +2237,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 return true
             case .seek(let forward):
-                if case .success = self.modeUtilityActionExecutor.performYouTubeSeek(
-                    forward ? .forwardFiveSeconds : .backwardFiveSeconds, source: .wand) {return true}
+                if self.seekWandYouTube(forward: forward) { return true }
             }
             self.modeHUDPresenters[.wand]?.flashProblem("Couldn’t send this step")
             return false
@@ -2287,6 +2286,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wandPersistentController = persistent
     }
 
+    // Ethan: tapping YouTube is the same five-second step as scrubbing left.
+    private func seekWandYouTube(forward: Bool) -> Bool {
+        if case .success = modeUtilityActionExecutor.performYouTubeSeek(
+            forward ? .forwardFiveSeconds : .backwardFiveSeconds, source: .wand) { return true }
+        return false
+    }
+
     private func performWandHomeInput(_ cell: PhysicalCell) -> Bool {
         guard mouseCommandsAllowed, AXIsProcessTrusted() else { return false }
         if cell == .wandHandwriting {
@@ -2327,6 +2333,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return false
         }
         if cell == .wandSpeed { return chromeYouTubeSpeedHoldController.toggleLock(source: .wand) }
+        if cell == .youtubeScrubWheelControl { return seekWandYouTube(forward: false) }
         if cell == .wandYouTubePlayPause { return youtubeClickController.togglePlayback(source: .wand) }
         switch cell.rawValue {
         case 3:

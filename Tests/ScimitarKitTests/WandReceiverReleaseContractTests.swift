@@ -6,17 +6,16 @@ import XCTest
 final class WandReceiverReleaseContractTests: XCTestCase {
     func testHeldReleaseUsesEveryOrdinaryHomeActionOnce() throws {
         for cell in [PhysicalCell.wandPlayPause,
-                     PhysicalCell(rawValue: 7)!, .wandSpace, .wandHandwriting, .wandNextTrack, .youtubeScrubWheelControl, .wandUndo, .wandRedo, .wandCodexNewChat] {
+                     PhysicalCell(rawValue: 7)!, .wandSpace, .wandHandwriting, .wandNextTrack, .youtubeScrubWheelControl, .wandYouTubePlayPause, .wandUndo, .wandRedo, .wandCodexNewChat] {
             let fixture = Fixture()
             fixture.select(cell)
             let repeats = cell == .youtubeScrubWheelControl
-            let expected: PhysicalCell = repeats ? .wandYouTubePlayPause : cell
-            XCTAssertEqual(fixture.actions, [expected])
+            XCTAssertEqual(fixture.actions, [cell])
             // Only the inner YouTube control stays open for another click or scrub.
             XCTAssertEqual(fixture.control.isOpen, repeats)
             XCTAssertEqual(fixture.contexts.last, repeats, "the receiver follows this context")
             fixture.chooseAgain()
-            XCTAssertEqual(fixture.actions, [expected], "a repeated terminal command never acts twice")
+            XCTAssertEqual(fixture.actions, [cell], "a repeated terminal command never acts twice")
         }
     }
 
@@ -31,6 +30,34 @@ final class WandReceiverReleaseContractTests: XCTestCase {
             fixture.chooseAgain()
             XCTAssertEqual(fixture.target.pageGeneration, generation)
             XCTAssertEqual(fixture.target.page, page)
+            XCTAssertTrue(fixture.actions.isEmpty)
+        }
+    }
+
+    func testWandUtilityQuitWaitsForTheFinalChoiceAndRejectsReplay() {
+        for phase in ["activate", "choose"] {
+            let fixture = Fixture()
+            var attempted: [ModeUtilityAction] = []
+            fixture.target.onUtilityAction = { source, action in
+                XCTAssertEqual(source, .wand)
+                attempted.append(action)
+                return .performed
+            }
+            fixture.select(.modePickerEntry)
+            XCTAssertFalse(fixture.target.isWandHome)
+            let id = UUID().uuidString
+            fixture.send("navigate", id: id, sequence: 1)
+            fixture.send("qualify", id: id, sequence: 2)
+            let point = WandRadialNavigator.restingPosition(of: .wandQuitApp, in: fixture.target.wandRadialLayout)
+            fixture.send("motion", id: id, sequence: 3, x: point.x, y: point.y)
+            XCTAssertEqual(fixture.control.focusedCell, .wandQuitApp)
+            fixture.send("park", id: id, sequence: 4)
+            XCTAssertTrue(attempted.isEmpty, "Aiming at Quit App never closes an app")
+            let choice = UUID().uuidString
+            fixture.send(phase, id: choice, sequence: 1)
+            XCTAssertEqual(attempted, [.quitApp], phase)
+            fixture.send(phase, id: choice, sequence: 1)
+            XCTAssertEqual(attempted, [.quitApp])
             XCTAssertTrue(fixture.actions.isEmpty)
         }
     }

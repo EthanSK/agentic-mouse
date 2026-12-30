@@ -29,12 +29,13 @@ final class WandYouTubePlayPauseTests: XCTestCase {
             XCTAssertEqual(layout.ring, WandRingOrder.home, "every ring card keeps its place")
             let youtube = try XCTUnwrap(layout.ringIndex(of: .youtubeScrubWheelControl))
             let twoTimes = try XCTUnwrap(layout.outerIndex(of: .wandSpeed))
-            XCTAssertFalse(layout.contains(.wandYouTubePlayPause))
+            let playback = try XCTUnwrap(layout.outerIndex(of: .wandYouTubePlayPause))
+            XCTAssertEqual(layout.outer[playback].layer, 3)
             let volume = try XCTUnwrap(layout.outerIndex(of: .wandYouTubeVolume))
             XCTAssertEqual(layout.outer[twoTimes].layer, 1)
             XCTAssertEqual(layout.outer[volume].layer, 2, "the fourth level, counting the centre")
             XCTAssertEqual(layout.outer[volume].parent, .youtubeScrubWheelControl)
-            for index in [twoTimes, volume] {
+            for index in [twoTimes, volume, playback] {
                 XCTAssertEqual(layout.outerAngle(at: index), layout.angle(at: youtube), accuracy: 1e-12, "straight out")
                 XCTAssertEqual(layout.outerHalfWidth(at: index) * 2, layout.sectorWidth, accuracy: 1e-12)
             }
@@ -79,7 +80,7 @@ final class WandYouTubePlayPauseTests: XCTestCase {
 
     // MARK: Reaching it
 
-    func testReachingOutPassesYouTubeThenTwoTimesThenVolumeAndBack() {
+    func testReachingOutPassesYouTubeThenTwoTimesThenVolumeThenPlaybackAndBack() {
         let layout = coordinator().wandRadialLayout
         let theta = layout.angle(at: layout.ringIndex(of: .youtubeScrubWheelControl)!)
         var navigator = WandRadialNavigator(layout: layout, start: .switchApp)!
@@ -92,9 +93,9 @@ final class WandYouTubePlayPauseTests: XCTestCase {
             }
             return visited
         }
-        let out: [PhysicalCell] = [.switchApp, .youtubeScrubWheelControl, .wandSpeed, .wandYouTubeVolume]
-        XCTAssertEqual(travel(30), out, "one level at a time")
-        XCTAssertEqual(travel(-20), Array(out.reversed()), "a long sweep never winds up, and the way back is the same")
+        let out: [PhysicalCell] = [.switchApp, .youtubeScrubWheelControl, .wandSpeed, .wandYouTubeVolume, .wandYouTubePlayPause]
+        XCTAssertEqual(travel(32), out, "one level at a time")
+        XCTAssertEqual(travel(-30), Array(out.reversed()), "a long sweep never winds up, and the way back is the same")
     }
 
     // MARK: Using it
@@ -110,6 +111,25 @@ final class WandYouTubePlayPauseTests: XCTestCase {
         target.handle(.init(action: .select, source: .wand, physicalCell: .wandYouTubePlayPause, phase: .release))
         XCTAssertEqual(actions, [.wandYouTubePlayPause])
         XCTAssertTrue(target.wandAccepted(.wandYouTubePlayPause), "so the hold that opened the HUD can close it")
+    }
+
+    func testHomePlaybackNeedsItsOwnPairBeyondVolume() {
+        let home = coordinator()
+        var actions: [PhysicalCell] = []
+        home.onWandHomeInput = { actions.append($0); return true }
+        func send(_ cell: PhysicalCell, _ phase: ModePickerCommand.Phase) {
+            home.handle(.init(action: .select, source: .wand, physicalCell: cell, phase: phase))
+        }
+        send(.wandYouTubePlayPause, .press)
+        send(.wandYouTubeVolume, .press)
+        send(.wandYouTubeVolume, .release)
+        send(.wandYouTubePlayPause, .release)
+        XCTAssertTrue(actions.isEmpty)
+        send(.wandYouTubePlayPause, .press)
+        XCTAssertTrue(actions.isEmpty)
+        send(.wandYouTubePlayPause, .release)
+        send(.wandYouTubePlayPause, .release)
+        XCTAssertEqual(actions, [.wandYouTubePlayPause])
     }
 
     func testARefusedOrStalePressDoesNothing() {

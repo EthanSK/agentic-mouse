@@ -34,7 +34,9 @@ struct WandFanOut: Equatable {
     func wedge(at openness: Double) -> WandWedge {
         guard openness.isFinite, openness != 1 else { return card }
         let t = max(0, min(1, openness))
-        let out = CGFloat(Self.slide(t)), wide = Self.widen(t)
+        // The last YouTube card travels farther. Spread that motion over more
+        // of the same spring so its leading edge never jumps ahead.
+        let out = CGFloat(Self.slide(t, distance: card.outer - strip.outer)), wide = Self.widen(t)
         func mix(_ a: CGFloat, _ b: CGFloat, _ amount: CGFloat) -> CGFloat { a + (b - a) * amount }
         var result = card
         result.inner = mix(strip.inner, card.inner, out)
@@ -50,7 +52,10 @@ struct WandFanOut: Equatable {
         return result
     }
 
-    private static func slide(_ t: Double) -> Double { 1 - pow(1 - min(1, t / 0.6), 3) }
+    private static func slide(_ t: Double, distance: CGFloat) -> Double {
+        let duration = max(0.6, min(1, Double(distance) / 190))
+        return 1 - pow(1 - min(1, t / duration), 3)
+    }
     private static func widen(_ t: Double) -> Double { ramp(t, from: 0.4, to: 1) }
 
     /// 0 before `from`, 1 after `to`, smooth in between.

@@ -246,7 +246,7 @@ struct WandRadialWheel: View {
         // Ethan wants the native Space and Return marks on their own, with no keycap.
         "enter": "return", "return": "return", "space": "space", "hold shift": "shift.fill", "tab": "arrow.right.to.line",
         // Home and Utility.
-        "play/pause": "playpause.fill", "youtube play/pause": "playpause.fill", "2×": "forward.fill",
+        "play/pause": "playpause.fill", "youtube play/pause": "playpause.fill", "youtube −5s": "gobackward.5", "2×": "forward.fill",
         "next track": "forward.end.fill", "previous track": "backward.end.fill",
         "seek backward": "backward.fill", "seek forward": "forward.fill", "hold 2× speed": "forward.fill",
         "draw to text": "hand.draw.fill", "copy": "doc.on.doc.fill", "screenshot": "camera.viewfinder",
@@ -310,7 +310,7 @@ struct WandRadialWheel: View {
             return "YouTube Volume. Hold and tilt up for louder or down for quieter in steps of 5%"
         }
         if source == .wand, item.cell == .youtubeScrubWheelControl, item.gesture == nil, item.actionTitle.hasSuffix(" ↔") {
-            return "YouTube. Click to play or pause. Hold and tilt left or right to move through the video in 5-second steps"
+            return "YouTube. Click to rewind 5 seconds. Hold and tilt left or right to move through the video in 5-second steps"
         }
         return item.accessibilityDescription(on: source)
     }

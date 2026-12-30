@@ -548,7 +548,7 @@ final class ModePickerTests: XCTestCase {
     func testUtilityWheelControlsUseOneCellForEachTwoWayFamily() {
         XCTAssertNil(WheelChordControl.utilityControl(for: .applicationWindowsButton, source: .wand))
         XCTAssertEqual(ModeUtilityAction.directAction(for: .intelligenceOnDemand, source: .wand), .selectAll)
-        XCTAssertEqual(ModeUtilityAction.directAction(for: .applicationWindowsButton, source: .wand), .openIntelligenceOnDemand)
+        XCTAssertEqual(ModeUtilityAction.directAction(for: .applicationWindowsButton, source: .wand), .quitApp)
         XCTAssertEqual(WheelChordControl.utilityControl(for: PhysicalCell(rawValue: 1)!), .brightness)
         XCTAssertNil(WheelChordControl.utilityControl(for: PhysicalCell(rawValue: 2)!))
         XCTAssertEqual(WheelChordControl.utilityControl(for: PhysicalCell(rawValue: 11)!), .zoom)
@@ -790,6 +790,50 @@ final class ModePickerTests: XCTestCase {
         XCTAssertEqual(PhysicalCell.organizeWindows.printedSide(on: .razer), 10)
         XCTAssertEqual(PhysicalCell.quitApp.printedSide(on: .corsair), 9)
         XCTAssertEqual(PhysicalCell.quitApp.printedSide(on: .razer), 7)
+    }
+
+    func testWandUtilityQuitNeedsADeliberatePressAndOnlySucceedsOncePerVisit() {
+        let hud = RecordingModeHUDPresenter()
+        let coordinator = makeCoordinator(hud: hud)
+        var actions: [ModeUtilityAction] = []
+        coordinator.onUtilityAction = { source, action in
+            XCTAssertEqual(source, .wand)
+            actions.append(action)
+            return actions.count == 1 ? .failed(message: "No target") : .performed
+        }
+        coordinator.enter(source: .wand)
+        coordinator.setPointerFocus(ModeHUDPointerFocus(cell: .wandQuitApp))
+        coordinator.handle(.init(action: .select, source: .wand, physicalCell: .wandQuitApp, phase: .release))
+        coordinator.handle(.init(action: .selectNative, source: .wand, physicalCell: .wandQuitApp, phase: .press))
+        XCTAssertTrue(actions.isEmpty)
+        XCTAssertEqual(hud.problems.last, "Unexpected native route for Quit App")
+        func chooseQuit() {
+            coordinator.handle(.init(action: .select, source: .wand, physicalCell: .wandQuitApp, phase: .press))
+            coordinator.handle(.init(action: .select, source: .wand, physicalCell: .wandQuitApp, phase: .release))
+        }
+        chooseQuit()
+        XCTAssertEqual(hud.problems.last, "No target")
+        chooseQuit()
+        XCTAssertEqual(hud.snapshots.last?.selection?.title, ModeUtilityAction.quitApp.actionTitle)
+        XCTAssertEqual(hud.feedback.last?.message, "Quit App sent")
+        chooseQuit()
+        XCTAssertEqual(actions, [.quitApp, .quitApp])
+        XCTAssertEqual(hud.feedback.last?.message, "Quit App already sent")
+        coordinator.exit(reason: .userRequested)
+        coordinator.enter(source: .wand)
+        chooseQuit()
+        XCTAssertEqual(actions, [.quitApp, .quitApp, .quitApp])
+    }
+
+    func testWandUtilityQuitDoesNotReplaceMouseIntelligenceOrSpotifyVolume() {
+        for source in [MouseSource.corsair, .razer] {
+            XCTAssertEqual(ModeUtilityAction.directAction(for: .intelligenceOnDemand, source: source), .openIntelligenceOnDemand)
+            XCTAssertNil(ModeUtilityAction.directAction(for: .wandQuitApp, source: source))
+            XCTAssertEqual(WheelChordControl.utilityControl(for: .wandQuitApp, source: source), .spotifyUtilityVolume)
+        }
+        let legend = ModePickerCoordinator.modesLegend(for: .wand)
+        XCTAssertFalse(legend.contains { $0.actionTitle == ModeUtilityAction.openIntelligenceOnDemand.actionTitle })
+        XCTAssertEqual(legend.first { $0.cell == .wandQuitApp }?.actionTitle, ModeUtilityAction.quitApp.actionTitle)
     }
 
     func testExtraUtilitiesQuitAppIsOneShotPerVisitAndReportsDispatchHonestly() {
