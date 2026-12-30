@@ -1,9 +1,8 @@
 import XCTest
 @testable import ScimitarKit
 
-/// Ethan (2026-12-23): "we should have a fourth layer, the outer layer for the
-/// YouTube wedge for pause and play." Centre, YouTube, 2×, then Play/Pause.
-/// — Claude Opus 5.6
+/// On Home the outer slider adjusts YouTube volume. The inner card and
+/// Chrome's separate Play/Pause still share the same command.
 final class WandYouTubePlayPauseTests: XCTestCase {
     private let speed = ChromeModeAction.holdYouTubeDoubleSpeed.cell
 
@@ -24,17 +23,18 @@ final class WandYouTubePlayPauseTests: XCTestCase {
 
     // MARK: Where it is
 
-    func testHomeAddsItBeyondTwoTimesAndMovesNothingElse() throws {
+    func testHomeAddsVolumeBeyondTwoTimesAndMovesNothingElse() throws {
         for app in [AppSpecificTarget.chrome, .vsCode, .codex] {
             let layout = coordinator(app).wandRadialLayout
             XCTAssertEqual(layout.ring, WandRingOrder.home, "every ring card keeps its place")
             let youtube = try XCTUnwrap(layout.ringIndex(of: .youtubeScrubWheelControl))
             let twoTimes = try XCTUnwrap(layout.outerIndex(of: .wandSpeed))
-            let play = try XCTUnwrap(layout.outerIndex(of: .wandYouTubePlayPause))
+            XCTAssertFalse(layout.contains(.wandYouTubePlayPause))
+            let volume = try XCTUnwrap(layout.outerIndex(of: .wandYouTubeVolume))
             XCTAssertEqual(layout.outer[twoTimes].layer, 1)
-            XCTAssertEqual(layout.outer[play].layer, 2, "the fourth level, counting the centre")
-            XCTAssertEqual(layout.outer[play].parent, .youtubeScrubWheelControl)
-            for index in [twoTimes, play] {
+            XCTAssertEqual(layout.outer[volume].layer, 2, "the fourth level, counting the centre")
+            XCTAssertEqual(layout.outer[volume].parent, .youtubeScrubWheelControl)
+            for index in [twoTimes, volume] {
                 XCTAssertEqual(layout.outerAngle(at: index), layout.angle(at: youtube), accuracy: 1e-12, "straight out")
                 XCTAssertEqual(layout.outerHalfWidth(at: index) * 2, layout.sectorWidth, accuracy: 1e-12)
             }
@@ -79,7 +79,7 @@ final class WandYouTubePlayPauseTests: XCTestCase {
 
     // MARK: Reaching it
 
-    func testReachingOutPassesYouTubeThenTwoTimesThenPlayPauseAndBack() {
+    func testReachingOutPassesYouTubeThenTwoTimesThenVolumeAndBack() {
         let layout = coordinator().wandRadialLayout
         let theta = layout.angle(at: layout.ringIndex(of: .youtubeScrubWheelControl)!)
         var navigator = WandRadialNavigator(layout: layout, start: .switchApp)!
@@ -92,29 +92,32 @@ final class WandYouTubePlayPauseTests: XCTestCase {
             }
             return visited
         }
-        let out: [PhysicalCell] = [.switchApp, .youtubeScrubWheelControl, .wandSpeed, .wandYouTubePlayPause]
+        let out: [PhysicalCell] = [.switchApp, .youtubeScrubWheelControl, .wandSpeed, .wandYouTubeVolume]
         XCTAssertEqual(travel(30), out, "one level at a time")
         XCTAssertEqual(travel(-20), Array(out.reversed()), "a long sweep never winds up, and the way back is the same")
     }
 
     // MARK: Using it
 
-    func testItActsOnceOnReleaseAndNeverTouchesTheMusicButton() {
-        for open in [[], [2]] {
-            let target = coordinator(open: open)
-            var actions: [PhysicalCell] = []
-            target.onWandHomeInput = { actions.append($0); return true }
-            target.onAppSpecificInput = { _, _, _, _, _ in XCTFail("not a Chrome mouse action"); return false }
-            target.handle(.init(action: .select, source: .wand, physicalCell: .wandYouTubePlayPause, phase: .press))
-            XCTAssertTrue(actions.isEmpty)
-            XCTAssertFalse(target.wandAccepted(.wandYouTubePlayPause))
-            target.handle(.init(action: .select, source: .wand, physicalCell: .wandYouTubePlayPause, phase: .release))
-            XCTAssertEqual(actions, [.wandYouTubePlayPause])
-            XCTAssertTrue(target.wandAccepted(.wandYouTubePlayPause), "so the hold that opened the HUD can close it")
-        }
+    func testChromePlayPauseActsOnceOnReleaseAndNeverTouchesTheMusicButton() {
+        let target = coordinator(open: [2])
+        var actions: [PhysicalCell] = []
+        target.onWandHomeInput = { actions.append($0); return true }
+        target.onAppSpecificInput = { _, _, _, _, _ in XCTFail("not a Chrome mouse action"); return false }
+        target.handle(.init(action: .select, source: .wand, physicalCell: .wandYouTubePlayPause, phase: .press))
+        XCTAssertTrue(actions.isEmpty)
+        XCTAssertFalse(target.wandAccepted(.wandYouTubePlayPause))
+        target.handle(.init(action: .select, source: .wand, physicalCell: .wandYouTubePlayPause, phase: .release))
+        XCTAssertEqual(actions, [.wandYouTubePlayPause])
+        XCTAssertTrue(target.wandAccepted(.wandYouTubePlayPause), "so the hold that opened the HUD can close it")
     }
 
     func testARefusedOrStalePressDoesNothing() {
+        let home = coordinator()
+        home.onWandHomeInput = { _ in XCTFail("stale outer action"); return false }
+        for cell in [PhysicalCell.wandYouTubeVolume, .wandYouTubePlayPause] {
+            home.handle(.init(action: .select, source: .wand, physicalCell: cell, phase: .release))
+        }
         let refused = coordinator(open: [2])
         refused.onWandHomeInput = { _ in false }
         refused.handle(.init(action: .select, source: .wand, physicalCell: .wandYouTubePlayPause, phase: .release))
@@ -126,9 +129,7 @@ final class WandYouTubePlayPauseTests: XCTestCase {
         }
     }
 
-    /// Reaching Play/Pause passes 2×, which starts on touch by design. It must
-    /// always be let go before Play/Pause acts.
-    func testTwoTimesIsLetGoBeforePlayPauseActs() {
+    func testReachingVolumeReleasesTemporaryTwoTimesWithoutLockOrPlayback() {
         let target = coordinator()
         target.exit(reason: .userRequested)
         var events: [String] = []
@@ -138,7 +139,7 @@ final class WandYouTubePlayPauseTests: XCTestCase {
         control.handle(.init(.open, id: "open-1-wand"))
         control.handle(.init(.navigate, id: "hold-1-wand"))
         control.handle(.init(.qualify, id: "hold-1-wand", sequence: 1))
-        for (sequence, cell) in [PhysicalCell.youtubeScrubWheelControl, .wandSpeed, .wandYouTubePlayPause].enumerated() {
+        for (sequence, cell) in [PhysicalCell.youtubeScrubWheelControl, .wandSpeed, .wandYouTubeVolume].enumerated() {
             let goal = WandRadialNavigator.restingPosition(of: cell, in: target.wandRadialLayout)
             control.handle(.init(.motion, id: "hold-1-wand", sequence: sequence + 2, x: goal.x, y: goal.y))
             XCTAssertEqual(control.focusedCell, cell)
@@ -146,8 +147,9 @@ final class WandYouTubePlayPauseTests: XCTestCase {
         control.handle(.init(.park, id: "hold-1-wand", sequence: 9))
         control.handle(.init(.choose, id: "choose-1-wand"))
         control.handle(.init(.choose, id: "choose-1-wand"))
-        XCTAssertEqual(events, ["2× press", "2× release", "play/pause"])
-        XCTAssertFalse(control.isOpen, "the hold that opened the HUD acts once, then closes it")
+        XCTAssertEqual(events, ["2× press", "2× release"])
+        XCTAssertTrue(control.isOpen)
+        XCTAssertEqual(control.armedCell, .wandYouTubeVolume)
     }
 }
 

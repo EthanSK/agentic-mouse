@@ -206,6 +206,9 @@ struct WandRadialWheel: View {
             // Its wedge already says YouTube.
             title = "Play/Pause"
             words = [title]
+        case .wandYouTubeVolume:
+            title = "Volume"
+            words = [title, "↕"]
         case .wandLevels where motions.count == 2:
             // Each picture carries its own direction, so the words can be a
             // plain phrase.
@@ -226,7 +229,8 @@ struct WandRadialWheel: View {
         if !icons.allSatisfy({ NSImage(systemSymbolName: $0.symbol, accessibilityDescription: nil) != nil }) { icons = [] }
         let wordsOnly = words.joined(separator: " ")
         return .init(title: icons.isEmpty ? wordsOnly : title, label: "",
-                     reservesArrows: item.gesture?.isAvailable(on: .wand) == true, icons: icons, wordsOnly: wordsOnly)
+                     reservesArrows: item.cell == .wandYouTubeVolume || item.gesture?.isAvailable(on: .wand) == true,
+                     icons: icons, wordsOnly: wordsOnly)
     }
 
     private static func motion(of word: String) -> ModeHUDGesture.Motion? {
@@ -301,6 +305,9 @@ struct WandRadialWheel: View {
     static func spokenTitle(for item: ModeHUDLegendItem, on source: MouseSource) -> String {
         if item.cell == .wandLevels {
             return "Volume and Brightness. Hold and tilt up or down for Volume, left or right for Brightness"
+        }
+        if source == .wand, item.cell == .wandYouTubeVolume {
+            return "YouTube Volume. Hold and tilt up for louder or down for quieter in steps of 5%"
         }
         if source == .wand, item.cell == .youtubeScrubWheelControl, item.gesture == nil, item.actionTitle.hasSuffix(" ↔") {
             return "YouTube. Click to play or pause. Hold and tilt left or right to move through the video in 5-second steps"
@@ -746,7 +753,8 @@ private struct WandRadialCard: View {
             }
             Group {
                 if text.labelStyle == .symbol {
-                    WandCardIconRow(icons: text.icons, height: text.iconHeight, appIcon: look.icon)
+                    WandCardIconRow(icons: text.icons, height: text.iconHeight, appIcon: look.icon,
+                                    upright: item.cell == .wandYouTubeVolume ? .radians(-text.rotation) : .zero)
                 } else {
                     Text(text.label.text)
                         .font(text.labelStyle == .caption
@@ -806,18 +814,21 @@ private struct WandCardIconRow: View {
     let icons: [WandCardIcon]
     let height: CGFloat
     let appIcon: NSImage?
+    var upright: Angle = .zero
 
     var body: some View {
         HStack(spacing: height * WandCardIcon.rowGap) {
             ForEach(Array(icons.enumerated()), id: \.offset) { _, icon in
                 HStack(spacing: height * WandCardIcon.motionGap) {
                     picture(icon)
+                        .rotationEffect(upright)
                         .frame(width: WandCardIcon.boxWidth(height: height), height: height)
                     if let motion = icon.motion {
                         // Smaller than its picture: it says how to move, once
                         // the picture has said what moves.
                         Image(systemName: WandCardIcon.symbol(for: motion))
                             .font(.system(size: height * WandCardIcon.motionScale, weight: .heavy))
+                            .rotationEffect(upright)
                             .frame(width: icon.motionWidth(height: height), height: height)
                     }
                 }
@@ -1093,6 +1104,24 @@ private struct WandRadialFocusOutline: View {
                 .animation(WandAdjustRingStyle.notchAnimation(reduceMotion: reduceMotion), value: adjustment.netSteps)
                 .shadow(color: glow ? accent.opacity(adjustment.isHeld ? 0.9 : 0.5) : .clear,
                         radius: glow ? (adjustment.isHeld ? 9 : 4) : 0)
+            if focus.cell == .wandYouTubeVolume, adjustment.isHeld, let pair = arrows.first {
+                // Ethan's up/down knob follows the hand, like the two chevrons.
+                // Only the player's reply can tell us its actual volume.
+                let flow = WandAdjustArrowFlow.arrows(for: adjustment)
+                let travel = reduceMotion ? 0 : flow.positive.travel - flow.negative.travel
+                let middle = (pair.negative.y + pair.positive.y) / 2
+                let radius = max(0, (pair.positive.y - pair.negative.y) / 2 - 38)
+                let x = pair.negative.x + (wedge.outer - wedge.inner) / 2 - 1
+                ZStack {
+                    Capsule().fill(.black.opacity(0.55)).frame(width: 6, height: 2 * radius + 8)
+                    Capsule().fill(.white.opacity(0.65)).frame(width: 2, height: 2 * radius)
+                    Circle().fill(.white).frame(width: 11, height: 11)
+                        .shadow(color: .black.opacity(0.8), radius: 2)
+                        .offset(y: radius * CGFloat(travel))
+                }
+                .position(x: x, y: middle)
+                .accessibilityHidden(true)
+            }
             ForEach(arrows, id: \.horizontal) { pair in
                 // Where a card has two axes, one pair fades into the other
                 // instead of hopping across the card.

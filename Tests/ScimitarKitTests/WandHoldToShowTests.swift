@@ -420,10 +420,68 @@ final class WandHoldToShowTests: XCTestCase {
             XCTAssertEqual(phases,[.press,.release])
             XCTAssertTrue(homeActions.isEmpty)
             XCTAssertEqual(control.focusedCell,speed)
-            hoverAim(at:.wandYouTubePlayPause)
+            hoverAim(at:home ? .wandYouTubeVolume : .wandYouTubePlayPause)
             XCTAssertEqual(phases,[.press,.release])
             control.reset()
         }
+    }
+
+    func testYouTubeVolumeArmsFromClosedAndAdjustsVerticallyWithoutPlayback() {
+        let opening = holdFromClosed()
+        aim(opening, at: .wandYouTubeVolume)
+        releaseHold(opening)
+        XCTAssertEqual(control.armedCell, .wandYouTubeVolume)
+        XCTAssertEqual(target.pointerFocus?.adjustment?.isHorizontal, false)
+        var detents: [WheelChordStateMachine.Step] = []
+        control.onDirectionalStep = { step in
+            guard case .youtubeVolume(let detent, let timestamp) = step else {
+                XCTFail("Wrong target"); return false
+            }
+            XCTAssertEqual(timestamp, 99.95)
+            detents.append(detent)
+            return false // A missing player must not fall through to a click.
+        }
+        for _ in 0..<2 {
+            let id = hold()
+            for (n,y) in [0.0,-7.0,-7.0,0.0].enumerated() {
+                control.handle(.init(.motion,id:id,sequence:n+1,x:22,y:y),received:99.95)
+            }
+            releaseHold(id)
+            control.handle(.init(.motion,id:id,sequence:10,y:20))
+            XCTAssertEqual(control.focusedCell, .wandYouTubeVolume)
+        }
+        XCTAssertEqual(detents.map { $0.control.youtubeVolumeAction(for: $0.direction)?.percentagePoints }, [5,-5,5,-5])
+        XCTAssertEqual(detents.map { $0.detentCount }, [1,2,1,2])
+        XCTAssertTrue(detents.allSatisfy { $0.source == .wand })
+        tap(hold())
+        XCTAssertNil(control.armedCell)
+        XCTAssertTrue(homeActions.isEmpty && buttonPhases.isEmpty && adjustSteps.isEmpty)
+        hoverAim(at: .youtubeScrubWheelControl)
+    }
+
+    func testYouTubeVolumeFromHoverAndCentreButtonNeverSendsAClick() {
+        releaseHold(holdFromClosed())
+        hoverAim(at: .wandYouTubeVolume)
+        var steps: [WandDirectionalStep] = []
+        control.onDirectionalStep = { steps.append($0); return true }
+        let idle = nextID("press")
+        control.handle(.init(.press,id:idle))
+        control.handle(.init(.release,id:idle,sequence:1))
+        XCTAssertTrue(homeActions.isEmpty && steps.isEmpty)
+        for legacy in [false,true] {
+            let id = legacy ? nextID("press") : hold()
+            if legacy { control.handle(.init(.press,id:id)) }
+            XCTAssertEqual(target.pointerFocus?.adjustment?.isHeld, true)
+            XCTAssertEqual(target.pointerFocus?.adjustment?.isHorizontal, false)
+            control.handle(.init(.motion,id:id,sequence:1,x:30))
+            XCTAssertEqual(control.focusedCell, .wandYouTubeVolume)
+            control.handle(.init(.motion,id:id,sequence:2,x:25,y:7))
+            XCTAssertEqual(target.pointerFocus?.adjustment?.lastStepWasUp, false)
+            if legacy { control.handle(.init(.release,id:id,sequence:3)) }
+            else { releaseHold(id) }
+        }
+        XCTAssertEqual(steps.count,2)
+        XCTAssertTrue(homeActions.isEmpty && wheelChanges.isEmpty)
     }
 
     func testSteeringIntoTwoTimesThenRestingKeepsThatHoldOnIt() {
@@ -465,9 +523,9 @@ final class WandHoldToShowTests: XCTestCase {
         aim(id,at:.wandSpeed,sequence:2)
         let received = clock.now+0.027
         clock.advance(by:0.35)
-        let goal = WandRadialNavigator.restingPosition(of:.wandYouTubePlayPause,in:target.wandRadialLayout)
+        let goal = WandRadialNavigator.restingPosition(of:.wandYouTubeVolume,in:target.wandRadialLayout)
         control.handle(.init(.motion,id:id,sequence:3,x:goal.x,y:goal.y), received:received)
-        XCTAssertEqual(control.focusedCell,.wandYouTubePlayPause)
+        XCTAssertEqual(control.focusedCell,.wandYouTubeVolume)
     }
 
     func testLegacyCentreHoldReleasesTheBoostOnAQuickRepressAndDismiss() {

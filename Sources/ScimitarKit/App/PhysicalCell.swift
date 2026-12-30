@@ -99,6 +99,8 @@ public struct PhysicalCell: RawRepresentable, Hashable, Codable, Sendable, Compa
     public static let wandYouTubePlayPause = PhysicalCell(wandSlot: 28)
     /// Ethan wants Redo just beyond Undo on the Wand, outside the physical key grid.
     public static let wandRedo = PhysicalCell(wandSlot: 29)
+    /// The outermost YouTube volume slider has no physical mouse binding.
+    public static let wandYouTubeVolume = PhysicalCell(wandSlot: 30)
     /// Wand-only presentation slots that are not physical cells.
     public var isWandOnlySlot: Bool { rawValue > 12 }
     public var wandReviewMode: String? {

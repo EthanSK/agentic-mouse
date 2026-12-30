@@ -27,6 +27,19 @@ final class YouTubeVolumeController {
         case confirmed(PlayerState)
         case notSent(String)
         case unconfirmed(String)
+
+        var wandFeedback: ModeHUDFeedback {
+            switch self {
+            case .confirmed(let player):
+                let level = Int(player.volumePercent.rounded())
+                let muted = player.muted ? " · Muted" : ""
+                return .init(message: "YouTube Volume \(level)%\(muted)", tone: .informational)
+            case .notSent:
+                return .init(message: "Couldn’t change YouTube volume. Check the player and Agent Flow Bridge.", tone: .notConfirmed)
+            case .unconfirmed:
+                return .init(message: "YouTube Volume change not confirmed", tone: .notConfirmed)
+            }
+        }
     }
 
     struct InputContext: Equatable {
@@ -80,6 +93,16 @@ final class YouTubeVolumeController {
         cancel(source: source)
         guard inputAllowed(source) else { return }
         generations[source] = UUID()
+    }
+
+    /// Ethan's outermost Home slider uses the player's ±5% steps. The
+    /// first detent owns a new hold, even after a quick release. Keep the
+    /// original input time so a stalled UI cannot queue old changes. — GPT-6.3 Astra
+    func submitWand(_ step: WheelChordStateMachine.Step, inputTime: TimeInterval) -> Bool {
+        guard step.source == .wand, step.detentCount > 0,
+              let action = step.control.youtubeVolumeAction(for: step.direction) else { return false }
+        if step.detentCount == 1 { begin(source: .wand) }
+        return submit(action, step: step, inputTime: inputTime)
     }
 
     /// Capture freshness and ownership at the accepted wheel event, before

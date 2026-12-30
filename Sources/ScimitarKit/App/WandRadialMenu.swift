@@ -191,10 +191,9 @@ public enum WandOuterLayer {
         // second button. Space now has the former Back slot in the ring.
         WandOuterCard(cell: .wandNextTrack, parent: .wandPlayPause, height: .thin),
         WandOuterCard(cell: .wandSpeed, parent: .youtubeScrubWheelControl, height: .thin),
-        // Ethan (2026-12-23): "we should have a fourth layer, the outer layer
-        // for the YouTube wedge for pause and play." Centre, YouTube, 2×, then
-        // this. The three nearer levels keep their places and their reach.
-        WandOuterCard(cell: .wandYouTubePlayPause, parent: .youtubeScrubWheelControl, height: .thin, layer: 2),
+        // Ethan: Play/Pause is on the Home wedge now. A further reach
+        // beyond 2× is the up/down player volume control. — GPT-6.3 Astra
+        WandOuterCard(cell: .wandYouTubeVolume, parent: .youtubeScrubWheelControl, height: .thin, layer: 2),
         // Ethan (2026-10-31): "Just move zoom to the second layer. We don't
         // need brightness." Only home's outer Utility branch changes;
         // Brightness remains available inside the Utility submenu.

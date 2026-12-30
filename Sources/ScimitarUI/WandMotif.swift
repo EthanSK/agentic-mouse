@@ -114,6 +114,7 @@ enum WandMotif: String, CaseIterable {
         case .wandPlayPause, .wandYouTubePlayPause: return .equalizer
         case .wandNextTrack: return .advance
         case .wandSpeed: return .speed
+        case .wandYouTubeVolume: return .volume
         case .wandLevels: return .levels
         case .wandBrightness: return .brightness
         case .wandHandwriting: return .create

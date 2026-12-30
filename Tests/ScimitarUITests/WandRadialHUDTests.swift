@@ -46,6 +46,17 @@ final class WandRadialHUDTests: XCTestCase {
         return try XCTUnwrap(hud.snapshots.last)
     }
 
+    func testHomeYouTubeVolumeUsesOnlyTheVerticalPlayerControl() throws {
+        let home = try homeSnapshot(frontmost: .chrome)
+        let item = try XCTUnwrap(home.legend.first { $0.cell == .wandYouTubeVolume })
+        let entry = WandRadialWheel.entry(for: item, in: try XCTUnwrap(home.wandRadialLayout))
+        XCTAssertEqual(entry.icons.first?.motion, .upDown)
+        XCTAssertEqual(entry.icons.first?.symbol, "speaker.wave.2.fill")
+        XCTAssertEqual(entry.title, "Volume")
+        XCTAssertTrue(WandRadialWheel.spokenTitle(for: item, on: .wand).contains("YouTube Volume"))
+        XCTAssertFalse(home.legend.contains { $0.cell == .wandYouTubePlayPause })
+    }
+
     func testHomeYouTubeShowsTheLeftRightScrubArrow() throws {
         let home = try homeSnapshot(frontmost: .chrome)
         let item = try XCTUnwrap(home.legend.first { $0.cell == .youtubeScrubWheelControl })
@@ -282,7 +293,7 @@ final class WandRadialHUDTests: XCTestCase {
         XCTAssertEqual(layout.ring.last, .clipboardWheelControl, "Copy and Paste at noon")
         XCTAssertEqual(layout.ring.firstIndex(of: .frontmostAppModeSelector), layout.ring.firstIndex(of: .modePickerEntry).map { $0 + 1 },
                        "Current App is immediately left of Utility")
-        XCTAssertEqual(layout.outer.map(\.cell), [.wandSelectAll, .wandSpeed, .wandYouTubePlayPause, .wandUndo, .wandRedo, .wandZoom, .wandNextTrack],
+        XCTAssertEqual(layout.outer.map(\.cell), [.wandSelectAll, .wandSpeed, .wandYouTubeVolume, .wandUndo, .wandRedo, .wandZoom, .wandNextTrack],
                        "outer cards follow their parents clockwise, nearest first")
         XCTAssertEqual(layout.ringIndex(of: .wandPlayPause), 9, "Play/Pause in the former Volume/Brightness slot")
 
@@ -293,7 +304,7 @@ final class WandRadialHUDTests: XCTestCase {
         for index in layout.ring.indices {
             XCTAssertEqual(vsCode.angle(at: index), layout.angle(at: index), accuracy: 1e-12)
         }
-        XCTAssertEqual(Set(vsCode.outer.map(\.cell)), [.wandReviewChanges, .wandReviewFiles, .wandSpeed, .wandYouTubePlayPause,
+        XCTAssertEqual(Set(vsCode.outer.map(\.cell)), [.wandReviewChanges, .wandReviewFiles, .wandSpeed, .wandYouTubeVolume,
                                                          .wandNextTrack, .wandSelectAll, .wandUndo, .wandRedo, .wandZoom])
         let app = try XCTUnwrap(vsCode.ringIndex(of: .frontmostAppModeSelector))
         let review = try XCTUnwrap(vsCode.outerIndex(of: .wandReviewChanges))
@@ -638,7 +649,8 @@ final class WandRadialHUDTests: XCTestCase {
 
         // Follow the current Keys wedge. A fixed leftward move now reaches
         // the app selector and leaves both arrows folded. — GPT-6.3 Astra
-        for (cell, name) in [(PhysicalCell.wandUndo, "home-outer-undo"), (.wandRedo, "home-outer-redo")] {
+        for (cell, name) in [(PhysicalCell.wandUndo, "home-outer-undo"), (.wandRedo, "home-outer-redo"),
+                             (.wandYouTubeVolume, "home-outer-youtube-volume")] {
             let target = WandRadialNavigator.restingPosition(of: cell, in: layout)
             let moves = Array(repeating: (target.x / 60, target.y / 60), count: 60)
             var action = home
@@ -647,6 +659,10 @@ final class WandRadialHUDTests: XCTestCase {
             states.append((name, action))
         }
 
+        var volume = home
+        volume.pointerFocus = ModeHUDPointerFocus(cell: .wandYouTubeVolume,
+            adjustment: .init(pull: -0.55, netSteps: -1, sentSteps: 1, lastStepWasUp: true, isHorizontal: false, isHeld: true))
+        states.append(("home-outer-youtube-adjusting", volume))
         var space = home
         space.pointerFocus = ModeHUDPointerFocus(cell: .wandSpace)
         states.append(("home-outer-space", space))

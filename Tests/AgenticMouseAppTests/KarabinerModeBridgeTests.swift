@@ -313,6 +313,10 @@ final class KarabinerModeBridgeTests: XCTestCase {
         let helper = try makeAcknowledgementHelper("printf '%s\\n' \"$payload\"\nexec /bin/sleep 30\n")
         let started = expectation(description: "positive write started")
         let cleared = expectation(description: "zero written after cancellation")
+        // The CLI can acknowledge before the test thread queues its renewals.
+        // Hold only the first write callback open through deactivation so the
+        // five renewals really are pending at lock. — GPT-6.3 Astra
+        let locked = DispatchSemaphore(value: 0)
         let lock = NSLock()
         var writes: [Int64] = []
         let lease = KarabinerCLIModeLease(leaseDuration: 3, executablePath: { helper.path }, updateVariables: { path, values in
@@ -321,13 +325,18 @@ final class KarabinerModeBridgeTests: XCTestCase {
             if expiry > 0 { started.fulfill() }
             try KarabinerCLIVariableUpdate.run(executablePath: path, variables: values, timeout: 0.2,
                                                supportsAcknowledgedInput: true)
-            if expiry == 0 { cleared.fulfill() }
+            if expiry > 0 {
+                XCTAssertEqual(locked.wait(timeout: .now() + 3), .success)
+            } else {
+                cleared.fulfill()
+            }
         })
         lease.onFailure = { error in XCTFail("A cancelled generation cannot report a new failure: \(error)") }
         try lease.activate()
         wait(for: [started], timeout: 1)
         for _ in 0..<5 { try lease.renew() }
         lease.deactivate()
+        locked.signal()
         wait(for: [cleared], timeout: 2)
         let recorded = lock.withLock { writes }
         XCTAssertEqual(recorded.count, 2)

@@ -159,7 +159,7 @@ public final class WandPersistentController {
         var passiveNavigation=false
         var overMomentaryCard=false
         // A fresh press owns the selected 2× immediately. Crossing it on
-        // the way to Play/Pause still works. On that reach, capture only
+        // the way to YouTube Volume still works. On that reach, capture only
         // after a qualified hold settles, never on the first crossing.
         var ownsMomentaryCard=false
         var momentarySample: TimeInterval?
@@ -211,7 +211,7 @@ public final class WandPersistentController {
     private struct ArmedCard: Equatable {
         let cell:PhysicalCell
         // The centre and directional controls don't have a mouse wheel.
-        var locksAim: Bool { control != nil || cell == .wandLevels || cell == .wandArrows }
+        var locksAim: Bool { control != nil || cell == .wandLevels || cell == .wandArrows || cell == .wandYouTubeVolume }
         let control:WheelChordControl?
         let pageGeneration:UInt64
     }
@@ -515,11 +515,12 @@ public final class WandPersistentController {
                     current.legacy=true;hold=current
                     break
                 }
-                if target.isWandHome, selected == .youtubeScrubWheelControl {
+                if target.isWandHome, selected == .youtubeScrubWheelControl || selected == .wandYouTubeVolume {
                     var current=Hold(id:command.id,sequence:command.sequence,received:clock.now,
                                      navigation:nil,cell:selected,pageGeneration:target.pageGeneration)
                     current.directional=WandDirectionalAdjustment(cell:selected,home:true,page:target.page)
                     current.legacy=true;hold=current
+                    if selected == .wandYouTubeVolume { showVolumeHold() }
                     break
                 }
                 // Operating the outlined card like a held mouse button: a
@@ -557,7 +558,8 @@ public final class WandPersistentController {
                 current.fromDotted=liveArmedCard()?.locksAim == true
                 current.directional=adjustment
                 hold=current
-                target.setPointerFocus(.init(cell:selected,isArmed:true))
+                if selected == .wandYouTubeVolume { showVolumeHold() }
+                else { target.setPointerFocus(.init(cell:selected,isArmed:true)) }
                 break
             }
             // Ethan: on an already open home HUD, a fresh hold on Switch App
@@ -633,7 +635,7 @@ public final class WandPersistentController {
             }
             if var direction=current.directional {
                 guard target.pageGeneration == current.pageGeneration else {hold=nil;return}
-                let steps=direction.move(dx:dx,dy:dy)
+                let steps=direction.move(dx:dx,dy:dy,received:received)
                 current.directional=direction
                 for step in steps {
                     // A failed action must not be reinterpreted as a click.
@@ -716,8 +718,8 @@ public final class WandPersistentController {
             hold=nil;lastFinished=current.id
             if current.legacy, current.directional != nil {
                 // Centre-button operation has no separate choose packet.
-                // Only its explicit no-travel release toggles playback.
-                if command.phase == .release, current.sentSteps == 0,
+                // Only the inner YouTube wedge has a playback action.
+                if command.phase == .release, current.cell == .youtubeScrubWheelControl, current.sentSteps == 0,
                    target.pageGeneration == current.pageGeneration, target.isWandHome {
                     use(current.cell,tap:true)
                 } else {keepOutline(after:current.cell,generation:current.pageGeneration)}
@@ -937,7 +939,7 @@ public final class WandPersistentController {
             target.setPointerFocus(.init(cell:cell,isArmed:true))
             return
         }
-        if cell == .wandLevels || cell == .wandArrows {
+        if cell == .wandLevels || cell == .wandArrows || cell == .wandYouTubeVolume {
             let card=ArmedCard(cell:cell,control:nil,pageGeneration:generation)
             armed=card
             showDotted(card)
@@ -1046,10 +1048,14 @@ public final class WandPersistentController {
     }
 
     /// Dots on a selected card, HUD button up: nothing listens.
+    private func showVolumeHold() {
+        target.setPointerFocus(.init(cell:.wandYouTubeVolume,adjustment:.init(isHorizontal:false,isHeld:true)))
+    }
+
     private func showDotted(_ card:ArmedCard) {
         guard target.isActive else {return}
         selected=card.cell
-        let horizontal=card.control.map{$0.wandAxis == .horizontal} ?? true
+        let horizontal=card.control.map{$0.wandAxis == .horizontal} ?? (card.cell != .wandYouTubeVolume)
         target.setPointerFocus(.init(cell:card.cell,adjustment:.init(isHorizontal:horizontal,isHeld:false)))
     }
 

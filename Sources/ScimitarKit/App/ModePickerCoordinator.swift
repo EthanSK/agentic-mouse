@@ -893,8 +893,9 @@ public final class ModePickerCoordinator {
         case 12: navigate(to: .modes, openingCell: cell)
         case 10: exit(reason: .userRequested) // Home is the root: its exit deliberately closes.
         default:
-            // Ethan: the YouTube card plays or pauses on click. Share the outer
-            // YouTube command but keep the selection here for the next scrub.
+            // Only the inner card sends Chrome’s Play/Pause command from Home.
+            // Stale outer clicks and taps on the slider must never play anything.
+            guard cell != .wandYouTubePlayPause, cell != .wandYouTubeVolume else { return }
             let action = cell == .youtubeScrubWheelControl ? PhysicalCell.wandYouTubePlayPause : cell
             if onWandHomeInput?(action) == true { recordSelection(cell: cell) }
             else {
@@ -1260,7 +1261,7 @@ public final class ModePickerCoordinator {
             ModeHUDLegendItem(cell: .wandNextTrack, actionTitle: "Next track", accent: ModeHUDActionFamilyPalette.media),
             ModeHUDLegendItem(cell: .youtubeScrubWheelControl, actionTitle: Self.wandYouTubePlayPauseItem.actionTitle + " ↔", accent: ModeHUDActionFamilyPalette.media),
             ModeHUDLegendItem(cell: .wandSpeed, actionTitle: "2×", accent: ModeHUDActionFamilyPalette.media),
-            Self.wandYouTubePlayPauseItem,
+            ModeHUDLegendItem(cell: .wandYouTubeVolume, actionTitle: WheelChordControl.youtubeVolume.actionTitle + " ↕", accent: WheelChordControl.youtubeVolume.hudAccent),
             ModeHUDLegendItem(cell: .wandLevels, actionTitle: "Volume ↕ Brightness ↔", accent: WheelChordControl.brightness.hudAccent),
             ModeHUDLegendItem(cell: .wandHandwriting, actionTitle: "Draw to Text", accent: ModeHUDActionFamilyPalette.clipboard),
             ModeHUDLegendItem(cell: .wandUndo, actionTitle: "Undo", accent: KeysModeAction.undo.hudAccent),

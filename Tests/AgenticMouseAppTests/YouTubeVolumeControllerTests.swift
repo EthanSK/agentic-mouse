@@ -6,6 +6,41 @@ import XCTest
 /// ownership. No test changes a player's volume. — GPT-6.1 Sol
 @MainActor
 final class YouTubeVolumeControllerTests: XCTestCase {
+    func testWandVolumeUsesThePlayerAndOnlyConfirmsItsReply() {
+        for level in [0,100] {
+            let f = Fixture()
+            XCTAssertFalse(f.controller.submitWand(f.step(.corsair),inputTime:10))
+            XCTAssertFalse(f.controller.submitWand(.init(source:.wand,control:.youtubeScrub,direction:.up),inputTime:10))
+            XCTAssertTrue(f.controller.submitWand(f.step(.wand,level == 0 ? .up : .down),inputTime:10))
+            f.drain()
+            XCTAssertEqual(f.requests.map { $0.action.percentagePoints }, [level == 0 ? -5 : 5])
+            XCTAssertTrue(f.outcomes.isEmpty)
+            f.reply(state:"confirmed") { $0["volumePercent"] = level; $0["muted"] = level == 0 }
+            XCTAssertEqual(f.outcomes,[.confirmed(.init(volumePercent:Double(level),muted:level == 0,paused:true))])
+            XCTAssertEqual(f.outcomes.first?.wandFeedback.message, level == 0 ? "YouTube Volume 0% · Muted" : "YouTube Volume 100%")
+        }
+    }
+
+    func testWandVolumeLossAndExpiredInputNeverReplayOrConfirm() {
+        let f = Fixture()
+        XCTAssertFalse(f.controller.submitWand(f.step(.wand),inputTime:0))
+        XCTAssertTrue(f.controller.submitWand(f.step(.wand),inputTime:10))
+        f.controller.cancel(source:.wand)
+        f.drain()
+        XCTAssertTrue(f.requests.isEmpty)
+        XCTAssertTrue(f.controller.submitWand(f.step(.wand),inputTime:10))
+        f.drain()
+        f.reply(state:"unavailable")
+        XCTAssertEqual(f.outcomes.first?.wandFeedback.tone,.notConfirmed)
+        XCTAssertTrue(f.controller.submitWand(f.step(.wand),inputTime:10))
+        f.drain()
+        f.clock.advance(by:3)
+        f.scheduler.fire()
+        XCTAssertEqual(f.outcomes.count,2)
+        XCTAssertEqual(f.outcomes.last?.wandFeedback.tone,.notConfirmed)
+        XCTAssertEqual(f.requests.count,2)
+    }
+
     func testAcceptedStepSurvivesActualMonitorReleaseOnBothMiceAndDirections() {
         for source in [MouseSource.corsair, .razer] {
             for direction in [WheelChordDirection.up, .down] {

@@ -268,16 +268,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return controller
     }()
     private var screenshotInteractionWasActive = false
+    private var wandVolumeSelected: Bool {
+        mouseCommandsAllowed && modePickerCoordinators[.wand]?.isWandHome == true
+            && wandPersistentController?.focusedCell == .wandYouTubeVolume && AXIsProcessTrusted()
+    }
     private lazy var youtubeVolumeController: YouTubeVolumeController = {
         let controller = YouTubeVolumeController(inputAllowed: { [weak self] source in
-            self?.mouseCommandsAllowed == true && self?.isDefaultWheelContext(source) == true
+            if source == .wand { return self?.wandVolumeSelected == true }
+            return self?.mouseCommandsAllowed == true && self?.isDefaultWheelContext(source) == true
         }, hasActiveVolumeHold: { [weak self] source in
             self?.activeWheelControl(for: source) == .youtubeScrub
                 && self?.wheelChordMonitor?.isYouTubeVolumeModifierActive(for: source) == true
         })
         controller.onDiagnostic = { [weak self] message in self?.log.notice(message) }
         controller.onCompletion = { [weak self] source, step, outcome in
-            guard let self, self.mouseCommandsAllowed, self.isDefaultWheelContext(source) else { return }
+            guard let self, self.mouseCommandsAllowed else { return }
+            if source == .wand {
+                guard self.wandVolumeSelected else { return }
+                self.modeHUDPresenters[.wand]?.flashFeedback(outcome.wandFeedback)
+                return
+            }
+            guard self.isDefaultWheelContext(source) else { return }
             switch outcome {
             case .confirmed(let player):
                 let level = String(format: "%.0f", player.volumePercent)
@@ -2219,6 +2230,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if case .success = self.modeUtilityActionExecutor.perform(increase ? .increaseDisplayBrightness : .decreaseDisplayBrightness) {return true}
             case .volume(let increase):
                 if case .success = self.keysModeActionExecutor.performVolume(increase:increase) {return true}
+            case .youtubeVolume(let detent, let inputTime):
+                guard self.youtubeVolumeController.submitWand(detent, inputTime: inputTime) else {
+                    self.modeHUDPresenters[.wand]?.flashProblem("Couldn’t send the YouTube volume change")
+                    return false
+                }
+                return true
             case .seek(let forward):
                 if case .success = self.modeUtilityActionExecutor.performYouTubeSeek(
                     forward ? .forwardFiveSeconds : .backwardFiveSeconds, source: .wand) {return true}
@@ -2238,11 +2255,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         persistent.onQuickSwitch = {[weak self] in self?.appIconProvider.quickSwitchWasSent()}
         var showingWandHUD = false
+        var onVolume = false
         var heartbeat = WandContextSender.Heartbeat()
         persistent.onContext = { [weak self, weak coordinator, weak persistent] active in
             guard let self else { return }
             if active && !showingWandHUD { showWandCursor() }
             showingWandHUD = active
+            let volume = active && persistent?.focusedCell == .wandYouTubeVolume
+            if onVolume && !volume { self.youtubeVolumeController.cancel(source: .wand) }
+            onVolume = volume
             self.modeHUDPresenters[.wand]?.setWandShowingFollowUps(active && persistent?.showingFollowUps == true)
             if persistent?.openingTapSwitchesApp != true {self.modeHUDPresenters[.wand]?.endSwitchPreview()}
             let selected = self.mouseCommandsAllowed ? persistent?.selectedReviewMode : nil

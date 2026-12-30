@@ -28,7 +28,7 @@ enum WandWheelMetrics {
     static let cornerRadius: CGFloat = 16
     static let panelPadding: CGFloat = 22
     /// Extra room at each side of the wheel, for the one card that opens a
-    /// third band out at 3 o'clock (YouTube's Play/Pause). The wheel itself,
+    /// third band out at 3 o'clock (YouTube volume). The wheel itself,
     /// and the panel's height, stay exactly as they were.
     static let sideRoom: CGFloat = 36
     static var panelWidth: CGFloat { wheelSize + (panelPadding + sideRoom) * 2 }

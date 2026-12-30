@@ -1274,12 +1274,14 @@ public final class WandSelectionController {
 /// seeking. No guessed wheel events or synthetic button holds are needed.
 public enum WandDirectionalStep: Equatable, Sendable {
     case key(KeysModeAction), brightness(Bool), volume(Bool), seek(Bool)
+    case youtubeVolume(WheelChordStateMachine.Step, inputTime: TimeInterval)
 
     var positive: Bool {
         switch self {
         case .key(let key): return key == .arrowDown || key == .arrowRight
         case .brightness(let up), .seek(let up): return up
         case .volume(let up): return !up
+        case .youtubeVolume(let step, _): return step.direction == .up
         }
     }
 }
@@ -1287,19 +1289,21 @@ public enum WandDirectionalStep: Equatable, Sendable {
 struct WandDirectionalAdjustment {
     let cell: PhysicalCell
     private var axis: WandAdjustAxis?
+    private var volumeSteps = 0
     private var horizontal = WandAdjustDetentTracker()
     private var vertical = WandAdjustDetentTracker()
     private(set) var isHorizontal = false
     var progress: Double { isHorizontal ? horizontal.progress : vertical.progress }
 
     init?(cell: PhysicalCell, home: Bool, page: ModePickerPage) {
-        guard home ? (cell == .wandLevels || cell == .youtubeScrubWheelControl)
+        guard home ? (cell == .wandLevels || cell == .youtubeScrubWheelControl || cell == .wandYouTubeVolume)
                    : (page == .keys && cell == .wandArrows) else { return nil }
         self.cell = cell
         if cell == .youtubeScrubWheelControl { axis = .horizontal }
+        if cell == .wandYouTubeVolume { axis = .vertical }
     }
 
-    mutating func move(dx: Double, dy: Double) -> [WandDirectionalStep] {
+    mutating func move(dx: Double, dy: Double, received: TimeInterval) -> [WandDirectionalStep] {
         guard dx.isFinite, dy.isFinite else { return [] }
         // Commit the levels slider to the first full step, so slanted travel
         // never changes both settings. Arrows can change axis mid-hold.
@@ -1315,6 +1319,12 @@ struct WandDirectionalAdjustment {
             let positive = $0 == .physicalDown
             if cell == .wandLevels { return isHorizontal ? .brightness(positive) : .volume(!positive) }
             if cell == .youtubeScrubWheelControl { return .seek(positive) }
+            if cell == .wandYouTubeVolume {
+                // Use the same ratchet direction and player command as the mice.
+                volumeSteps += 1
+                return .youtubeVolume(.init(source: .wand, control: .youtubeVolume,
+                    direction: $0.wheelDirection, detentCount: volumeSteps), inputTime: received)
+            }
             return .key(isHorizontal ? (positive ? .arrowRight : .arrowLeft) : (positive ? .arrowDown : .arrowUp))
         }
     }
