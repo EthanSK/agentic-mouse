@@ -154,6 +154,10 @@ public final class WandPersistentController {
     /// Lets a held one-action wheel control act again after a fresh swipe.
     public var onAdjustRearm: (()->Void)?
     public var onDirectionalStep: ((WandDirectionalStep)->Bool)?
+    // Ethan wants a green blip when the outline actually changes item.
+    // The navigator owns the result, including fan-outs and dead zones.
+    public var onHighlight: ((String, Int) -> Void)?
+    private var lastHighlight: TimeInterval?
     public var onUse: ((PhysicalCell, Bool)->Void)?
     // The outline under the button at release owns this action. Motion
     // from the next free hover must not redirect a delayed tap or Close.
@@ -715,6 +719,7 @@ public final class WandPersistentController {
                     nav=reseated
                 }
                 let redirected = hold?.navigation == nil
+                let previous = nav.focusedCell
                 nav.nearestOnReach = nearestOnReach
                 nav.apply(deltaX:(redirected ? command.offset.x:dx) * aimScale,
                           deltaY:(redirected ? command.offset.y:dy) * aimScale)
@@ -725,6 +730,17 @@ public final class WandPersistentController {
                     current.trackMomentaryRest()
                 }
                 target.setPointerFocus(armedPresentation(nav.pointerFocus))
+                if selected != previous, focusedCell == selected, !screenshotInteractionActive,
+                   let onHighlight {
+                    let now = clock.now
+                    // Drop old frames and jitter. Never schedule a trailing
+                    // flash or let feedback change selection or aim timing.
+                    if (0...0.12).contains(now - received),
+                       lastHighlight.map({ now - $0 >= 0.145 }) ?? true {
+                        lastHighlight = now
+                        onHighlight(command.id, command.sequence)
+                    }
+                }
             } else if current.adjusting, current.control == nil {
                 guard target.pageGeneration == current.pageGeneration, target.isWandHome else {break}
                 // The system switcher is horizontal: moving right selects the next app.

@@ -38,18 +38,29 @@ enum WandContextSender {
     // One release sends this request once. A context heartbeat never repeats it.
     @discardableResult
     static func send(_ status: Status, beginHandwriting: Bool = false) -> Bool {
-        let path=FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/WandReceiver/context.sock").path
-        var metadata=stat()
-        guard lstat(path,&metadata)==0,metadata.st_uid==geteuid(),metadata.st_mode & S_IFMT == S_IFSOCK,
-              metadata.st_mode & 0o077 == 0,
-              let data = try? JSONSerialization.data(withJSONObject: [
+        deliver([
                 "version": 1, "active": status.active, "movableWindows": Array(status.movableWindows.prefix(8)),
                 "releasedAdjustment": status.releasedAdjustment ?? "", "beginHandwriting": beginHandwriting,
                 "appMode": status.appMode ?? "", "reviewMode": status.reviewMode ?? "",
                 "reviewSelection": status.reviewSelection ?? "", "screenshotActive": status.screenshotActive,
                 "switchAppAdjusting": status.active && status.switchAppAdjusting,
                 "pid": getpid(), "sentAt": Date().timeIntervalSince1970
-              ]) else { return false }
+        ])
+    }
+
+    /// A distinct envelope makes these one-shot hints invisible to legacy
+    /// receivers. No heartbeat, window update, or retry on a busy socket.
+    static func highlight(id: String, sequence: Int) {
+        _ = deliver(["version": 2, "highlight": id, "seq": sequence,
+                     "pid": getpid(), "sentAt": Date().timeIntervalSince1970])
+    }
+
+    private static func deliver(_ packet: [String: Any]) -> Bool {
+        let path=FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/WandReceiver/context.sock").path
+        var metadata=stat()
+        guard lstat(path,&metadata)==0,metadata.st_uid==geteuid(),metadata.st_mode & S_IFMT == S_IFSOCK,
+              metadata.st_mode & 0o077 == 0,
+              let data = try? JSONSerialization.data(withJSONObject: packet) else { return false }
         let fd=socket(AF_UNIX,SOCK_DGRAM,0);guard fd>=0 else{return false};defer{close(fd)}
         _=fcntl(fd,F_SETFL,O_NONBLOCK)
         var address=sockaddr_un();address.sun_family=sa_family_t(AF_UNIX)

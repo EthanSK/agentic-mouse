@@ -35,6 +35,66 @@ final class WandPersistentControlTests:XCTestCase {
         control.handle(.init(.motion,id:id,sequence:2,x:goal.x,y:goal.y))
         control.handle(.init(.park,id:id,sequence:3))
     }
+    func testHighlightFeedbackUsesRealHeldAndParkedFocus() {
+        var changes = [String]()
+        control.onHighlight = { changes.append("\($0):\($1)") }
+        for (n, phase) in [WandPersistentCommand.Phase.navigate, .hover, .hover].enumerated() {
+            if n == 2 {
+                control.handle(.init(.appSpecific, id:"current-application"))
+                XCTAssertEqual(target.page, .appSpecific)
+            }
+            let id = "outline-change-\(n)"
+            let cell: PhysicalCell = n == 2
+                ? target.wandRadialLayout.ring.first(where: { $0 != control.focusedCell })!
+                : n == 1 ? .frontmostAppModeSelector : .clipboardWheelControl
+            let goal = offset(to: cell)
+            clock.advance(by: 0.2)
+            control.handle(.init(phase, id:id))
+            let before = changes.count
+            control.handle(.init(.motion, id:id, sequence:1))
+            XCTAssertEqual(changes.count, before)
+            let move = WandPersistentCommand(.motion, id:id, sequence:2, x:goal.x, y:goal.y)
+            control.handle(move)
+            XCTAssertEqual(control.focusedCell, cell)
+            XCTAssertEqual(changes.last, "\(id):2")
+            control.handle(move)
+            clock.advance(by: 0.2)
+            control.handle(.init(.motion, id:id, sequence:3, x:goal.x, y:goal.y))
+            control.handle(.init(.park, id:id, sequence:4))
+            XCTAssertEqual(changes.count, before+1)
+        }
+        XCTAssertTrue(clicks.isEmpty)
+    }
+    func testHighlightFeedbackNeverFlashesForAdjustments() {
+        select(.clipboardWheelControl, unheld:true)
+        var changes = 0
+        control.onHighlight = { _, _ in changes += 1 }
+        let id = "clipboard-adjustment"
+        control.handle(.init(.navigate,id:id))
+        control.handle(.init(.motion,id:id,sequence:1,y:28))
+        control.handle(.init(.park,id:id,sequence:2))
+        XCTAssertEqual(changes,0)
+    }
+    func testHighlightFeedbackNeverQueuesSlowOrRapidFrames() {
+        var pulses = [Int]()
+        control.onHighlight = { _, seq in pulses.append(seq) }
+        let id = "outline-change-drop"
+        let goal = offset(to:.clipboardWheelControl)
+        control.handle(.init(.hover,id:id))
+        control.handle(.init(.motion,id:id,sequence:1,x:goal.x,y:goal.y),received:clock.now-0.2)
+        XCTAssertEqual(control.focusedCell,.clipboardWheelControl)
+        XCTAssertTrue(pulses.isEmpty)
+        control.handle(.init(.motion,id:id,sequence:2))
+        control.handle(.init(.motion,id:id,sequence:3,x:goal.x,y:goal.y))
+        XCTAssertEqual(pulses,[2])
+        XCTAssertEqual(control.focusedCell,.clipboardWheelControl)
+        clock.advance(by: 0.25)
+        control.handle(.init(.motion,id:id,sequence:4,x:goal.x,y:goal.y))
+        XCTAssertEqual(pulses,[2])
+        control.handle(.init(.dismiss,id:"outline-dismiss"))
+        control.handle(.init(.motion,id:id,sequence:5))
+        XCTAssertEqual(pulses,[2])
+    }
     func operate(){control.handle(.init(.press,id:UUID().uuidString))}
     func testOrdinaryContextRepliesDoNotResolveTheFrontmostApp() {
         var lookups = 0

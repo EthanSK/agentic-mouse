@@ -2273,6 +2273,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         persistent.onQuickSwitch = {[weak self] in self?.appIconProvider.quickSwitchWasSent()}
         var showingWandHUD = false
         var onVolume = false
+        persistent.onHighlight = { [weak self] id, sequence in
+            guard let self, self.mouseCommandsAllowed, !self.selectedAreaScreenshotController.isCapturing else { return }
+            WandContextSender.highlight(id: id, sequence: sequence)
+        }
         var heartbeat = WandContextSender.Heartbeat()
         persistent.onContext = { [weak self, weak coordinator, weak persistent] active in
             guard let self else { return }
