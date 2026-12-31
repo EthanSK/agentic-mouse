@@ -129,8 +129,16 @@ final class WandAppGestureTests: XCTestCase {
                 control.handle(.init(.motion, id: "hold-001", sequence: 4, x: 12, gesturePair: pair()))
                 control.handle(.init(.motion, id: "hold-001", sequence: 5, x: 0, gesturePair: nil))
             }
-            if scenario != "lostPark" { control.handle(.init(.park, id: "hold-001", sequence: 6)) }
+            XCTAssertTrue(control.isOpen, "Recognition, repeat and partial release keep the HUD open")
+            if scenario != "lostPark" {
+                control.handle(.init(.park, id: "hold-001", sequence: 6))
+                XCTAssertEqual(control.isOpen, !["on", "duplicate"].contains(scenario), scenario)
+            }
             control.handle(.init(.choose, id: "end-0001"))
+            if ["on","duplicate","lostPark"].contains(scenario) {
+                XCTAssertFalse(control.isOpen)
+                XCTAssertFalse(target.isActive)
+            }
             let expected = scenario == "on" ? 2 : ["lostPark","refused","duplicate"].contains(scenario) ? 1 : 0
             XCTAssertEqual(calls, expected, scenario)
             XCTAssertEqual(messages.count, expected, scenario)
@@ -139,4 +147,54 @@ final class WandAppGestureTests: XCTestCase {
             if scenario == "on" { XCTAssertEqual(messages.last?.message, "Cycle speed sent ×2") }
         }
     }
+
+    func testSuccessfulGestureOnlyDismissesItsOwnCurrentAppHold() {
+        for scenario in ["single", "oneUp", "regrip", "retry", "cancel", "newPage", "blocked"] {
+            let clock = ManualClock(now: 10)
+            let target = ModePickerCoordinator(lease: WandModeLease(), hud: RecordingModeHUDPresenter(),
+                scheduler: ManualTickScheduler(), log: Log(category: "test", sink: NullLogSink()))
+            target.resolveFrontmostApp = { .init(target: .codex, displayName: "Codex", bundleIdentifier: AppSpecificTarget.codex.bundleIdentifier) }
+            let control = WandPersistentController(target: target, scheduler: ManualTickScheduler(), clock: clock)
+            var sent = 0, choices = 0, contexts = [Bool]()
+            control.onContext = { contexts.append($0) }
+            control.onUse = { _,_ in choices += 1 }
+            control.appGestures = { WandGestureLibrary().enabled(in: $0) }
+            control.sendGesture = { _,_ in
+                sent += 1
+                return scenario != "blocked" && sent == 1
+            }
+            let pair = WandPersistentCommand.GesturePair(run: 1, sent: clock.now)
+            control.handle(.init(.appSpecific, id: "open-gesture"))
+            control.handle(.init(.navigate, id: "hold-001", gesturePair: pair))
+            control.handle(.init(.motion, id: "hold-001", sequence: 1, x: 14, gesturePair: pair))
+            control.handle(.init(.motion, id: "hold-001", sequence: 2, x: 0, gesturePair: pair))
+            XCTAssertEqual(sent, 1, scenario)
+            // Either individual release removes the physical pair. The
+            // Receiver sends a park for this ID only once both keys are up.
+            if ["oneUp", "regrip"].contains(scenario) {
+                control.handle(.init(.motion, id: "hold-001", sequence: 3, x: 15))
+            }
+            if scenario == "regrip" {
+                control.handle(.init(.motion, id: "hold-001", sequence: 4, x: 15,
+                    gesturePair: .init(run: 2, sent: clock.now)))
+            }
+            if scenario == "retry" {
+                control.handle(.init(.motion, id: "hold-001", sequence: 3, x: 14, gesturePair: pair))
+                XCTAssertEqual(sent, 2)
+            }
+            if scenario == "cancel" { control.cancelAppGestures() }
+            if scenario == "newPage" { control.handle(.init(.appSpecific, id: "another-open")) }
+            XCTAssertTrue(control.isOpen, scenario)
+            control.handle(.init(.park, id: "hold-000", sequence: 5))
+            XCTAssertTrue(control.isOpen, scenario)
+            control.handle(.init(.park, id: "hold-001", sequence: 5))
+            control.handle(.init(.park, id: "hold-001", sequence: 5))
+            let stays = ["cancel", "newPage", "blocked"].contains(scenario)
+            XCTAssertEqual(control.isOpen, stays, scenario)
+            XCTAssertEqual(contexts.last, stays, scenario)
+            XCTAssertEqual(choices, 0, scenario)
+            XCTAssertEqual(sent, scenario == "retry" ? 2 : 1, scenario)
+        }
+    }
+
 }

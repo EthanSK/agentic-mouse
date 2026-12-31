@@ -183,6 +183,9 @@ public final class WandPersistentController {
         let app: AppSpecificTarget
         let bindings: [WandGestureBinding]
         var recognizer = WandAppGestureRecognizer()
+        // Count is per action. Remember any successful send through a regrip
+        // or a subsequent refused command, for this opening hold only.
+        var didSend = false
         var run: Int?
         var lastID: String?
         var count = 0
@@ -360,6 +363,12 @@ public final class WandPersistentController {
         if target.isActive {target.exit(reason:reason)}
         onContext?(false)
     }
+    private func dismissHUD() {
+        releaseHeldPress();clearGesture();ownsHUD=false;repeatKeysGeneration=nil;journeyBookmark=nil
+        if target.isActive {target.exit(reason:.userRequested)}
+        if pinnedReviewCell == nil && !screenshotInteractionActive {scheduler.stop()} else {startWatchdog()}
+    }
+
     public func handle(_ command:WandPersistentCommand) {
         handle(command, received: clock.now)
     }
@@ -399,9 +408,7 @@ public final class WandPersistentController {
             scheduler.stop();onContext?(false);return
         }
         if command.phase == .dismiss {
-            releaseHeldPress();clearGesture();ownsHUD=false;repeatKeysGeneration=nil;journeyBookmark=nil
-            if target.isActive {target.exit(reason:.userRequested)}
-            if pinnedReviewCell == nil && !screenshotInteractionActive {scheduler.stop()} else {startWatchdog()}
+            dismissHUD()
             return
         }
         // Only the very next navigate belongs to the press that opened the
@@ -828,6 +835,7 @@ public final class WandPersistentController {
         current.consumedGesture = true
         if gesture.lastID != action.id { gesture.lastID = action.id; gesture.count = 0 }
         if sendGesture?(gesture.app, action) == true {
+            gesture.didSend = true
             gesture.count += 1
             let count = gesture.count == 1 ? "" : " ×\(gesture.count)"
             gestureFeedback?(.init(message: "\(action.title) sent\(count)", tone: .informational))
@@ -887,6 +895,15 @@ public final class WandPersistentController {
     /// A gesture's stream ended (its park, or proof that it was lost).
     private func endHold(_ current:Hold) {
         if current.consumedGesture {
+            // Ethan opens Current app just to cycle speed. Repeat while held,
+            // close on the final release, and never choose the outlined card.
+            // Dropping one key only stops recognition. A refused dispatch or
+            // changed page has no right to close a different HUD.
+            if let gesture = current.gesture, gesture.didSend, isOpen,
+               target.pageGeneration == current.pageGeneration, target.wandGestureApp == gesture.app {
+                dismissHUD()
+                return
+            }
             if current.overMomentaryCard { target.setWandHeldCard(nil, at: clock.now) }
             consumeNextTerminal = true
             releaseTarget = nil
