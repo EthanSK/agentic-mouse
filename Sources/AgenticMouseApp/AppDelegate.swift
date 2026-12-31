@@ -109,6 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var wandMovable = true
     private var smoothHUDSelection = false
     private var wandNatureTrail = false
+    private var wandHUDBackgrounds = false
     private var calmHUDScenes = false
     private var hudAnimations = true
     private var vsCodeModeGestureClassifiers: [MouseSource: VSCodeModeGestureClassifier] = [:]
@@ -1104,6 +1105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         modeHUDPresenters[.wand]?.setWandMovable(wandMovable)
         modeHUDPresenters[.wand]?.setSmoothHUDSelection(smoothHUDSelection)
         modeHUDPresenters[.wand]?.setWandNatureTrail(wandNatureTrail)
+        modeHUDPresenters[.wand]?.setWandHUDBackgrounds(wandHUDBackgrounds)
         modeHUDPresenters[.wand]?.setCalmHUDScenes(calmHUDScenes)
         modeHUDPresenters[.wand]?.setWandAnimations(hudAnimations)
     }
@@ -3770,6 +3772,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         self.modeHUDPresenters[.wand]?.setSmoothHUDSelection(command.smoothHUDSelection)
                         self.calmHUDScenes = command.calmHUDScenes
                         self.modeHUDPresenters[.wand]?.setCalmHUDScenes(command.calmHUDScenes)
+                        self.wandHUDBackgrounds = command.hudBackgrounds
+                        self.modeHUDPresenters[.wand]?.setWandHUDBackgrounds(command.hudBackgrounds)
                         self.wandNatureTrail = command.natureTrail
                         self.modeHUDPresenters[.wand]?.setWandNatureTrail(command.natureTrail)
                         self.modeHUDPresenters[.wand]?.setWandShowingFollowUps(self.wandPersistentController?.showingFollowUps == true)

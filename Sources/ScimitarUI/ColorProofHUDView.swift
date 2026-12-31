@@ -66,6 +66,7 @@ final class ModeHUDViewModel: ObservableObject {
     @Published var wandTrailIntensity = 0
     @Published var smoothHUDSelection = false
     @Published var wandNatureTrail = false
+    @Published var wandHUDBackgrounds = false
     @Published var calmHUDScenes = false
     // Ethan wants one way to stop decorative motion while keeping his settings.
     // This is only the Receiver's current instruction. The panel never saves it.

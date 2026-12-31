@@ -53,7 +53,7 @@ struct WandRadialWheel: View {
             }, uniquingKeysWith: { first, _ in first }),
             locked: model.wandReviewSelection
         )
-        let landscapes = model.isActive && model.wandNatureTrail && contrast != .increased
+        let landscapes = model.isActive && model.wandHUDBackgrounds && contrast != .increased
             && !reduceTransparency && geometry.layout.center == .switchApp
             ? (homeScenes ?? WandHomeScenes.installed) : nil
         let drawsCenter = plan.center != nil && (geometry.layout.center.map { item(for: $0) != nil } ?? false)

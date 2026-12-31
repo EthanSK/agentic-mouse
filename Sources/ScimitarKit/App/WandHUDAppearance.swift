@@ -21,14 +21,17 @@ public struct WandHUDAppearanceCommand: Equatable, Sendable {
     public let keepFollowUpsOpen: Bool
     public let smoothHUDSelection: Bool
     public let natureTrail: Bool
+    public let hudBackgrounds: Bool
     public let calmHUDScenes: Bool
     public let hudAnimations: Bool
     public let nearestOnReach: Bool
     public init(newColors: Bool, aimPercent: Int = 100, keepFollowUpsOpen: Bool = false, trailIntensity: Int = 0, movable: Bool = true,
                 smoothHUDSelection: Bool = false, natureTrail: Bool = false, nearestOnReach: Bool = true,
-                calmHUDScenes: Bool = false, hudAnimations: Bool = true) {
+                calmHUDScenes: Bool = false, hudAnimations: Bool = true, hudBackgrounds: Bool? = nil) {
         self.nearestOnReach = nearestOnReach
         self.natureTrail = natureTrail
+        // Before Receiver 351, Realivy also chose Ethan’s Home pictures.
+        self.hudBackgrounds = hudBackgrounds ?? natureTrail
         self.calmHUDScenes = calmHUDScenes
         self.hudAnimations = hudAnimations
         self.smoothHUDSelection = smoothHUDSelection
@@ -45,7 +48,7 @@ public struct WandHUDAppearanceCommand: Equatable, Sendable {
         guard let value = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               value["command"] as? String == "agentic_mouse_wand_control",
               value["phase"] as? String == "appearance" else { return nil }
-        guard data.count <= 512, Set(value.keys).isSubset(of: ["command", "version", "phase", "newColors", "aimPercent", "keepFollowUpsOpen", "trailIntensity", "movable", "smoothHUDSelection", "natureTrail", "nearestHUDSelection", "calmHUDScenes", "hudAnimations"]),
+        guard data.count <= 512, Set(value.keys).isSubset(of: ["command", "version", "phase", "newColors", "aimPercent", "keepFollowUpsOpen", "trailIntensity", "movable", "smoothHUDSelection", "natureTrail", "nearestHUDSelection", "calmHUDScenes", "hudAnimations", "hudBackgrounds"]),
               let version = value["version"] as? NSNumber, CFGetTypeID(version) != CFBooleanGetTypeID(),
               version.doubleValue == 1,
               // JSON 0 and 1 also read as Bool, so ask for a real true or false.
@@ -69,6 +72,11 @@ public struct WandHUDAppearanceCommand: Equatable, Sendable {
         guard let nature = (value["natureTrail"] ?? false) as? NSNumber,
               CFGetTypeID(nature) == CFBooleanGetTypeID()
         else { throw WandSelectionCommandError.invalidField("natureTrail") }
+        let backgrounds = value["hudBackgrounds"] as? NSNumber
+        if value["hudBackgrounds"] != nil {
+            guard let backgrounds, CFGetTypeID(backgrounds) == CFBooleanGetTypeID()
+            else { throw WandSelectionCommandError.invalidField("hudBackgrounds") }
+        }
         // Older Receivers still show their original full landscapes.
         guard let calm = (value["calmHUDScenes"] ?? false) as? NSNumber,
               CFGetTypeID(calm) == CFBooleanGetTypeID()
@@ -88,7 +96,7 @@ public struct WandHUDAppearanceCommand: Equatable, Sendable {
         return Self(newColors: flag.boolValue, aimPercent: percent, keepFollowUpsOpen: keep.boolValue,
                     trailIntensity: level, movable: movable.boolValue, smoothHUDSelection: smooth.boolValue,
                     natureTrail: nature.boolValue, nearestOnReach: nearest.boolValue, calmHUDScenes: calm.boolValue,
-                    hudAnimations: animations.boolValue)
+                    hudAnimations: animations.boolValue, hudBackgrounds: backgrounds?.boolValue)
     }
 }
 

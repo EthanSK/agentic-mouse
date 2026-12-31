@@ -169,9 +169,14 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
 
     public func setWandNatureTrail(_ enabled: Bool) {
         guard source == .wand, model.wandNatureTrail != enabled else { return }
-        // Decode once on enabling the effect, away from the input lane.
-        if enabled { DispatchQueue.global(qos: .utility).async { _ = WandHomeScenes.installed } }
         model.wandNatureTrail = enabled
+    }
+
+    public func setWandHUDBackgrounds(_ enabled: Bool) {
+        guard source == .wand, model.wandHUDBackgrounds != enabled else { return }
+        // Warm the existing scene atlas only for Home backgrounds, even with ivy off.
+        if enabled { DispatchQueue.global(qos: .utility).async { _ = WandHomeScenes.installed } }
+        model.wandHUDBackgrounds = enabled
     }
 
     public func setWandTrailIntensity(_ level: Int) {

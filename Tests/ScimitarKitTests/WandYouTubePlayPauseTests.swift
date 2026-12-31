@@ -175,6 +175,28 @@ final class WandYouTubePlayPauseTests: XCTestCase {
 
 /// The Wand Receiver's Debug switch for the colours, on the existing channel.
 final class WandHUDAppearanceTests: XCTestCase {
+    func testHUDBackgroundsRespectBothChoicesAndOldPackets() throws {
+        let prefix = #"{"command":"agentic_mouse_wand_control","version":1,"phase":"appearance","newColors":true,"natureTrail":"#
+        for ivy in [true, false] {
+            let packet = prefix + String(ivy)
+            XCTAssertEqual(try decode(packet + "}")?.hudBackgrounds, ivy)
+            for pictures in [true, false] {
+                for motion in [true, false] {
+                    let json = packet + #","calmHUDScenes":true,"hudAnimations":"# + String(motion) +
+                        #","hudBackgrounds":"# + String(pictures) + "}"
+                    let state = try XCTUnwrap(decode(json))
+                    XCTAssertEqual(state.hudBackgrounds, pictures)
+                    XCTAssertEqual(state.natureTrail, ivy)
+                    XCTAssertEqual(state.hudAnimations, motion)
+                    XCTAssertTrue(state.calmHUDScenes)
+                }
+            }
+            for invalid in ["1", "0", "null", #""true""#, "[]"] {
+                XCTAssertThrowsError(try decode(packet + #","hudBackgrounds":"# + invalid + "}"))
+            }
+        }
+    }
+
     func testHUDAnimationsMasterNeverRewritesIndependentSettings() throws {
         let base = #"{"command":"agentic_mouse_wand_control","version":1,"phase":"appearance","newColors":true,"aimPercent":125,"smoothHUDSelection":true,"calmHUDScenes":true,"natureTrail":true,"trailIntensity":3"#
         let original = WandHUDAppearanceCommand(newColors: true, aimPercent: 125, trailIntensity: 3,

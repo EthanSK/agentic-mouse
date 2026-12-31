@@ -162,7 +162,9 @@ final class WandRadialHUDTests: XCTestCase {
                 let angle = Double(step) * .pi / 60
                 let radius = nav.tuning.reachDegrees * 1.2
                 nav.apply(deltaX: radius * sin(angle) - nav.positionX, deltaY: -radius * cos(angle) - nav.positionY)
+                if step == 60 { model.wandHUDBackgrounds = true }
                 if step == 120 { model.wandNatureTrail = true }
+                if step == 180 { model.wandHUDBackgrounds = false }
                 target.setPointerFocus(nav.pointerFocus)
                 let update = try XCTUnwrap(hud.snapshots.last)
                 XCTAssertTrue(model.apply(update), "Focus alone must skip panel reconciliation")
@@ -1824,7 +1826,7 @@ final class WandFinalVisualQATests: XCTestCase {
         let model = ModeHUDViewModel(source: .wand)
         model.apply(snapshot)
         func draw(_ enabled: Bool) throws -> NSBitmapImageRep {
-            model.wandNatureTrail = enabled
+            model.wandHUDBackgrounds = enabled
             return try bitmap(WandRadialWheel(model: model, reduceMotion: true, usesNativeGlass: false, homeScenes: art))
         }
         let flat = try draw(false)
@@ -1837,6 +1839,7 @@ final class WandFinalVisualQATests: XCTestCase {
         let noNature = try draw(false)
         XCTAssertEqual(noNature.representation(using: .png, properties: [:]), flat.representation(using: .png, properties: [:]))
         model.calmHUDScenes = false
+        XCTAssertFalse(model.wandNatureTrail)
         let detailedAgain = try draw(true)
         XCTAssertEqual(detailedAgain.representation(using: .png, properties: [:]), island.representation(using: .png, properties: [:]))
         XCTAssertEqual(model.wandRadialLayout, home)
@@ -1849,6 +1852,25 @@ final class WandFinalVisualQATests: XCTestCase {
             let ivy = try XCTUnwrap(WandIvyArt(try XCTUnwrap(context.makeImage()),
                 scanURL: repo.appendingPathComponent("Resources/Hedera.jpg")))
             let canopy = try XCTUnwrap(ivy.canopy(count: home.ring.count))
+            model.calmHUDScenes = true
+            var results = Set<Data>()
+            for pictures in [true, false] {
+                model.wandHUDBackgrounds = pictures
+                for leaves in [true, false] {
+                    model.wandNatureTrail = leaves
+                    let result = try bitmap(WandRadialWheel(model: model, reduceMotion: true,
+                        usesNativeGlass: false, homeScenes: art, canopyPreview: canopy)
+                        .padding(.horizontal, WandWheelMetrics.panelPadding + WandWheelMetrics.sideRoom)
+                        .padding(.vertical, WandWheelMetrics.panelPadding))
+                    let data = try XCTUnwrap(result.representation(using: .png, properties: [:]))
+                    results.insert(data)
+                    try data.write(to: output.appendingPathComponent("home-\(pictures)-\(leaves).png"))
+                    XCTAssertEqual(model.wandRadialLayout, home)
+                }
+            }
+            XCTAssertEqual(results.count, 4)
+            model.wandNatureTrail = true
+            model.wandHUDBackgrounds = true
             for (name, cell) in [("center", PhysicalCell.switchApp), ("copy", .clipboardWheelControl),
                                  ("highlight", .youtubeScrubWheelControl)] {
                 var selected = page(.codex)
@@ -1867,6 +1889,7 @@ final class WandFinalVisualQATests: XCTestCase {
             model.apply(snapshot)
             model.calmHUDScenes = false
         }
+        model.wandNatureTrail = false
         let again = try draw(false)
         XCTAssertEqual(flat.representation(using: .png, properties: [:]) == again.representation(using: .png, properties: [:]), true)
         XCTAssertFalse(flat.representation(using: .png, properties: [:]) == island.representation(using: .png, properties: [:]))
