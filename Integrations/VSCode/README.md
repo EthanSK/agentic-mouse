@@ -1,10 +1,24 @@
 # Agentic Mouse VS Code Bridge
 
-This private local companion accepts only four URI paths for the exact
-`ethansk.agentic-mouse-vscode-bridge` authority: a no-op health probe, the two
-built-in VS Code Cursor History commands, and the Hide-first Terminal
-alternator. It never accepts an arbitrary command id. Commands also require the
-receiving VS Code window to be focused for URI commands.
+The private companion accepts the exact `ethansk.agentic-mouse-vscode-bridge`
+authority and a fixed list of commands. Ordinary Cursor History and Terminal
+require a focused Code window. The existing Add to Chat command uses the retained
+selection while Codex is frontmost. Health has no side effects.
+
+## Wand editor history
+
+Version 0.1.3 adds `/wand/cursor-history/back` and `/wand/cursor-history/forward`.
+The Receiver leaves ordinary horizontal scrolling intact. It supplies the
+available editor width and line height only for a matching focused editor.
+Agentic Mouse checks the window and input state before sending one request.
+
+The companion checks the active editor, selection and a conservative estimate
+of all line widths. It declines long or ambiguous documents, multiple panes,
+non-ASCII text and stale or repeated requests. The VS Code extension API does
+not report horizontal scroll range, so this estimate cannot measure rendering
+extensions or text inserted by decorations. No editor text leaves the host.
+Older extensions ignore these paths. Physical Cursor History keeps its own
+unconditional routes.
 
 The pending source-preserving Peek uses a private Control-Option-Command-F12 chord.
 `VSCodeModeFeatureFlags.peekSourcePreservation` stays disabled until companion
@@ -16,8 +30,7 @@ The native diff focus context identifies the original or modified side, includin
 editors with no `viewColumn`. Ambiguous same-URI editors keep native behavior.
 Ordinary keyboard Option-F12 is unchanged. Activating an update to this already
 running companion requires VS Code's extension restart.
-Install and activate companion 0.1.2 before installing the paired mouse update;
-the older companion does not recognize the new private Peek chord.
+The existing source-preserving Peek route remains separate from Wand history.
 
 Package it from the repository root with `make vscode-bridge`, then install the
 resulting VSIX through VS Code's normal extension installer.

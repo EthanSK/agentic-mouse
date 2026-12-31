@@ -164,11 +164,12 @@ Optional VS Code bridge:
 
 ```sh
 make vscode-bridge
-code --install-extension build.noindex/agentic-mouse-vscode-bridge-0.1.2.vsix --force
+code --install-extension build.noindex/agentic-mouse-vscode-bridge-0.1.3.vsix --force
 ```
 
 The same VSIX is included at `Contents/Resources/AgenticMouseVSCodeBridge.vsix`.
-Source-preserving Peek remains disabled until companion 0.1.2 is installed and
+For Wand editor history, install version 0.1.3 or later and restart the extension host when convenient.
+Source-preserving Peek remains disabled until companion 0.1.2 or later is installed and
 activated: older versions do not recognize its private chord. Independent mouse
 updates retain native Option-F12. Enable `VSCodeModeFeatureFlags.peekSourcePreservation`
 only after activation; restart extensions when your debugger can be interrupted. URI commands require a focused VS Code window. The

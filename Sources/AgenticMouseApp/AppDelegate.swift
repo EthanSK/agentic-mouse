@@ -207,6 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var applicationShortcutDispatcher = ApplicationShortcutDispatcher(
         inputAllowed: { [weak self] in self?.mouseCommandsAllowed == true }
     )
+    private let wandVSCodeHistory = WandVSCodeHistory()
     private lazy var vsCodeCommandBridge = VSCodeCommandBridge(
         inputAllowed: { [weak self] in self?.mouseCommandsAllowed == true }
     )
@@ -944,6 +945,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func handleSessionUnlocked() {
+        wandVSCodeHistory.contextDidChange()
         recordingInputNotice.reset()
         vsCodeEyesReceiptObserver.refresh()
         // Never restore a mode, page, legend, selection, or pending text after
@@ -3156,6 +3158,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private var acceptsWandEditorHistory: Bool {
+        guard mouseCommandsAllowed, !isQuitInProgress, !updatePrepared,
+              NSEvent.pressedMouseButtons == 0,
+              NSEvent.modifierFlags.intersection([.shift, .control, .command, .option]).isEmpty,
+              !wandHeldKeys.hasHeldKey, !wandChatCreationStatus.isVisible,
+              wandPersistentController?.pinnedReviewCell == nil,
+              selectedAreaScreenshotController.presentationState == .idle,
+              colorProofCoordinator?.isActive != true, stageWheelInFlight.isEmpty,
+              !modePickerCoordinators.values.contains(where: { $0.isActive }),
+              !multiTapCoordinators.values.contains(where: { $0.isActive }) else { return false }
+        return MouseSource.allCases.allSatisfy { source in
+            let classifier = vsCodeModeGestureClassifiers[source]
+            return activeWheelControl(for: source) == nil
+                && classifier?.physicalHoldContext == nil && classifier?.isStageHoldReady != true
+                && !isVSCodeStagePreviewNavigationActive(for: source)
+        }
+    }
+
     private func scheduleVSCodeCursorHistoryAction(
         _ command: VSCodeModeCommand,
         step: WheelChordStateMachine.Step
@@ -3640,6 +3660,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.wandChatCreationStatus.handle(command)
                     return
                 }
+                if let history = WandVSCodeHistoryRequest.decode(data) {
+                    self.wandVSCodeHistory.handle(history, received: inputTime,
+                        allowed: { self.acceptsWandEditorHistory }, bridge: self.vsCodeCommandBridge) { [weak self] result in
+                        if case .failure = result { self?.log.notice("VS Code declined Wand cursor history") }
+                    }
+                    return
+                }
                 if let command = try? VSCodeNavigationCommand.decode(data) {
                     self.handleVSCodeNavigation(command, inputTime: inputTime)
                     return
@@ -4058,6 +4085,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let monitor = WorkspaceFocusMonitor()
         monitor.onFocusChange = { [weak self] in
             guard let self else { return }
+            self.wandVSCodeHistory.contextDidChange()
             self.multiTapCoordinators.values.forEach { $0.handleFocusChange() }
             self.vsCodeModeGestureClassifiers.values.forEach { $0.cancel() } // Leaving VS Code during a held button can strand its release in another mode; never reuse that press on return. (Codex task: 01a039f7-873c-7c30-b3dc-af8a6724ace5)
             for source in MouseSource.allCases

@@ -74,6 +74,24 @@ final class VSCodeCommandBridge {
         perform(url: url, displayName: action.displayName, completion: completion)
     }
 
+    /// A separate prefix is deliberate. Legacy handlers ignore query items on
+    /// ordinary cursor history, so a guarded drag must never use that bare path.
+    func performWandHistory(_ request: WandVSCodeHistoryRequest, admit: () -> Bool,
+                            completion: @escaping Completion) {
+        let action: Action = request.direction == .forward ? .cursorHistoryForward : .cursorHistoryBack
+        var parts = URLComponents()
+        parts.scheme = "vscode"
+        parts.host = Self.extensionIdentifier
+        parts.path = "/wand/\(action.rawValue)"
+        parts.queryItems = [URLQueryItem(name: "id", value: request.id.uuidString),
+                            URLQueryItem(name: "sentAt", value: String(request.sentAt)),
+                            URLQueryItem(name: "viewportWidth", value: String(request.viewportWidth)),
+                            URLQueryItem(name: "lineHeight", value: String(request.lineHeight))]
+        guard let url = parts.url else { return }
+        perform(url: url, displayName: action.displayName,
+                accepts: { $0.processIdentifier == request.pid && admit() }, completion: completion)
+    }
+
     func performStageSelection(
         _ direction: VSCodeStageSelectionDirection,
         source: MouseSource,
@@ -133,6 +151,7 @@ final class VSCodeCommandBridge {
     private func perform(
         url: URL,
         displayName: String,
+        accepts: (Target) -> Bool = { _ in true },
         completion: @escaping Completion
     ) {
         guard inputAllowed() else {
@@ -152,6 +171,7 @@ final class VSCodeCommandBridge {
             return
         }
 
+        guard accepts(target) else { return }
         openURL(url, target.applicationURL) { error in
             // LaunchServices can finish on its private open queue; updating the HUD there crashes AppKit after the first wheel action. Always return bridge results on the main queue. (Codex task: 01a039f7-873c-7c30-b3dc-af8a6724ace5)
             DispatchQueue.main.async {

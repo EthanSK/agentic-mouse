@@ -7,6 +7,7 @@ const TERMINAL_SHOW_COMMAND = 'workbench.action.terminal.focus';
 const routes = new Map([
   ['/cursor-history/back', 'workbench.action.navigateBack'],
   ['/cursor-history/forward', 'workbench.action.navigateForward'],
+  ['/codex/add-to-chat', 'chatgpt.addToThread'],
 ]);
 let nextTerminalCommand = TERMINAL_HIDE_COMMAND;
 
@@ -19,6 +20,9 @@ function routeForUri(uri) {
   }
   if (uri.path === '/terminal/toggle') {
     return { kind: 'terminalToggle' };
+  }
+  if (uri.path === '/wand/cursor-history/back' || uri.path === '/wand/cursor-history/forward') {
+    return { kind: 'wand', command: routes.get(uri.path.slice('/wand'.length)) };
   }
   const command = routes.get(uri.path);
   return command ? { kind: 'command', command } : null;
@@ -35,7 +39,11 @@ async function handleUri(vscode, output, uri, options = {}) {
     return true;
   }
 
-  const focusRequired = options.focusRequired !== false;
+  // Keep physical Cursor History unmodified. A late or ambiguous Wand
+  // request is discarded, never converted into an unconditional shortcut.
+  if (route.kind === 'wand' && !options.dragGate?.accept(vscode, uri)) return false;
+  const focusRequired = options.focusRequired
+    ?? route.command !== 'chatgpt.addToThread'; // Only Add to Chat may use Code’s retained selection while Codex is active.
   if (focusRequired && !vscode.window.state.focused) {
     output.appendLine(`Rejected ${route.command}: this VS Code window is not focused.`);
     return false;
