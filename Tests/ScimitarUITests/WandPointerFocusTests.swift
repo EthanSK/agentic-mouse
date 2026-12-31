@@ -166,11 +166,13 @@ final class WandPointerFocusTests: VisibleHUDTestCase {
         home.wandReviewSelection = .wandReviewChanges
         home.wandRadialLayout = .wandMenu(legend:home.legend,page:.modes,isHome:true)
         // Ethan's outer layer: the ring keeps its twelve cards and angles;
-        // the review pair sits one reach beyond the app card.
+        // Stage files is one reach out on the same ray. A full sweep reaches Review changes.
         let plainRing=WandRadialLayout.wandMenu(legend:home.legend.filter { $0.cell.wandReviewMode == nil },page:.modes,isHome:true).ring
         XCTAssertEqual(home.wandRadialLayout!.ring,plainRing)
-        XCTAssertEqual(home.wandRadialLayout!.outer.map(\.cell),[.wandReviewChanges,.wandReviewFiles])
-        XCTAssertEqual(Set(home.wandRadialLayout!.outer.map(\.parent)),[.frontmostAppModeSelector])
+        let review = try XCTUnwrap(home.wandRadialLayout).outer
+        XCTAssertEqual(review.map(\.cell), [.wandReviewFiles, .wandReviewChanges])
+        XCTAssertEqual(review.map(\.layer), [1, 2])
+        XCTAssertEqual(Set(review.map(\.parent)),[.frontmostAppModeSelector])
         model.apply(home)
         let renderer=ImageRenderer(content:ModeHUDView(model:model));renderer.scale=1
         let image=try XCTUnwrap(renderer.nsImage)
