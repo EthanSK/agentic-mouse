@@ -1,3 +1,4 @@
+// Exercise Wand outer actions, reach limits and return travel. — GPT-6.3 Astra
 import XCTest
 @testable import ScimitarKit
 
@@ -118,13 +119,13 @@ final class WandUtilityOuterAndSensitivityTests: XCTestCase {
         var nav = WandRadialNavigator(layout: layout, start: .switchApp)!
         // A long sweep far beyond every band saturates instead of winding up...
         nav.apply(deltaX: sin(theta) * 90, deltaY: -cos(theta) * 90)
-        XCTAssertEqual(nav.focusedCell, .wandRedo)
+        XCTAssertEqual(nav.focusedCell, .wandUndo, "a full sweep lands on Undo")
         let reach = (nav.positionX * nav.positionX + nav.positionY * nav.positionY).squareRoot()
         XCTAssertEqual(reach, t.thirdMaximumDegrees, accuracy: 1e-9)
         // ...so coming back acts after only the band's own travel.
         let back = t.thirdMaximumDegrees - t.thirdReturnDegrees + 0.1
         nav.apply(deltaX: -sin(theta) * back, deltaY: cos(theta) * back)
-        XCTAssertEqual(nav.focusedCell, .wandUndo)
+        XCTAssertEqual(nav.focusedCell, .wandRedo, "one band back reaches Redo")
         let inward = t.thirdReturnDegrees - t.outerReturnDegrees
         nav.apply(deltaX: -sin(theta) * inward, deltaY: cos(theta) * inward)
         XCTAssertEqual(nav.focusedCell, .keysModeEntry)

@@ -1,3 +1,4 @@
+// The folded strips and their transition to full Wand cards. — GPT-6.3 Astra
 import CoreGraphics
 import ScimitarKit
 import SwiftUI
@@ -101,17 +102,11 @@ extension WandWheelGeometry {
     func fanOut(at index: Int) -> WandFanOut {
         let card = outerWedge(at: index)
         guard let parent = layout.parentRingIndex(ofOuter: index) else { return WandFanOut(strip: card, card: card) }
-        var group = layout.outerIndices(ofRing: parent).sorted {
+        let group = layout.outerIndices(ofRing: parent).sorted {
             layout.outer[$0].layer != layout.outer[$1].layer ? layout.outer[$0].layer < layout.outer[$1].layer : $0 < $1
         }
-        // Ethan wants the minimised Undo and Redo arrows pointing outwards.
-        // Clockwise runs right to left below the centre. Only swap their
-        // folded slots, so Undo still opens nearer the ring. — GPT-6.3 Astra
-        if layout.ring[parent] == .keysModeEntry, group.count == 2,
-           layout.outer[group[0]].cell == .wandUndo, layout.outer[group[1]].cell == .wandRedo,
-           cos(layout.angle(at: parent)) < 0 {
-            group.reverse()
-        }
+        // At Keys, clockwise runs right to left. Nearest first now puts
+        // Redo on the right and Undo on the left, both pointing outwards. — GPT-6.3 Astra
         let inner = WandWheelMetrics.outerLayerInner
         let outer = inner + WandFanOut.stripHeight
         // The strip as a whole keeps the wheel's ordinary gap to its

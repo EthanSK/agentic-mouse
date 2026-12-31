@@ -1,3 +1,4 @@
+// Render the Wand HUD and verify its targets, icons and labels. — GPT-6.3 Astra
 import AppKit
 import ImageIO
 import ScimitarKit
@@ -298,7 +299,7 @@ final class WandRadialHUDTests: XCTestCase {
         XCTAssertEqual(layout.ring.last, .clipboardWheelControl, "Copy and Paste at noon")
         XCTAssertEqual(layout.ring.firstIndex(of: .frontmostAppModeSelector), layout.ring.firstIndex(of: .modePickerEntry).map { $0 + 1 },
                        "Current App is immediately left of Utility")
-        XCTAssertEqual(layout.outer.map(\.cell), [.wandSelectAll, .wandSpeed, .wandYouTubeVolume, .wandYouTubePlayPause, .wandUndo, .wandRedo, .wandZoom, .wandNextTrack],
+        XCTAssertEqual(layout.outer.map(\.cell), [.wandSelectAll, .wandSpeed, .wandYouTubeVolume, .wandYouTubePlayPause, .wandRedo, .wandUndo, .wandZoom, .wandNextTrack],
                        "outer cards follow their parents clockwise, nearest first")
         XCTAssertEqual(layout.ringIndex(of: .wandPlayPause), 9, "Play/Pause in the former Volume/Brightness slot")
 
@@ -317,18 +318,18 @@ final class WandRadialHUDTests: XCTestCase {
         XCTAssertEqual(vsCode.outerHalfWidth(at: review) * 2, vsCode.sectorWidth / 2, accuracy: 1e-12, "they share the app wedge")
         XCTAssertLessThan(vsCode.outerAngle(at: review), vsCode.angle(at: app), "Review changes first, clockwise")
         XCTAssertGreaterThan(vsCode.outerAngle(at: stage), vsCode.angle(at: app))
-        let keys = try XCTUnwrap(vsCode.outerIndex(of: .wandUndo))
-        XCTAssertEqual(vsCode.outerAngle(at: keys), vsCode.angle(at: try XCTUnwrap(vsCode.ringIndex(of: .keysModeEntry))), accuracy: 1e-12)
-        XCTAssertEqual(vsCode.outer[keys].height, .thin, "Undo is a very thin card")
         let redo = try XCTUnwrap(vsCode.outerIndex(of: .wandRedo))
+        XCTAssertEqual(vsCode.outerAngle(at: redo), vsCode.angle(at: try XCTUnwrap(vsCode.ringIndex(of: .keysModeEntry))), accuracy: 1e-12)
+        XCTAssertEqual(vsCode.outer[redo].height, .thin, "Redo is a very thin card")
+        let undo = try XCTUnwrap(vsCode.outerIndex(of: .wandUndo))
         // Away from 3 and 9 o'clock a third layer leans toward a diagonal
-        // to fit the frame. A straight reach through Undo must hit Redo.
-        let delta = abs(WandRadialLayout.angularDifference(vsCode.outerAngle(at: redo), vsCode.outerAngle(at: keys)))
-        XCTAssertEqual(vsCode.outerHalfWidth(at: redo) * 2, vsCode.sectorWidth * WandRadialLayout.thirdLayerSpan, accuracy: 1e-12)
-        XCTAssertLessThan(delta, vsCode.outerHalfWidth(at: redo))
-        XCTAssertLessThanOrEqual(delta + vsCode.outerHalfWidth(at: redo), vsCode.outerHalfWidth(at: keys) + 1e-12)
+        // to fit the frame. A straight reach through Redo must hit Undo.
+        let delta = abs(WandRadialLayout.angularDifference(vsCode.outerAngle(at: undo), vsCode.outerAngle(at: redo)))
+        XCTAssertEqual(vsCode.outerHalfWidth(at: undo) * 2, vsCode.sectorWidth * WandRadialLayout.thirdLayerSpan, accuracy: 1e-12)
+        XCTAssertLessThan(delta, vsCode.outerHalfWidth(at: undo))
+        XCTAssertLessThanOrEqual(delta + vsCode.outerHalfWidth(at: undo), vsCode.outerHalfWidth(at: redo) + 1e-12)
         let geometry = WandWheelGeometry(layout: vsCode)
-        XCTAssertGreaterThan(geometry.outerWedge(at: redo).inner, geometry.outerWedge(at: keys).inner)
+        XCTAssertGreaterThan(geometry.outerWedge(at: undo).inner, geometry.outerWedge(at: redo).inner)
         XCTAssertEqual(vsCode.outer[review].height, .large, "the review pair is bigger")
     }
 
@@ -353,11 +354,11 @@ final class WandRadialHUDTests: XCTestCase {
         XCTAssertEqual(WandRadialWheel.entry(for: clip, in: layout).icons.first?.symbol, "doc.on.clipboard")
         // Ethan: "Make it taller and the text bigger so I can read it."
         let geometry = WandWheelGeometry(layout: layout)
-        for cell in [PhysicalCell.wandUndo, .wandNextTrack, .wandSpeed] {
+        for cell in [PhysicalCell.wandRedo, .wandNextTrack, .wandSpeed] {
             let index = try XCTUnwrap(layout.outerIndex(of: cell))
             let wedge = geometry.outerWedge(at: index)
             XCTAssertGreaterThanOrEqual(wedge.outer - wedge.inner, 50)
-            let text = try XCTUnwrap(WandOuterCardText.layout(title: cell == .wandUndo ? "Undo" : cell == .wandSpeed ? "2×" : "Next track", wedge: wedge, lines: 1))
+            let text = try XCTUnwrap(WandOuterCardText.layout(title: try XCTUnwrap(home.legend.first { $0.cell == cell }).actionTitle, wedge: wedge, lines: 1))
             XCTAssertGreaterThanOrEqual(text.titleSize, 20, "readable outer text")
             XCTAssertLessThanOrEqual(wedge.outer + WandCardLift.rise, WandWheelMetrics.wheelSize / 2, "stays inside the fixed wheel frame")
         }
@@ -654,7 +655,8 @@ final class WandRadialHUDTests: XCTestCase {
 
         // Follow the current Keys wedge. A fixed leftward move now reaches
         // the app selector and leaves both arrows folded. — GPT-6.3 Astra
-        for (cell, name) in [(PhysicalCell.wandUndo, "home-outer-undo"), (.wandRedo, "home-outer-redo"),
+        for (cell, name) in [(PhysicalCell.keysModeEntry, "home-keys"),
+                             (.wandUndo, "home-outer-undo"), (.wandRedo, "home-outer-redo"),
                              (.wandYouTubeVolume, "home-outer-youtube-volume"),
                              (.wandYouTubePlayPause, "home-outer-youtube-play")] {
             let target = WandRadialNavigator.restingPosition(of: cell, in: layout)
@@ -1393,13 +1395,16 @@ struct WandMorphReplay {
     /// Straight between an outer card and the centre, the long way Ethan saw
     /// jump, with each direction also turned round halfway.
     static func farJourneys(_ geometry: WandWheelGeometry) -> [(String, [State], [State])] {
-        let layout = geometry.layout, undo = layout.outerIndex(of: .wandUndo)!, angle = layout.outerAngle(at: undo)
+        // Measure the same distance on each release. The first band at Keys
+        // is now Redo. The next band has a different radius and angle. — GPT-6.3 Astra
+        let layout = geometry.layout, keys = layout.ringIndex(of: .keysModeEntry)!
+        let first = layout.outerIndices(ofRing: keys, layer: 1).first!, angle = layout.outerAngle(at: first)
         let radial = WandWedge.radial(angle)
         func at(_ slot: WandWheelGeometry.Slot, _ progress: Double, pull: CGFloat) -> State {
             State(progress: progress, angle: angle, pull: CGPoint(x: radial.x * pull, y: radial.y * pull),
                   wedge: geometry.focusWedge(for: slot, angle: angle).expanded(by: WandWheelMetrics.focusOutset))
         }
-        let outer = at(.outer(undo), 1, pull: -0.5), centre = at(.center, 0, pull: 0.9)
+        let outer = at(.outer(first), 1, pull: -0.5), centre = at(.center, 0, pull: 0.9)
         let response = WandRadialFocusStyle.farResponse
         func go(_ a: State, _ b: State, seconds: Double = 0.6) -> [State] { run(a, b, seconds: seconds, step: 0.001, response: response) }
         func turned(_ a: State, _ b: State) -> [State] {
@@ -1437,14 +1442,14 @@ struct WandMorphReplay {
         let arrivedNoon = State(progress: 1, angle: a, pull: scaled(WandWedge.tangent(a), -0.9), wedge: ring(noon))
         let towardEnter = State(progress: 1, angle: a, pull: scaled(WandWedge.tangent(a), 0.95), wedge: ring(noon))
         let onEnter = State(progress: 1, angle: next, pull: scaled(WandWedge.tangent(next), -0.9), wedge: ring(enter, angle: next))
-        // Keys still owns Undo. Its bearing is independent of the top three cards.
+        // The Keys bearing is independent of the top three cards. — GPT-6.3 Astra
         let keys = layout.ringIndex(of: .keysModeEntry)!
         let keysAngle = layout.angle(at: keys)
-        // Keys out to its Undo card (one more reach), which then leans back.
-        let undo = layout.outerIndex(of: .wandUndo)!
-        let outer = geometry.outerWedge(at: undo).expanded(by: WandWheelMetrics.focusOutset)
+        // One reach past Keys, then lean back towards it. — GPT-6.3 Astra
+        let first = layout.outerIndices(ofRing: keys, layer: 1).first!
+        let outer = geometry.outerWedge(at: first).expanded(by: WandWheelMetrics.focusOutset)
         let keysOut = State(progress: 1, angle: keysAngle, pull: scaled(WandWedge.radial(keysAngle), 0.95), wedge: ring(keys))
-        let onUndo = State(progress: 1, angle: layout.outerAngle(at: undo), pull: scaled(WandWedge.radial(keysAngle), -0.5), wedge: outer)
+        let onFirst = State(progress: 1, angle: layout.outerAngle(at: first), pull: scaled(WandWedge.radial(keysAngle), -0.5), wedge: outer)
         // A fast reversal: centre toward noon, retargeted back after 80 ms.
         let out = run(centre, onNoon, seconds: 0.08, step: 0.001)
         let reversal = out + run(out.last!, back, step: 0.001).dropFirst()
@@ -1453,7 +1458,7 @@ struct WandMorphReplay {
             ("ring-to-centre", [leaving], run(leaving, back, step: 0.001)),
             ("ring-neighbours-across-12", [onEleven], run(onEleven, arrivedNoon, step: 0.001)
                 + run(arrivedNoon, towardEnter, step: 0.001).dropFirst() + run(towardEnter, onEnter, step: 0.001).dropFirst()),
-            ("ring-to-outer", [keysOut], run(keysOut, onUndo, step: 0.001)),
+            ("ring-to-outer", [keysOut], run(keysOut, onFirst, step: 0.001)),
             ("reversal", [centre], Array(reversal)),
         ]
     }

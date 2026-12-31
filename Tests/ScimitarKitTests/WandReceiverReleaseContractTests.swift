@@ -1,3 +1,4 @@
+// Verify what the HUD does with the Receiver’s actual command sequence. — GPT-6.3 Astra
 import XCTest
 @testable import ScimitarKit
 
@@ -16,6 +17,35 @@ final class WandReceiverReleaseContractTests: XCTestCase {
             XCTAssertEqual(fixture.contexts.last, repeats, "the receiver follows this context")
             fixture.chooseAgain()
             XCTAssertEqual(fixture.actions, [cell], "a repeated terminal command never acts twice")
+        }
+    }
+
+    func testKeysSweepChoosesOnlyTheFinalBandHeldAndParked() throws {
+        // Aim straight through Keys, independently of the actions’ own resting positions.
+        // A fast sweep must cross Redo silently on its way to Undo. — GPT-6.3 Astra
+        let tuning = WandRadialTuning()
+        for held in [true, false] {
+            for (reach, expected) in [(tuning.outerRestingDegrees, PhysicalCell.wandRedo), (90.0, .wandUndo)] {
+                let fixture = Fixture()
+                fixture.send("open", id: UUID().uuidString, sequence: 1)
+                let layout = fixture.target.wandRadialLayout
+                let direction = layout.direction(at: try XCTUnwrap(layout.ringIndex(of: .keysModeEntry)))
+                let id = UUID().uuidString
+                fixture.send(held ? "navigate" : "hover", id: id, sequence: 1)
+                if held { fixture.send("qualify", id: id, sequence: 2) }
+                for (index, distance) in [tuning.restingDegrees, tuning.outerRestingDegrees, reach].enumerated() {
+                    fixture.send("motion", id: id, sequence: 3 + index,
+                                 x: direction.x * distance, y: direction.y * distance)
+                }
+                XCTAssertEqual(fixture.control.focusedCell, expected)
+                fixture.send("park", id: id, sequence: 6)
+                XCTAssertTrue(fixture.actions.isEmpty)
+                for _ in 0..<2 {
+                    fixture.send(held ? "choose" : "activate", id: fixture.chooseID, sequence: 1)
+                }
+                XCTAssertEqual(fixture.actions, [expected])
+                XCTAssertEqual(fixture.control.isOpen, !held)
+            }
         }
     }
 

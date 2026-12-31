@@ -1,3 +1,4 @@
+// Shared Wand wheel positions and the movements that select them. — GPT-6.3 Astra
 import Foundation
 
 // MARK: - Layout
@@ -184,9 +185,10 @@ public enum WandOuterLayer {
         // Reach past Space to select the whole field. Moving back in lets
         // the next press replace it with a space without changing pages.
         WandOuterCard(cell: .wandSelectAll, parent: .wandSpace, height: .thin),
-        // Ethan: "a very thin thing just outside of keys mode always".
-        WandOuterCard(cell: .wandUndo, parent: .keysModeEntry, height: .thin),
-        WandOuterCard(cell: .wandRedo, parent: .keysModeEntry, height: .thin, layer: 2),
+        // Ethan wants Undo at the end of a full sweep so he can use it
+        // without looking or stopping precisely on the nearer band. — GPT-6.3 Astra
+        WandOuterCard(cell: .wandRedo, parent: .keysModeEntry, height: .thin),
+        WandOuterCard(cell: .wandUndo, parent: .keysModeEntry, height: .thin, layer: 2),
         // Ethan wants a second reach for the related media action, not a
         // second button. Space now has the former Back slot in the ring.
         WandOuterCard(cell: .wandNextTrack, parent: .wandPlayPause, height: .thin),

@@ -1,3 +1,4 @@
+// Shared controls and the slots reserved for Wand actions. — GPT-6.3 Astra
 import Foundation
 
 /// The owners that can feed one shared thumb-grid mode: the two exact-device
@@ -68,9 +69,8 @@ public struct PhysicalCell: RawRepresentable, Hashable, Codable, Sendable, Compa
     public static let wandReviewChanges = PhysicalCell(wandSlot: 13)
     public static let wandReviewFiles = PhysicalCell(wandSlot: 14)
     public static let wandPlayPause = PhysicalCell(wandSlot: 15)
-    /// Ethan's wand-only outer-layer quick actions (2026-10-29): a thin Undo
-    /// just outside Keys, and Space split out of the wand's Copy / Paste card.
-    /// The physical mice keep their own Copy / Paste click and have neither.
+    /// Wand-only Undo and Space. The physical mice keep their own Copy / Paste
+    /// click. WandOuterLayer owns the reach for each outer action. — GPT-6.3 Astra
     public static let wandUndo = PhysicalCell(wandSlot: 16)
     public static let wandSpace = PhysicalCell(wandSlot: 17)
     /// Ethan: "a second layer HUD item to start a new chat in Codex. Well,
@@ -97,7 +97,7 @@ public struct PhysicalCell: RawRepresentable, Hashable, Codable, Sendable, Compa
     /// video." Its own card, because `wandPlayPause` plays music and may not
     /// reach the YouTube tab.
     public static let wandYouTubePlayPause = PhysicalCell(wandSlot: 28)
-    /// Ethan wants Redo just beyond Undo on the Wand, outside the physical key grid.
+    /// Redo has its own Wand slot outside the physical key grid. — GPT-6.3 Astra
     public static let wandRedo = PhysicalCell(wandSlot: 29)
     /// The outermost YouTube volume slider has no physical mouse binding.
     public static let wandYouTubeVolume = PhysicalCell(wandSlot: 30)

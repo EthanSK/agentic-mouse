@@ -1,3 +1,4 @@
+// Check Home grouping, outer actions and their shared targets. — GPT-6.3 Astra
 import XCTest
 @testable import ScimitarKit
 
@@ -55,7 +56,8 @@ final class WandGroupedLayoutTests: XCTestCase {
         XCTAssertNil(PhysicalCell(rawValue: PhysicalCell.wandHandwriting.rawValue))
         XCTAssertEqual(parent(.wandUndo), .keysModeEntry)
         XCTAssertEqual(parent(.wandRedo), .keysModeEntry)
-        XCTAssertEqual(layout.outer.first { $0.cell == .wandRedo }?.layer, 2)
+        XCTAssertEqual(layout.outer.first { $0.cell == .wandRedo }?.layer, 1)
+        XCTAssertEqual(layout.outer.first { $0.cell == .wandUndo }?.layer, 2)
         XCTAssertNil(PhysicalCell(rawValue: PhysicalCell.wandRedo.rawValue))
         XCTAssertNil(parent(.wandSpace))
         XCTAssertEqual(parent(.wandSpeed), .youtubeScrubWheelControl)

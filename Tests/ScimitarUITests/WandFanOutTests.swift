@@ -1,3 +1,4 @@
+// Check the folded, moving and expanded Wand cards. — GPT-6.3 Astra
 import AppKit
 import ScimitarKit
 import SwiftUI
@@ -73,13 +74,37 @@ final class WandFanOutTests: XCTestCase {
             let redo = geometry.fanOut(at: try XCTUnwrap(layout.outerIndex(of: .wandRedo)))
             XCTAssertLessThan(WandWheelGeometry.bandMiddle(of: undo.strip).x,
                               WandWheelGeometry.bandMiddle(of: redo.strip).x)
-            XCTAssertLessThan(undo.card.outer, redo.card.inner)
+            XCTAssertLessThan(redo.card.outer, undo.card.inner)
+            XCTAssertGreaterThan(WandWheelGeometry.bandMiddle(of: undo.card).y,
+                                 WandWheelGeometry.bandMiddle(of: redo.card).y)
             for (cell, name, symbol) in [(PhysicalCell.wandUndo, "Undo", "arrow.uturn.backward"),
                                          (.wandRedo, "Redo", "arrow.uturn.forward")] {
                 let item = try XCTUnwrap(home.legend.first { $0.cell == cell })
                 XCTAssertEqual(WandRadialWheel.entry(for: item, in: layout).icons.first?.symbol, symbol)
                 XCTAssertTrue(WandRadialWheel.spokenTitle(for: item, on: .wand).contains(name))
                 XCTAssertEqual(WandFanOut.openParent(focus: cell, isActive: true, in: layout), .keysModeEntry)
+            }
+        }
+    }
+
+    @MainActor
+    func testKeysSwapKeepsBothExpandedTargetsAndTheOtherStrips() throws {
+        let layout = try XCTUnwrap(page(.vsCode).wandRadialLayout)
+        // Reconstruct the previous two destinations. An identical wedge also
+        // gives the focus animation the same travel and bounds. — GPT-6.3 Astra
+        let prior = WandRadialLayout(center: layout.center, ring: layout.ring, outer: layout.outer.map { card in
+            guard card.parent == .keysModeEntry else { return card }
+            return WandOuterCard(cell: card.cell, parent: card.parent, height: card.height,
+                                 layer: card.cell == .wandUndo ? 1 : 2)
+        })
+        let old = WandWheelGeometry(layout: prior), current = WandWheelGeometry(layout: layout)
+        for (index, card) in layout.outer.enumerated() {
+            let cell = card.cell
+            let previous: PhysicalCell = cell == .wandRedo ? .wandUndo : cell == .wandUndo ? .wandRedo : cell
+            let was = try XCTUnwrap(prior.outerIndex(of: previous))
+            XCTAssertEqual(current.outerWedge(at: index), old.outerWedge(at: was))
+            if card.parent != .keysModeEntry {
+                XCTAssertEqual(current.fanOut(at: index), old.fanOut(at: was))
             }
         }
     }
