@@ -2,7 +2,7 @@ import Foundation
 
 /// Apps recognized by the shared app-specific mode. Targets with a selector
 /// cell can also be locked manually; automatic-only targets follow focus.
-public enum AppSpecificTarget: String, CaseIterable, Equatable, Hashable, Sendable {
+public enum AppSpecificTarget: String, Codable, CaseIterable, Equatable, Hashable, Sendable {
     case codex
     case chrome
     case vsCode

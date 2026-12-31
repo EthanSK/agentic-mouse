@@ -11,6 +11,7 @@ final class WandHeldKeys {
 
     /// The receiver's Switch App loop may run only after our native key owner
     /// accepted Command-down, never merely because the HUD intended to adjust.
+    var hasHeldKey: Bool { held != nil }
     var isSwitchAppHeld: Bool { held == .switchApp }
 
     init(post: @escaping ([Event]) -> Bool = { SyntheticKeyboardChordPoster.shared.post($0) }) {

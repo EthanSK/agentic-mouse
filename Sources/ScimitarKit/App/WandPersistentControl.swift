@@ -16,20 +16,29 @@ public struct WandPersistentCommand: Equatable {
     public let offset: WandAngularOffset
     /// Cumulative normal HIGH mouse output for this held gesture. Only Switch App uses it.
     public let mouseX: Double?
+    /// Only the Receiver knows whether both physical buttons are still down.
+    /// A parked HUD, a held virtual button and a dedicated key cannot opt in.
+    public struct GesturePair: Equatable {
+        public let run: Int
+        public let sent: TimeInterval
+        public init(run: Int, sent: TimeInterval) { self.run = run; self.sent = sent }
+    }
+    public let gesturePair: GesturePair?
     /// Acknowledges exactly the adjustable card the user just let go of.
     /// Old Receivers and the off trial keep the original dotted lock.
     public let resumeAdjustment: String?
     public static let maximumMouseX: Double = 7_200_000
-    public init(_ phase: Phase, id: String, sequence: Int = 0, x: Double = 0, y: Double = 0, mouseX: Double? = nil, resumeAdjustment:String? = nil) {
+    public init(_ phase: Phase, id: String, sequence: Int = 0, x: Double = 0, y: Double = 0, mouseX: Double? = nil, resumeAdjustment:String? = nil, gesturePair:GesturePair? = nil) {
         self.phase = phase; self.id = id; self.sequence = sequence
         self.offset = .init(x:x,y:y)
         self.mouseX = mouseX
         self.resumeAdjustment = resumeAdjustment
+        self.gesturePair = gesturePair
     }
     public static func decodeIfPresent(_ data: Data) throws -> Self? {
         guard let value = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
               value["command"] as? String == "agentic_mouse_wand_control" else { return nil }
-        guard data.count <= 512, Set(value.keys).isSubset(of:["command","version","phase","id","seq","x","y","mouseX","resumeAdjustment"]),
+        guard data.count <= 512, Set(value.keys).isSubset(of:["command","version","phase","id","seq","x","y","mouseX","resumeAdjustment","gestureRun","gestureSent"]),
               let v = value["version"] as? NSNumber, CFGetTypeID(v) != CFBooleanGetTypeID(), v.doubleValue == 1,
               let phase = Phase(rawValue:value["phase"] as? String ?? ""),
               let id = value["id"] as? String, WandSelectionCommand.isValidGestureIdentifier(id),
@@ -49,12 +58,22 @@ public struct WandPersistentCommand: Equatable {
             else { throw WandSelectionCommandError.invalidField("mouseX") }
             mouseX=n.doubleValue
         }
+        var pair: GesturePair?
+        if value["gestureRun"] != nil || value["gestureSent"] != nil {
+            guard phase == .navigate || phase == .motion,
+                  let run = value["gestureRun"] as? NSNumber, CFGetTypeID(run) != CFBooleanGetTypeID(),
+                  (1...Double(Int32.max)).contains(run.doubleValue), run.doubleValue.rounded() == run.doubleValue,
+                  let sent = value["gestureSent"] as? NSNumber, CFGetTypeID(sent) != CFBooleanGetTypeID(),
+                  sent.doubleValue.isFinite, sent.doubleValue >= 0
+            else { throw WandSelectionCommandError.invalidField("gestureRun") }
+            pair = .init(run: run.intValue, sent: sent.doubleValue)
+        }
         let resume=value["resumeAdjustment"] as? String
         if value["resumeAdjustment"] != nil {
             guard phase == .hover,let resume,WandSelectionCommand.isValidGestureIdentifier(resume)
             else {throw WandSelectionCommandError.invalidField("resumeAdjustment")}
         }
-        return try .init(phase,id:id,sequence:seq.intValue,x:number("x"),y:number("y"),mouseX:mouseX,resumeAdjustment:resume)
+        return try .init(phase,id:id,sequence:seq.intValue,x:number("x"),y:number("y"),mouseX:mouseX,resumeAdjustment:resume,gesturePair:pair)
     }
 }
 
@@ -145,6 +164,25 @@ public final class WandPersistentController {
     public var onWillOpenHome: (()->Void)?
     /// A tap from closed has just asked macOS to switch app.
     public var onQuickSwitch: (()->Void)?
+    public var appGestures: ((AppSpecificTarget) -> [WandGestureBinding])?
+    public var sendGesture: ((AppSpecificTarget, WandGestureAction) -> Bool)?
+    public var gestureFeedback: ((ModeHUDFeedback) -> Void)?
+
+    /// Don't let a change of app turn a half-stroke into someone else's command.
+    public func cancelAppGestures() {
+        guard hold?.gesture != nil else { return }
+        hold?.gesture = nil
+        hold?.consumedGesture = true
+    }
+
+    private struct Gesture {
+        let app: AppSpecificTarget
+        let bindings: [WandGestureBinding]
+        var recognizer = WandAppGestureRecognizer()
+        var run: Int?
+        var lastID: String?
+        var count = 0
+    }
     public var onContext: ((Bool)->Void)?
     private let target: WandModeControlling
     private let scheduler: TickScheduler
@@ -157,6 +195,8 @@ public final class WandPersistentController {
         var received:TimeInterval
         var navigation:WandRadialNavigator?
         var passiveNavigation=false
+        var gesture: Gesture?
+        var consumedGesture = false
         var overMomentaryCard=false
         // A fresh press owns the selected 2× immediately. Crossing it on
         // the way to YouTube Volume still works. On that reach, capture only
@@ -583,9 +623,18 @@ public final class WandPersistentController {
                             cell:selected,pageGeneration:target.pageGeneration)
             if selected != .wandSpeed {aiming.overMomentaryCard=target.setWandHeldCard(selected,at:clock.now)}
             aiming.ownsMomentaryCard = !opening && (aiming.overMomentaryCard || (target.isWandHome && selected == .wandSpeed))
+            if opening, let pair = command.gesturePair, let app = target.wandGestureApp,
+               let bindings = appGestures?(app), !bindings.isEmpty {
+                var gesture = Gesture(app: app, bindings: bindings, run: pair.run)
+                if (0...0.16).contains(clock.now - pair.sent) {
+                    _ = gesture.recognizer.move(to: .zero, at: pair.sent, bindings: bindings)
+                }
+                aiming.gesture = gesture
+            }
             hold=aiming
         case .qualify:
             guard var current=hold, current.held, current.id == command.id, command.sequence > current.sequence else { return }
+            if command.sequence - current.sequence != 1 { current.gesture?.recognizer.reset() }
             current.sequence=command.sequence;current.received=clock.now
             current.qualified=true
             if selected == .wandSpeed, current.navigation != nil {
@@ -612,6 +661,7 @@ public final class WandPersistentController {
                command.sequence-current.sequence == 1, (0.16...1).contains(received-prior) {
                 current.ownsMomentaryCard=true
             }
+            let contiguous = command.sequence == current.sequence + 1
             let dx=command.offset.x-current.last.x,dy=command.offset.y-current.last.y
             current.sequence=command.sequence;current.last=command.offset;current.received=clock.now
             // While 2× is down, consume movement and renew its heartbeat
@@ -620,6 +670,10 @@ public final class WandPersistentController {
                 hold=current
                 return
             }
+            if current.gesture != nil {
+                trackAppGesture(command, contiguous: contiguous, hold: &current)
+            }
+            if current.consumedGesture { hold = current; return }
             // If the system switcher hasn't started, a predominantly vertical
             // stroke can still aim out of the centre. Never cancel an active
             // switch or steal an already committed slider/seek step.
@@ -729,6 +783,43 @@ public final class WandPersistentController {
         if !target.isActive {ownsHUD=false;clearGesture();if pinnedReviewCell == nil && concealedUntil == nil && !screenshotInteractionActive {scheduler.stop()}}
     }
 
+    private func trackAppGesture(_ command: WandPersistentCommand, contiguous: Bool, hold current: inout Hold) {
+        guard var gesture = current.gesture else { return }
+        guard current.pageGeneration == target.pageGeneration, target.wandGestureApp == gesture.app,
+              current.navigation != nil else {
+            current.gesture = nil
+            current.consumedGesture = true
+            return
+        }
+        defer { current.gesture = gesture }
+        guard let pair = command.gesturePair, (0...0.16).contains(clock.now - pair.sent) else {
+            gesture.recognizer.reset()
+            gesture.run = nil
+            return
+        }
+        if !contiguous || pair.run != gesture.run {
+            gesture.recognizer.reset()
+            gesture.run = pair.run
+        }
+        guard let binding = gesture.recognizer.move(to: command.offset, at: pair.sent, bindings: gesture.bindings),
+              let action = binding.action else { return }
+        if current.overMomentaryCard {
+            target.setWandHeldCard(nil, at: clock.now)
+            current.overMomentaryCard = false
+        }
+        // Once recognised, neither release may also choose an outlined card.
+        // This applies on failure too. A refused command is never replayed.
+        current.consumedGesture = true
+        if gesture.lastID != action.id { gesture.lastID = action.id; gesture.count = 0 }
+        if sendGesture?(gesture.app, action) == true {
+            gesture.count += 1
+            let count = gesture.count == 1 ? "" : " ×\(gesture.count)"
+            gestureFeedback?(.init(message: "\(action.title) sent\(count)", tone: .informational))
+        } else {
+            gestureFeedback?(.init(message: "Couldn’t send \(action.title)", tone: .notConfirmed))
+        }
+    }
+
     // MARK: Held gestures
 
     /// The HUD button went down on an adjustable card: listen. Nothing is pressed
@@ -779,6 +870,13 @@ public final class WandPersistentController {
 
     /// A gesture's stream ended (its park, or proof that it was lost).
     private func endHold(_ current:Hold) {
+        if current.consumedGesture {
+            if current.overMomentaryCard { target.setWandHeldCard(nil, at: clock.now) }
+            consumeNextTerminal = true
+            releaseTarget = nil
+            pending = nil
+            return
+        }
         if current.held && !current.legacy && current.sentSteps>0 &&
             (current.directional != nil || current.control != nil) {adjustedOnHold=true}
         if current.directional != nil {

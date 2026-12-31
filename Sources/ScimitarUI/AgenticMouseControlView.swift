@@ -113,6 +113,7 @@ public struct AgenticMouseControlView: View {
                     }
                 }
                 hudSection
+                WandGestureSection()
                 keyboardScrollSection
                 vsCodeSection
                 staySection

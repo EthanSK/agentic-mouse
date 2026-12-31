@@ -62,6 +62,9 @@ final class CodexModeActionExecutor {
     private let requestReasoningEffort: @MainActor (CodexReasoningEffortAction) -> Bool
     private let cancelReasoningRequest: @MainActor () -> Bool
     private var responseSpeedPending = false
+    /// The gesture HUD owns its count. Do not also send the wheel's delayed
+    /// feedback to a physical mouse or overwrite the newest count.
+    let sendGestureCycle: @MainActor (pid_t) -> Bool
     private var reasoningEffortPending = false
 
     init(
@@ -131,6 +134,14 @@ final class CodexModeActionExecutor {
             guard let pid = targetProcessResolver() else { return false }
             return adjustment.perform(command, pid: pid) {
                 inputAllowed() && accessibilityTrusted() && targetProcessResolver() == pid
+            }
+        }
+        self.sendGestureCycle = { pid in
+            guard inputAllowed(), accessibilityTrusted(), targetProcessResolver() == pid,
+                  targetProcessIsActive(pid) else { return false }
+            if let requestNativeCommand { return requestNativeCommand(.cycleSpeed) }
+            return adjustment.perform(.cycleSpeed, pid: pid, reportFeedback: false) {
+                inputAllowed() && accessibilityTrusted() && targetProcessResolver() == pid && targetProcessIsActive(pid)
             }
         }
         self.requestResponseSpeed = requestResponseSpeed ?? { action in

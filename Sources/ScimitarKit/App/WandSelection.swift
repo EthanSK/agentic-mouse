@@ -711,6 +711,7 @@ public protocol WandModeControlling: AnyObject {
     /// exact layout, never a separate grid.
     var wandRadialLayout: WandRadialLayout { get }
     var wandReviewAvailable: Bool { get }
+    var wandGestureApp: AppSpecificTarget? { get }
     func setWandReviewSelection(_ cell: PhysicalCell?)
     /// Hides a wand HUD whose action completed, keeping the mode alive briefly.
     func concealWandHUD()
@@ -735,6 +736,7 @@ public extension WandModeControlling {
     @discardableResult func setWandHeldCard(_ cell: PhysicalCell?, at time: TimeInterval) -> Bool { false }
     func wandAccepted(_ cell: PhysicalCell) -> Bool { true }
     var wandReviewAvailable: Bool { false }
+    var wandGestureApp: AppSpecificTarget? { nil }
     func setWandReviewSelection(_ cell: PhysicalCell?) {}
     func concealWandHUD() {}
     func wandAdjustableControl(for cell: PhysicalCell) -> WheelChordControl? { nil }
@@ -742,6 +744,12 @@ public extension WandModeControlling {
     func restoreWandJourney(_ mark: WandJourneyBookmark) -> Bool { false }
 }
 extension ModePickerCoordinator: WandModeControlling {
+    public var wandGestureApp: AppSpecificTarget? {
+        guard isActive, source == .wand, page == .appSpecific, followsFrontmostApp,
+              activeWheelControl == nil else { return nil }
+        return appSpecificTarget
+    }
+
     /// Mirrors `route`'s wheel resolution for a wand press, without pressing.
     /// Cards that the wand's held keys, VS Code's stage-ready button route or
     /// a page change own are never reported as wheels.

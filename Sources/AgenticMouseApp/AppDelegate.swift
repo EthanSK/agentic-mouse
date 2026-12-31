@@ -2209,6 +2209,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         wandSelectionController = controller
         let persistent = WandPersistentController(target:coordinator,scheduler:DispatchTickScheduler(),clock:SystemMonotonicClock(),allowed:{[weak self] in self?.mouseCommandsAllowed == true})
+        persistent.appGestures = { [weak self] app in
+            guard let self, self.acceptsWandGesture(app) != nil else { return [] }
+            return WandGestureLibrary.load(from: .standard)?.enabled(in: app) ?? []
+        }
+        persistent.sendGesture = { [weak self, weak coordinator] app, action in
+            guard let self, let coordinator, coordinator.wandGestureApp == app,
+                  let pid = self.acceptsWandGesture(app) else { return false }
+            if action.cyclesSpeed {
+                return app == .codex && self.codexModeActionExecutor.sendGestureCycle(pid)
+            }
+            return coordinator.onAppSpecificInput?(.wand, app, action.cell, .press,
+                ProcessInfo.processInfo.systemUptime) == true
+        }
+        persistent.gestureFeedback = { [weak self] feedback in
+            self?.modeHUDPresenters[.wand]?.flashFeedback(feedback)
+        }
         persistent.onAdjustStep = {[weak self] direction in self?.performWandAdjustStep(direction) ?? false}
         // Keyboard actions can trigger AppKit's hide-while-typing behaviour.
         // Clear that request on opening and after a key, never on gyro frames.
@@ -4206,7 +4222,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Status
 
+    private func acceptsWandGesture(_ app: AppSpecificTarget) -> pid_t? {
+        guard mouseCommandsAllowed, permission.isTrusted, !wandHeldKeys.hasHeldKey,
+              !isQuitInProgress, !updatePrepared,
+              !modePickerCoordinators.contains(where: { $0.key != .wand && $0.value.isActive }),
+              NSEvent.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty,
+              let active = NSWorkspace.shared.frontmostApplication, active.isActive,
+              AppSpecificTarget.target(forBundleIdentifier: active.bundleIdentifier) == app else { return nil }
+        return active.processIdentifier
+    }
+
     @objc private func workspaceAppActivated(_ notification: Notification) {
+        wandPersistentController?.cancelAppGestures()
         // As in Menu Bar Dock, use the activation itself. Reading frontmost
         // again at this point can still return the app we just left.
         let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication

@@ -33,7 +33,7 @@ final class CodexMouseAdjustment {
     }
 
     func perform(
-        _ command: CodexShortcuts.Command, pid: pid_t, canPost: () -> Bool
+        _ command: CodexShortcuts.Command, pid: pid_t, reportFeedback: Bool = true, canPost: () -> Bool
     ) -> Bool {
         guard canPost() else {
             record(command, outcome: "input-blocked")
@@ -47,7 +47,7 @@ final class CodexMouseAdjustment {
         // before its balanced pair. A sent pair is not effect confirmation.
         let sent = postShortcut(shortcut, pid, canPost)
         record(command, outcome: sent ? "sent-unverified" : "not-sent")
-        if sent {
+        if sent && reportFeedback {
             let family: CodexShortcutController.Family = command == .cycleSpeed ? .speed : .reasoning
             // Review finding 3 — Claude Opus 5.5: preserve the dispatched
             // Reasoning direction and describe our deliberate lack of readback.
