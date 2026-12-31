@@ -152,34 +152,36 @@ final class WandGroupedLayoutTests: XCTestCase {
         XCTAssertEqual(layout.ring.count, 11, "every Utility card kept")
     }
 
-    func testCodexKeepsModelSettingsAndChatsTogether() {
-        let layout = coordinator(.codex, open: [2]).wandRadialLayout
-        let side = CodexModeAction.openSideChat.cell
-        XCTAssertEqual(layout.ring.filter { $0 == side }.count, 1)
-        if let index = layout.ringIndex(of: side) {
-            XCTAssertGreaterThan(layout.direction(at: index).x, 0.9, "The Codex side pane opens on the right")
-        }
-        XCTAssertTrue(clockwiseNeighbours(layout, CodexMode.reasoningEffortWheelCell, CodexMode.responseSpeedWheelCell))
-        XCTAssertTrue(clockwiseNeighbours(layout, PhysicalCell(rawValue: 11)!, PhysicalCell(rawValue: 12)!), "voice pair")
-        XCTAssertEqual(layout.ring.count, 10)
-    }
-
-    func testCodexWandTargetsAcrossNoon() throws {
+    func testCodexSwapsSpeedWithNewChatAndSideChatWithVoiceOnWandOnly() throws {
         let layout = coordinator(.codex, open: [2]).wandRadialLayout
         let targets: [(Double, Double, PhysicalCell)] = [
-            (0, 1, CodexMode.chatHistoryWheelCell),
-            (-0.59, -0.81, CodexModeAction.newTask.cell),
             (0, -1, CodexMode.pinToggleCell),
             (0.59, -0.81, CodexMode.reasoningEffortWheelCell),
-            (0.95, -0.31, CodexMode.responseSpeedWheelCell),
-            (0.95, 0.31, CodexModeAction.openSideChat.cell)
+            (0.95, -0.31, CodexModeAction.newTask.cell),
+            (0.95, 0.31, CodexModeAction.toggleVoiceMode.cell),
+            (0.59, 0.81, CodexModeAction.pressEnter.cell),
+            (0, 1, CodexMode.chatHistoryWheelCell),
+            (-0.59, 0.81, CodexModeAction.closeTab.cell),
+            (-0.95, 0.31, CodexModeAction.pasteVoiceCommand.cell),
+            (-0.95, -0.31, CodexModeAction.openSideChat.cell),
+            (-0.59, -0.81, CodexMode.responseSpeedWheelCell)
         ]
+        XCTAssertEqual(layout.ring.count, targets.count)
+        XCTAssertEqual(Set(layout.ring).count, targets.count)
+        XCTAssertTrue(layout.outer.isEmpty)
         for (x, y, cell) in targets {
+            let index = try XCTUnwrap(layout.ringIndex(of: cell))
+            let direction = layout.direction(at: index)
+            XCTAssertEqual(direction.x, x, accuracy: 0.01)
+            XCTAssertEqual(direction.y, y, accuracy: 0.01)
             var nav = try XCTUnwrap(WandRadialNavigator(layout: layout, start: .frontmostAppModeSelector))
             for _ in 0..<14 { nav.apply(deltaX: 0.5 * x, deltaY: 0.5 * y) }
             XCTAssertEqual(nav.focusedCell, cell)
         }
-        XCTAssertEqual(Set(layout.ring).count, 10)
+        XCTAssertEqual(CodexMode.responseSpeedWheelCell.rawValue, 3)
+        XCTAssertEqual(CodexModeAction.newTask.cell.rawValue, 5)
+        XCTAssertEqual(CodexModeAction.openSideChat.cell.rawValue, 8)
+        XCTAssertEqual(CodexModeAction.toggleVoiceMode.cell.rawValue, 12)
     }
 
     func testAimingStraightUpInCodexPinsOnceAndLeavesTheMiceAlone() throws {
@@ -187,7 +189,7 @@ final class WandGroupedLayoutTests: XCTestCase {
         let layout = target.wandRadialLayout
         XCTAssertEqual(Array(layout.ring.suffix(5)), [
             CodexModeAction.closeTab.cell, CodexModeAction.pasteVoiceCommand.cell,
-            CodexModeAction.toggleVoiceMode.cell, CodexModeAction.newTask.cell, CodexModeAction.togglePin.cell
+            CodexModeAction.openSideChat.cell, CodexMode.responseSpeedWheelCell, CodexModeAction.togglePin.cell
         ])
         var nav = try XCTUnwrap(WandRadialNavigator(layout: layout, start: .frontmostAppModeSelector))
         for _ in 0..<14 { nav.apply(deltaX: 0, deltaY: -0.5) }

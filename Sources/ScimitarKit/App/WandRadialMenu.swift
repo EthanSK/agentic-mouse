@@ -343,19 +343,16 @@ public enum WandRingOrder {
         .keysModeSelector, .appSpecificModeSelector,
     ]
 
-    /// Open side chat sits on the right, where the new pane appears.
-    /// Only the Wand ring moves. Both physical mouse layouts stay put.
-    // Keep the wand's established semantic order when Ethan rearranges mouse
-    // buttons: fixed cell numbers would silently move different actions here.
+    /// Ethan wants Cycle Speed where New Chat was and Open Side Chat
+    /// where Voice Mode was. Swap just these two pairs on the Wand.
+    /// Keep Pin and Chat selection opposite, and follow actions if a
+    /// physical mouse button changes. — GPT-6.3 Astra
     public static let codex: [PhysicalCell] = [
-        // Ethan reaches upwards most easily. Flank Pin at noon with
-        // New chat on its left, then Effort and Speed on its right.
-        // He wants Chat selection "at the very bottom".
-        CodexMode.reasoningEffortWheelCell, CodexMode.responseSpeedWheelCell,
-        CodexModeAction.openSideChat.cell, CodexModeAction.pressEnter.cell,
+        CodexMode.reasoningEffortWheelCell, CodexModeAction.newTask.cell,
+        CodexModeAction.toggleVoiceMode.cell, CodexModeAction.pressEnter.cell,
         CodexMode.chatHistoryWheelCell, CodexModeAction.closeTab.cell,
-        CodexModeAction.pasteVoiceCommand.cell, CodexModeAction.toggleVoiceMode.cell,
-        CodexModeAction.newTask.cell, CodexModeAction.togglePin.cell,
+        CodexModeAction.pasteVoiceCommand.cell, CodexModeAction.openSideChat.cell,
+        CodexMode.responseSpeedWheelCell, CodexModeAction.togglePin.cell,
     ]
 
     public static func order(page: ModePickerPage, isHome: Bool, appTarget: AppSpecificTarget?) -> [PhysicalCell]? {

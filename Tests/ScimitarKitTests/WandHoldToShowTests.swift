@@ -1469,6 +1469,38 @@ final class WandHoldToShowTests: XCTestCase {
         XCTAssertTrue(homeActions.isEmpty)
     }
 
+    func testCodexSwappedActionsRequireAChoiceFromCurrentAppAndHome() {
+        frontmost = .codex
+        var presses: [PhysicalCell] = []
+        target.onAppSpecificInput = { source, app, cell, phase, _ in
+            XCTAssertEqual(source, .wand)
+            XCTAssertEqual(app, .codex)
+            if phase == .press { presses.append(cell) }
+            return true
+        }
+        let direct = holdCurrentApp()
+        aim(direct, at: CodexModeAction.openSideChat.cell)
+        XCTAssertTrue(presses.isEmpty)
+        releaseHold(direct)
+        XCTAssertEqual(presses, [CodexModeAction.openSideChat.cell])
+        XCTAssertFalse(control.isOpen)
+
+        let opening = holdFromClosed()
+        aim(opening, at: .frontmostAppModeSelector)
+        releaseHold(opening)
+        hoverAim(at: CodexModeAction.newTask.cell)
+        hoverAim(at: CodexModeAction.toggleVoiceMode.cell)
+        XCTAssertTrue(wheelReleases.isEmpty)
+        XCTAssertEqual(presses.count, 1)
+        tap(hold())
+        XCTAssertTrue(control.isOpen)
+        hoverAim(at: CodexModeAction.newTask.cell)
+        tap(hold())
+        XCTAssertEqual(presses.compactMap { CodexModeAction.action(for: $0) },
+                       [.openSideChat, .toggleVoiceMode, .newTask])
+        XCTAssertEqual(presses.count, 3)
+    }
+
     func testCodexSpeedClickCyclesAndCanRepeatWithoutArming() throws {
         frontmost = .codex
         let opening = holdFromClosed()

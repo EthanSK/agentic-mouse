@@ -694,6 +694,20 @@ final class WandRadialHUDTests: XCTestCase {
 
         let codex = try childSnapshot(open: { self.select($0, 2) }, frontmost: .codex)
         states.append(("codex-child", codex))
+        let codexRing = try XCTUnwrap(codex.wandRadialLayout)
+        let codexTargets: [(String, PhysicalCell, Double, Double)] = [
+            ("speed", CodexMode.responseSpeedWheelCell, -4.1, -5.7),
+            ("side-chat", CodexModeAction.openSideChat.cell, -6.7, -2.2),
+            ("new-chat", CodexModeAction.newTask.cell, 6.7, -2.2),
+            ("voice", CodexModeAction.toggleVoiceMode.cell, 6.7, 2.2)
+        ]
+        for (name, expected, x, y) in codexTargets {
+            var aimed = codex
+            aimed.pointerFocus = navigatorFocus(codexRing, from: .frontmostAppModeSelector, moves: [(x, y)])
+            XCTAssertEqual(aimed.pointerFocus?.cell, expected)
+            states.append(("codex-" + name, aimed))
+        }
+
 
         // Utility submenu: Zoom (cell 11 on a child page, never Switch App)
         // in dotted mode, and plain unheld wedge selection on the same page.
