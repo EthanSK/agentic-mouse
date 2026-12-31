@@ -315,9 +315,11 @@ final class WandRadialHUDTests: XCTestCase {
         let app = try XCTUnwrap(vsCode.ringIndex(of: .frontmostAppModeSelector))
         let review = try XCTUnwrap(vsCode.outerIndex(of: .wandReviewChanges))
         let stage = try XCTUnwrap(vsCode.outerIndex(of: .wandReviewFiles))
-        XCTAssertEqual(vsCode.outerHalfWidth(at: review) * 2, vsCode.sectorWidth / 2, accuracy: 1e-12, "they share the app wedge")
-        XCTAssertLessThan(vsCode.outerAngle(at: review), vsCode.angle(at: app), "Review changes first, clockwise")
-        XCTAssertGreaterThan(vsCode.outerAngle(at: stage), vsCode.angle(at: app))
+        XCTAssertEqual(vsCode.outerAngle(at: stage), vsCode.angle(at: app), accuracy: 1e-12)
+        XCTAssertEqual(vsCode.outer[stage].layer, 1)
+        XCTAssertEqual(vsCode.outer[review].layer, 2)
+        XCTAssertLessThan(abs(WandRadialLayout.angularDifference(vsCode.outerAngle(at: review), vsCode.angle(at: app))),
+                          vsCode.outerHalfWidth(at: review), "one straight sweep must reach both actions")
         let redo = try XCTUnwrap(vsCode.outerIndex(of: .wandRedo))
         XCTAssertEqual(vsCode.outerAngle(at: redo), vsCode.angle(at: try XCTUnwrap(vsCode.ringIndex(of: .keysModeEntry))), accuracy: 1e-12)
         XCTAssertEqual(vsCode.outer[redo].height, .thin, "Redo is a very thin card")
@@ -330,7 +332,7 @@ final class WandRadialHUDTests: XCTestCase {
         XCTAssertLessThanOrEqual(delta + vsCode.outerHalfWidth(at: undo), vsCode.outerHalfWidth(at: redo) + 1e-12)
         let geometry = WandWheelGeometry(layout: vsCode)
         XCTAssertGreaterThan(geometry.outerWedge(at: undo).inner, geometry.outerWedge(at: redo).inner)
-        XCTAssertEqual(vsCode.outer[review].height, .large, "the review pair is bigger")
+        XCTAssertGreaterThan(geometry.outerWedge(at: review).inner, geometry.outerWedge(at: stage).outer)
     }
 
     func testWandHomeShowsCloseAndCopyPasteWithoutSpaceOrHoldCommand() throws {
@@ -641,6 +643,9 @@ final class WandRadialHUDTests: XCTestCase {
         vsCodeReview.wandReviewSelection = .wandReviewChanges
         vsCodeReview.pointerFocus = ModeHUDPointerFocus(cell: .wandReviewFiles, pullX: -0.35, pullY: 0)
         states.append(("home-vscode-outer-review", vsCodeReview))
+        var fullSweep = vsCode
+        fullSweep.pointerFocus = ModeHUDPointerFocus(cell: .wandReviewChanges)
+        states.append(("home-vscode-full-sweep", fullSweep))
 
         var vsCodeRest = vsCode
         vsCodeRest.pointerFocus = ModeHUDPointerFocus(cell: .switchApp)
@@ -1166,6 +1171,9 @@ final class WandWheelTypographyTests: XCTestCase {
                 // Undo and Space reach 26+ pt; New Codex chat and the review
                 // pair are limited by their narrow sectors.
                 XCTAssertGreaterThanOrEqual(text.titleSize, card.height == .large ? 15 : 18, "\(name): \(card.cell) readable")
+                if [.wandReviewFiles, .wandReviewChanges].contains(card.cell) {
+                    XCTAssertGreaterThanOrEqual(text.titleSize, 18, "both VS Code shortcuts must remain readable")
+                }
                 if [.wandUndo, .wandSpeed, .wandNextTrack].contains(card.cell) { XCTAssertGreaterThanOrEqual(text.titleSize, 26, "\(name): \(card.cell)") }
                 if text.rotation != 0 {
                     let options = WandOuterCardText.candidates(title: page.legend.first { $0.cell == card.cell }!.displayTitle(on: .wand),
@@ -1780,6 +1788,12 @@ final class WandFinalVisualQATests: XCTestCase {
         XCTAssertTrue(model.wandTrailEffects)
         model.hudAnimations = false
         XCTAssertFalse(WandCardLook(model, cell: card).hovered)
+        model.hudTransitions = true
+        XCTAssertTrue(WandCardLook(model, cell: card).hovered)
+        XCTAssertNotNil(WandFanOut.animation(opening: true, reduceMotion: !model.movesHUD))
+        XCTAssertNotNil(WandFanOut.animation(opening: false, reduceMotion: !model.movesHUD))
+        XCTAssertFalse(model.wandTrailEffects)
+        model.hudTransitions = nil
         XCTAssertFalse(model.wandTrailEffects)
         XCTAssertEqual(model.pointerFocus, aim)
         XCTAssertEqual(model.wandRadialLayout, layout)

@@ -408,6 +408,53 @@ final class WandPersistentControlTests:XCTestCase {
         let bool=valid.replacingOccurrences(of:"\"seq\":0",with:"\"seq\":true")
         XCTAssertThrowsError(try WandPersistentCommand.decodeIfPresent(Data(bool.utf8)))
     }
+    func testVSCodeSweepThroughStageReachesReviewThenBack() throws {
+        target.resolveFrontmostApp = { FrontmostAppModeContext(target: .vsCode, displayName: "VS Code",
+                                                               bundleIdentifier: "com.microsoft.VSCode") }
+        control.setHUDAimPercent(125)
+        let layout = target.wandRadialLayout
+        let axis = layout.direction(at: try XCTUnwrap(layout.ringIndex(of: .frontmostAppModeSelector)))
+        let tuning = WandRadialTuning()
+        for held in [true, false] {
+            let id = UUID().uuidString
+            control.handle(.init(held ? .navigate : .hover, id: id, sequence: 1))
+            if held { control.handle(.init(.qualify, id: id, sequence: 2)) }
+            // Motion packets are cumulative. Past the outside edge, a small
+            // correction comes back in at once, without retracing the overshoot.
+            let edge = 90.0 - tuning.thirdMaximumDegrees
+            let path: [(Double, PhysicalCell)] = [
+                (tuning.restingDegrees, .frontmostAppModeSelector), (tuning.outerRestingDegrees, .wandReviewFiles),
+                (90, .wandReviewChanges), (edge + tuning.outerRestingDegrees, .wandReviewFiles),
+                (edge + tuning.restingDegrees, .frontmostAppModeSelector), (edge, .switchApp)
+            ]
+            for (i, step) in path.enumerated() {
+                control.handle(.init(.motion, id: id, sequence: 3 + i,
+                                     x: axis.x * step.0 / 1.25, y: axis.y * step.0 / 1.25))
+                XCTAssertEqual(control.focusedCell, step.1)
+                XCTAssertNil(control.selectedReviewMode)
+                XCTAssertTrue(clicks.isEmpty && presses.isEmpty)
+            }
+            control.handle(.init(.park, id: id, sequence: 9))
+        }
+    }
+
+    func testHUDTransitionsDoNotEnableDecorations() throws {
+        let original = #"{"command":"agentic_mouse_wand_control","version":1,"phase":"appearance","newColors":true,"hudAnimations":false}"#
+        let legacy = try XCTUnwrap(WandHUDAppearanceCommand.decodeIfPresent(Data(original.utf8)))
+        XCTAssertFalse(legacy.hudAnimations)
+        XCTAssertNil(legacy.hudTransitions)
+        func decode(_ value: String) throws -> WandHUDAppearanceCommand? {
+            let text = String(original.dropLast()) + #","hudTransitions":"# + value + "}"
+            return try WandHUDAppearanceCommand.decodeIfPresent(Data(text.utf8))
+        }
+        for flag in [true, false] {
+            let current = try XCTUnwrap(decode(String(flag)))
+            XCTAssertEqual(current.hudTransitions, flag)
+            XCTAssertFalse(current.hudAnimations || current.smoothHUDSelection || current.hudBackgrounds)
+        }
+        XCTAssertThrowsError(try decode("1"))
+    }
+
     func testVSCodeShortcutsAreWandOnlyAndUseHeldReviewContext() {
         XCTAssertNil(PhysicalCell(rawValue:13))
         XCTAssertEqual(PhysicalCell.all.count,12)
@@ -657,6 +704,168 @@ extension WandPersistentControlTests {
         control.reset(reason:.systemSleep)
         XCTAssertFalse(tick.isRunning)
         XCTAssertFalse(control.isOpen)
+    }
+}
+
+/// Ethan, 2026-12-31: YouTube −5s "once active stays selected until we click off".
+extension WandPersistentControlTests {
+    private var youtube:PhysicalCell { .youtubeScrubWheelControl }
+
+    /// A HUD button press as the receiver sends it: its own stream, then a
+    /// separate `activate` (short click) or `choose` (held release).
+    private func hold(_ id:String,moves:[(x:Double,y:Double)]=[],then end:WandPersistentCommand.Phase) {
+        control.handle(.init(.navigate,id:id))
+        var sequence=1
+        if end == .choose {control.handle(.init(.qualify,id:id,sequence:sequence));sequence += 1}
+        for move in moves {
+            control.handle(.init(.motion,id:id,sequence:sequence,x:move.x,y:move.y));sequence += 1
+        }
+        control.handle(.init(.park,id:id,sequence:sequence))
+        control.handle(.init(end,id:id+"-end"))
+    }
+
+    private func assertFreeMotionCannotLeaveYouTube(_ id:String,resume:String,line:UInt=#line) {
+        XCTAssertNil(control.releasedAdjustmentID,"touch is never offered as a way out",line:line)
+        control.handle(.init(.hover,id:id,resumeAdjustment:resume))
+        control.handle(.init(.motion,id:id,sequence:1,x:30,y:-30))
+        control.handle(.init(.motion,id:id,sequence:2,x:-60,y:40))
+        control.handle(.init(.park,id:id,sequence:3))
+        XCTAssertEqual(control.focusedCell,youtube,line:line)
+        XCTAssertEqual(control.armedCell,youtube,line:line)
+    }
+
+    func testYouTubeClickRewindsOnceThenStaysSelectedUntilClickedOff() {
+        var seeks:[WandDirectionalStep]=[]
+        control.onDirectionalStep={seeks.append($0);return true}
+        select(youtube,unheld:true)
+        XCTAssertNil(control.armedCell,"hover alone never activates")
+        XCTAssertTrue(clicks.isEmpty)
+        hold("yt-first",then:.activate)
+        XCTAssertEqual(clicks,[youtube])
+        XCTAssertEqual(control.armedCell,youtube)
+        assertFreeMotionCannotLeaveYouTube("yt-free-aim",resume:"yt-first-end")
+
+        hold("yt-let-go",then:.activate)
+        XCTAssertNil(control.armedCell)
+        XCTAssertEqual(clicks,[youtube],"letting go never rewinds again")
+        XCTAssertTrue(seeks.isEmpty)
+        XCTAssertTrue(control.isOpen)
+
+        let away=offset(to:.switchApp)
+        control.handle(.init(.hover,id:"yt-aim-away"))
+        control.handle(.init(.motion,id:"yt-aim-away",sequence:1,x:away.x,y:away.y))
+        XCTAssertEqual(control.focusedCell,.switchApp,"aiming is free again")
+    }
+
+    func testYouTubeOpeningHoldRewindsOnceAndStaysSelected() {
+        select(youtube)
+        control.handle(.init(.choose,id:"yt-open-release"))
+        XCTAssertEqual(clicks,[youtube])
+        XCTAssertTrue(control.isOpen);XCTAssertFalse(control.isConcealed)
+        assertFreeMotionCannotLeaveYouTube("yt-open-aim",resume:"yt-open-release")
+        // Even with its press packet lost, this click lets go. It must not be
+        // mistaken for the opening tap that quick-switches apps.
+        control.handle(.init(.activate,id:"yt-open-let-go"))
+        XCTAssertNil(control.armedCell)
+        XCTAssertEqual(clicks,[youtube]);XCTAssertTrue(control.isOpen)
+    }
+
+    func testYouTubeSlideSeeksAndKeepsTheSelectionAcrossHolds() {
+        var seeks:[WandDirectionalStep]=[]
+        control.onDirectionalStep={seeks.append($0);return true}
+        select(youtube,unheld:true)
+        // Brief enough to be classified as a click, but it already seeked.
+        hold("yt-slide-1",moves:[(7,2),(-7,2)],then:.activate)
+        XCTAssertEqual(seeks,[.seek(true),.seek(false),.seek(false)])
+        assertFreeMotionCannotLeaveYouTube("yt-slide-aim",resume:"yt-slide-1-end")
+        XCTAssertEqual(seeks.count,3,"free motion never seeks")
+
+        hold("yt-slide-2",moves:[(0,20),(7,20)],then:.choose)
+        XCTAssertEqual(seeks.count,4)
+        XCTAssertEqual(seeks.last,.seek(true))
+        XCTAssertEqual(control.armedCell,youtube)
+
+        hold("yt-still",then:.choose)
+        XCTAssertEqual(control.armedCell,youtube,"a still hold keeps it selected")
+
+        hold("yt-slide-off",then:.activate)
+        XCTAssertNil(control.armedCell)
+        XCTAssertEqual(seeks.count,4)
+        XCTAssertTrue(clicks.isEmpty,"sliding never also rewinds as a click")
+    }
+
+    func testStillYouTubeHoldRewindsOnce() {
+        select(youtube,unheld:true)
+        hold("yt-still-first",then:.choose)
+        XCTAssertEqual(clicks,[youtube])
+        XCTAssertEqual(control.armedCell,youtube)
+        hold("yt-still-again",then:.choose)
+        XCTAssertEqual(clicks,[youtube])
+        XCTAssertEqual(control.armedCell,youtube)
+    }
+
+    func testRefusedRewindAfterUnlockDoesNotReusePreviousSuccess() {
+        select(youtube,unheld:true)
+        hold("yt-rewind",then:.activate)
+        XCTAssertEqual(control.armedCell,youtube)
+        hold("yt-unlock",then:.activate)
+        XCTAssertNil(control.armedCell)
+        target.onWandHomeInput={ _ in false }
+        hold("yt-offline",then:.activate)
+        XCTAssertNil(control.armedCell)
+        XCTAssertEqual(clicks,[youtube])
+    }
+
+    func testRefusedYouTubeActionsDoNotSelectIt() {
+        target.onWandHomeInput={ _ in false }
+        control.onDirectionalStep={ _ in false }
+        select(youtube,unheld:true)
+        hold("yt-refused-tap",then:.activate)
+        XCTAssertNil(control.armedCell);XCTAssertTrue(control.isOpen)
+        hold("yt-refused-slide",moves:[(7,0)],then:.choose)
+        XCTAssertNil(control.armedCell);XCTAssertTrue(control.isOpen)
+    }
+
+    func testLostYouTubeReleaseStillLetsGoWithoutRewinding() {
+        control.onDirectionalStep={ _ in true }
+        select(youtube,unheld:true)
+        control.handle(.init(.navigate,id:"yt-lost-park"))
+        control.handle(.init(.motion,id:"yt-lost-park",sequence:1,x:7))
+        hold("yt-after-loss",then:.activate)
+        XCTAssertNil(control.armedCell);XCTAssertTrue(clicks.isEmpty)
+    }
+
+    func testYouTubePressReleaseLaneFollowsTheSameSelection() {
+        var seeks:[WandDirectionalStep]=[]
+        control.onDirectionalStep={seeks.append($0);return true}
+        select(youtube,unheld:true)
+        control.handle(.init(.press,id:"yt-press-1"))
+        control.handle(.init(.release,id:"yt-press-1",sequence:1))
+        XCTAssertEqual(clicks,[youtube]);XCTAssertEqual(control.armedCell,youtube)
+        control.handle(.init(.press,id:"yt-press-2"))
+        control.handle(.init(.motion,id:"yt-press-2",sequence:1,x:7))
+        control.handle(.init(.release,id:"yt-press-2",sequence:2))
+        XCTAssertEqual(seeks,[.seek(true)]);XCTAssertEqual(control.armedCell,youtube)
+        control.handle(.init(.press,id:"yt-press-3"))
+        control.handle(.init(.release,id:"yt-press-3",sequence:1))
+        XCTAssertNil(control.armedCell)
+        XCTAssertEqual(clicks,[youtube]);XCTAssertEqual(seeks.count,1)
+    }
+
+    func testDismissAndLostTelemetryClearTheYouTubeSelection() {
+        select(youtube,unheld:true)
+        hold("yt-before-dismiss",then:.activate)
+        control.handle(.init(.dismiss,id:"yt-dismiss"))
+        XCTAssertFalse(control.isOpen);XCTAssertNil(control.armedCell)
+        control.handle(.init(.open,id:"yt-reopen"))
+        XCTAssertNil(control.armedCell);XCTAssertEqual(control.focusedCell,.switchApp)
+        select(youtube,unheld:true)
+        hold("yt-before-loss",then:.activate)
+        XCTAssertEqual(control.armedCell,youtube)
+        control.handle(.init(.navigate,id:"yt-disconnected"))
+        clock.advance(by:1.1);tick.fire()
+        XCTAssertFalse(control.isOpen);XCTAssertNil(control.armedCell)
+        XCTAssertEqual(clicks,[youtube,youtube],"one per deliberate first click")
     }
 }
 

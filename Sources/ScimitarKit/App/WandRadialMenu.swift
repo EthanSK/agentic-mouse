@@ -200,10 +200,11 @@ public enum WandOuterLayer {
         // need brightness." Only home's outer Utility branch changes;
         // Brightness remains available inside the Utility submenu.
         WandOuterCard(cell: .wandZoom, parent: .modePickerEntry, height: .thin),
-        // Ethan: "two wedges for outside of VS Code mode when we're in VS
-        // Code ... the review and stage buttons ... bigger ones".
-        WandOuterCard(cell: .wandReviewChanges, parent: .frontmostAppModeSelector, height: .large),
-        WandOuterCard(cell: .wandReviewFiles, parent: .frontmostAppModeSelector, height: .large),
+        // Ethan: Stage files is the first reach past VS Code. A full sweep
+        // along the same ray goes straight to Review changes.
+        WandOuterCard(cell: .wandReviewFiles, parent: .frontmostAppModeSelector, height: .thin),
+        // Give the longer title two lines so it stays readable at a distance.
+        WandOuterCard(cell: .wandReviewChanges, parent: .frontmostAppModeSelector, height: .large, layer: 2),
     ]
 
     /// Select all stays in its existing Utility slot. Reach outward for

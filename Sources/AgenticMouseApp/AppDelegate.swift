@@ -112,6 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var wandHUDBackgrounds = false
     private var calmHUDScenes = false
     private var hudAnimations = true
+    private var hudTransitions: Bool?
     private var vsCodeModeGestureClassifiers: [MouseSource: VSCodeModeGestureClassifier] = [:]
     private let vsCodeNavigationPreferences = VSCodeNavigationPreferences()
     private var stageWheelInFlight: [MouseSource: UUID] = [:]
@@ -1107,7 +1108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         modeHUDPresenters[.wand]?.setWandNatureTrail(wandNatureTrail)
         modeHUDPresenters[.wand]?.setWandHUDBackgrounds(wandHUDBackgrounds)
         modeHUDPresenters[.wand]?.setCalmHUDScenes(calmHUDScenes)
-        modeHUDPresenters[.wand]?.setWandAnimations(hudAnimations)
+        modeHUDPresenters[.wand]?.setWandAnimations(hudAnimations, transitions: hudTransitions)
     }
 
     /// The Wand Receiver's Debug switch is the one saved setting. It tells this
@@ -3777,7 +3778,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     // this one is a setting that must not renew a held button.
                     if let command = try WandHUDAppearanceCommand.decodeIfPresent(data) {
                         self.hudAnimations = command.hudAnimations
-                        self.modeHUDPresenters[.wand]?.setWandAnimations(command.hudAnimations)
+                        self.hudTransitions = command.hudTransitions
+                        self.modeHUDPresenters[.wand]?.setWandAnimations(command.hudAnimations, transitions: command.hudTransitions)
                         self.wandReviewIndicator.setWandAnimations(command.hudAnimations)
                         self.setWandUsesNewColors(command.newColors)
                         self.wandMovable = command.movable
@@ -3824,6 +3826,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                             "rejected wand selection command (\(self.wandRejectedPayloadCount) total): \(error)"
                         )
                     }
+                    return
+                }
+                if let request = WandAppSwitch(data) {
+                    guard self.permission.isTrusted, !self.updatePrepared, !self.isQuitInProgress,
+                          self.wandPersistentController?.isOpen == false,
+                          !self.modePickerCoordinators.values.contains(where: { $0.isActive }),
+                          NSEvent.pressedMouseButtons == 0,
+                          CGEventSource.flagsState(.combinedSessionState)
+                              .intersection([.maskShift, .maskControl, .maskAlternate, .maskCommand]).isEmpty,
+                          !CGEventSource.keyState(.combinedSessionState, key: 48),
+                          let active = NSWorkspace.shared.frontmostApplication, active.isActive else { return }
+                    self.wandHeldKeys.switchApps(request, now: ProcessInfo.processInfo.systemUptime,
+                                                frontmost: active.processIdentifier)
                     return
                 }
                 self.log.debug("ignored unrelated or malformed Karabiner user command")

@@ -71,6 +71,9 @@ final class ModeHUDViewModel: ObservableObject {
     // Ethan wants one way to stop decorative motion while keeping his settings.
     // This is only the Receiver's current instruction. The panel never saves it.
     @Published var hudAnimations = true
+    // Ethan wants the quick fan and selection lift even with the trail off.
+    @Published var hudTransitions: Bool?
+    var movesHUD: Bool { hudTransitions ?? hudAnimations }
     var wandTrailEffects: Bool { hudAnimations && wandTrailIntensity > 0 }
     /// Continuous centre angle of the outlined ring card. It is unwrapped
     /// against the previous one so a move between the last and first card
@@ -685,8 +688,8 @@ struct ModeHUDView: View {
             WandRadialWheel(model: model, reduceMotion: reduceMotion, usesNativeGlass: usesNativeGlass)
                 // Retire active springs and Core Animation layers at the switch.
                 // Keep the open panel, current focus, held input and hit geometry.
-                .id(model.hudAnimations)
-                .transaction { if !model.hudAnimations { $0.disablesAnimations = true; $0.animation = nil } }
+                .id(model.movesHUD)
+                .transaction { if !model.movesHUD || reduceMotion { $0.disablesAnimations = true; $0.animation = nil } }
             wandFeedback
         }
         .padding(.vertical, WandWheelMetrics.panelPadding)

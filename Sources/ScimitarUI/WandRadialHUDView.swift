@@ -45,7 +45,7 @@ struct WandRadialWheel: View {
     var body: some View {
         let start = WandHUDTiming.active?.startWheel()
         let geometry = geometry
-        let reduceMotion = self.reduceMotion || !model.hudAnimations
+        let reduceMotion = self.reduceMotion || !model.movesHUD
         let plan = WandWheelPlan.plan(
             for: geometry,
             cards: Dictionary(model.legend.map {
@@ -59,7 +59,7 @@ struct WandRadialWheel: View {
         let drawsCenter = plan.center != nil && (geometry.layout.center.map { item(for: $0) != nil } ?? false)
         let drawnRing = geometry.layout.ring.indices.filter { item(for: geometry.layout.ring[$0]) != nil && $0 < plan.ring.count }
         let drawnOuter = geometry.layout.outer.indices.filter { item(for: geometry.layout.outer[$0].cell) != nil }
-        let lifted = model.hudAnimations ? model.pointerFocus.flatMap { geometry.slot(for: $0.cell) } : nil
+        let lifted = model.movesHUD ? model.pointerFocus.flatMap { geometry.slot(for: $0.cell) } : nil
         let open = WandFanOut.openParent(focus: model.pointerFocus?.cell, isActive: model.isActive, in: geometry.layout)
         let glass = WandCardGlass.isOn(native: usesNativeGlass, reduceTransparency: reduceTransparency,
                                        increasedContrast: contrast == .increased)
@@ -67,7 +67,7 @@ struct WandRadialWheel: View {
             && !geometry.layout.ring.isEmpty && contrast != .increased
         defer {
             if let start {
-                WandHUDTiming.active?.wheel(since: start, ivy: showsIvy, smooth: model.smoothHUDSelection && !reduceMotion)
+                WandHUDTiming.active?.wheel(since: start, ivy: showsIvy, smooth: model.hudAnimations && model.smoothHUDSelection && !reduceMotion)
             }
         }
         return ZStack {
@@ -110,7 +110,7 @@ struct WandRadialWheel: View {
                 WandRadialCard(look: WandCardLook(model, cell: item.cell), item: item,
                                shape: .disc(WandCenterDiscShape(radius: WandWheelMetrics.centerRadius)),
                                text: card.text, wheelCenter: geometry.center, artworkFrame: geometry.centerBounds,
-                               reduceMotion: reduceMotion, liveMotif: usesNativeGlass, isGlass: glass,
+                               reduceMotion: reduceMotion, liveMotif: usesNativeGlass && model.hudAnimations, isGlass: glass,
                                header: center == .switchApp ? Self.versionLabel(model.appVersion) : nil,
                                landscape: landscapes?.scene(for: center, in: geometry.layout, calm: model.calmHUDScenes))
                     .wandCardLift(WandCardLift.pose(for: .center, lifted: lifted == .center, in: geometry),
@@ -123,7 +123,7 @@ struct WandRadialWheel: View {
                                    shape: .wedge(WandWedgeShape(wedge: geometry.wedge(at: index))),
                                    text: plan.ring[index].text, wheelCenter: geometry.center,
                                    artworkFrame: geometry.bounds(at: index),
-                                   reduceMotion: reduceMotion, liveMotif: usesNativeGlass, isGlass: glass,
+                                   reduceMotion: reduceMotion, liveMotif: usesNativeGlass && model.hudAnimations, isGlass: glass,
                                    landscape: landscapes?.scene(for: cell, in: geometry.layout, calm: model.calmHUDScenes))
                         .wandCardLift(WandCardLift.pose(for: .ring(index), lifted: lifted == .ring(index), in: geometry),
                                       reduceMotion: reduceMotion)
@@ -139,7 +139,7 @@ struct WandRadialWheel: View {
                                 picture: Self.entry(for: item, in: geometry.layout).icons,
                                 text: index < plan.outer.count ? plan.outer[index].text : nil,
                                 wheelCenter: geometry.center, artworkFrame: geometry.outerBounds(at: index),
-                                reduceMotion: reduceMotion, liveMotif: usesNativeGlass, isGlass: glass)
+                                reduceMotion: reduceMotion, liveMotif: usesNativeGlass && model.hudAnimations, isGlass: glass)
                         .animation(WandFanOut.animation(opening: card.parent == open, reduceMotion: reduceMotion), value: card.parent == open)
                         .wandCardLift(WandCardLift.pose(for: .outer(index), lifted: lifted == .outer(index), in: geometry),
                                       reduceMotion: reduceMotion)
@@ -401,7 +401,7 @@ struct WandCardLook: Equatable {
         wandUsesNewColors = model.wandUsesNewColors
         selected = model.selection?.cell == cell
         reviewSelected = model.wandReviewSelection == cell
-        hovered = model.hudAnimations && model.isActive && model.pointerFocus?.cell == cell
+        hovered = model.movesHUD && model.isActive && model.pointerFocus?.cell == cell
         wandShowingFollowUps = model.wandShowingFollowUps
         wandShowsTouchHint = model.wandShowsTouchHint
         icon = model.appIcons[cell]
@@ -879,7 +879,7 @@ private struct WandRadialFocusLayer: View {
                 TimelineView(WandArmedOutlineStyle.schedule(for: focus, reduceMotion: reduceMotion)) { timeline in
                     WandRadialFocusOutline(
                         focus: focus,
-                        smooth: model.smoothHUDSelection,
+                        smooth: model.hudAnimations && model.smoothHUDSelection,
                         glow: model.hudAnimations,
                         rests: model.wandOutlineRests,
                         isFar: model.wandOutlineIsFar,
@@ -893,7 +893,7 @@ private struct WandRadialFocusLayer: View {
                 }
                 // Rides with the lifted card it outlines, on its own angle
                 // so a slide round the ring carries the lift with it.
-                .wandCardLift(WandCardLift.pose(for: slot, lifted: model.hudAnimations, in: geometry, angle: model.wandFocusAngle),
+                .wandCardLift(WandCardLift.pose(for: slot, lifted: model.movesHUD, in: geometry, angle: model.wandFocusAngle),
                               reduceMotion: reduceMotion)
             }
             // The same lean times the powder's speed. Keep it above the

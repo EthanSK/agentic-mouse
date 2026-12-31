@@ -107,6 +107,11 @@ public struct WandPersistentCommand: Equatable {
 ///   Values (Zoom, Volume, Brightness, Speed, Effort) step continuously;
 ///   one-action controls (Mission Control, Spaces, Pin) act once per quick
 ///   swipe and re-arm after the wand settles, only while held.
+/// * Home YouTube −5s (Ethan, 2026-12-31): "once active stays selected until
+///   we click off". The first click or still hold rewinds once and selects it;
+///   a hold that slides seeks in five-second steps and selects it too. While
+///   selected, free motion and touch never move the outline, a hold scrubs,
+///   a still hold does nothing, and a short click only lets go.
 /// * Switch App is Ethan's exception. A tap switches once. The hold that
 ///   opens the HUD from closed only aims. In an already open home HUD, a
 ///   fresh hold on Switch App (also after aiming away and back, or Back)
@@ -258,7 +263,10 @@ public final class WandPersistentController {
     private struct ArmedCard: Equatable {
         let cell:PhysicalCell
         // The centre and directional controls don't have a mouse wheel.
-        var locksAim: Bool { control != nil || cell == .wandLevels || cell == .wandArrows || cell == .wandYouTubeVolume }
+        var locksAim: Bool {
+            control != nil || cell == .wandLevels || cell == .wandArrows
+                || cell == .wandYouTubeVolume || cell == .youtubeScrubWheelControl
+        }
         let control:WheelChordControl?
         let pageGeneration:UInt64
     }
@@ -424,8 +432,12 @@ public final class WandPersistentController {
             let page=target.pageGeneration
             releasedAdjustmentID=nil
             defer {
+                let card=liveArmedCard()
+                // Offering this ID lets the next touch unlock the card, so an
+                // item that waits for a click must never publish one.
                 if isOpen, page==target.pageGeneration,
-                   adjustedOnHold || liveArmedCard()?.locksAim == true {
+                   adjustedOnHold || card?.locksAim == true,
+                   card.map(waitsForClick) != true {
                     releasedAdjustmentID=command.id
                 }
                 adjustedOnHold=false
@@ -462,6 +474,12 @@ public final class WandPersistentController {
             if command.phase == .activate, let card=liveArmedCard(), card.locksAim {
                 armed=nil;pending=nil;consumeNextTerminal=false;hold=nil
                 keepOutline(after:card.cell,generation:card.pageGeneration)
+                return
+            }
+            // Only a held release gets here. The first use already rewound, so
+            // resting on the selected card keeps it without rewinding again.
+            if let card=liveArmedCard(), waitsForClick(card) {
+                showDotted(card)
                 return
             }
             if let ended=pending {pending=nil;finishPending(ended,tap:command.phase == .activate);return}
@@ -558,6 +576,7 @@ public final class WandPersistentController {
             selected=target.pointerFocus?.cell ?? selected
             if command.phase == .press, target.isWandHome, selectedReviewMode != nil, let pinned=pinnedReviewCell {selected=pinned}
             guard command.phase == .navigate else {
+                let locked=liveArmedCard().flatMap { waitsForClick($0) ? $0 : nil }
                 armed=nil
                 if target.setWandHeldCard(selected,at:clock.now) {
                     var current=Hold(id:command.id,sequence:command.sequence,received:clock.now,
@@ -570,6 +589,7 @@ public final class WandPersistentController {
                     var current=Hold(id:command.id,sequence:command.sequence,received:clock.now,
                                      navigation:nil,cell:selected,pageGeneration:target.pageGeneration)
                     current.directional=WandDirectionalAdjustment(cell:selected,home:true,page:target.page)
+                    if let locked, locked.cell == selected {armed=locked;current.fromDotted=true}
                     current.legacy=true;hold=current
                     if selected == .wandYouTubeVolume { showVolumeHold() }
                     break
@@ -707,8 +727,14 @@ public final class WandPersistentController {
                     current.sentSteps += 1
                     current.netSteps += step.positive ? 1 : -1
                     current.lastStepWasUp = !step.positive
-                    if onDirectionalStep?(step) == true, current.cell == .wandArrows {
+                    guard onDirectionalStep?(step) == true else { continue }
+                    if current.cell == .wandArrows {
                         repeatKeysGeneration=current.pageGeneration
+                    }
+                    // Select on the step that worked, not on release, so a
+                    // lost park cannot turn the next click into a rewind.
+                    if afterUse(current.cell) == .staySelected {
+                        armed=ArmedCard(cell:current.cell,control:nil,pageGeneration:current.pageGeneration)
                     }
                 }
                 target.setPointerFocus(.init(cell:current.cell,adjustment:.init(pull:direction.progress,
@@ -796,8 +822,17 @@ public final class WandPersistentController {
             if current.legacy, current.directional != nil {
                 // Centre-button operation has no separate choose packet.
                 // An unused hold on the inner YouTube wedge rewinds once.
-                if command.phase == .release, current.cell == .youtubeScrubWheelControl, current.sentSteps == 0,
-                   target.pageGeneration == current.pageGeneration, target.isWandHome {
+                // On the selected wedge an unused press lets go instead, unless
+                // the Receiver already qualified it as a real hold.
+                let unused=command.phase == .release && current.sentSteps == 0
+                let locked=liveArmedCard().flatMap { waitsForClick($0) ? $0 : nil }
+                if let locked, !unused || current.qualified {
+                    showDotted(locked)
+                } else if locked != nil {
+                    armed=nil
+                    keepOutline(after:current.cell,generation:current.pageGeneration)
+                } else if unused, current.cell == .youtubeScrubWheelControl,
+                          target.pageGeneration == current.pageGeneration, target.isWandHome {
                     use(current.cell,tap:true)
                 } else {keepOutline(after:current.cell,generation:current.pageGeneration)}
             } else {endHold(current)}
@@ -990,14 +1025,20 @@ public final class WandPersistentController {
     /// Ethan sets this per HUD item. A shared slot on a different page
     /// does not make a command repeatable. Only accepted steps count.
     private enum AfterUse {
-        case resumeAim, staySelected, repeatClick, asBefore
+        case resumeAim, staySelected, asBefore
+    }
+
+    /// Home YouTube −5s lets go only on a short click. Wheel cards that stay
+    /// selected still honour the Receiver's explicit resume-on-touch.
+    private func waitsForClick(_ card: ArmedCard) -> Bool {
+        card.control == nil && afterUse(card.cell) == .staySelected
     }
 
     private func afterUse(_ cell: PhysicalCell, control: WheelChordControl? = nil) -> AfterUse {
         switch control {
         case .clipboard: return .resumeAim        // Copy or paste, then aim for Enter.
         case .codexChatHistory: return .staySelected
-        case nil where target.isWandHome && cell == .youtubeScrubWheelControl: return .repeatClick
+        case nil where target.isWandHome && cell == .youtubeScrubWheelControl: return .staySelected
         default: return .asBefore
         }
     }
@@ -1124,8 +1165,8 @@ public final class WandPersistentController {
         // as this mode, so closing here would switch it straight off again.
         // Draw to Text hands the pointer to the writing pad even on a
         // parked HUD. Never leave both surfaces listening for the next press.
-        let stayOpen = afterUse(cell) == .repeatClick
-            || (keepFollowUpsOpen && cell.wandAwaitsNextAction)
+        let staysSelected = afterUse(cell) == .staySelected
+        let stayOpen = staysSelected || (keepFollowUpsOpen && cell.wandAwaitsNextAction)
         if (closesHUD && !stayOpen) || cell == .wandHandwriting, cell != .wandSpeed, target.wandAccepted(cell) {
             conceal()
             // This closes like a double click, so the next open starts at home.
@@ -1136,6 +1177,13 @@ public final class WandPersistentController {
         // other action ends it.
         repeatKeysGeneration = target.page == .keys && !target.isWandHome
             && KeysModeAction.action(for:cell,source:.wand)?.keepsWandHUDOpen == true ? generation : nil
+        if staysSelected, target.wandAccepted(cell) {
+            // The opening hold is over. If the next click's press is lost, its
+            // tap must still let go here rather than quick-switch apps.
+            gestureOpenedHUD=false
+            select(ArmedCard(cell:cell,control:nil,pageGeneration:generation))
+            return
+        }
         keepOutline(after:cell,generation:generation)
     }
 

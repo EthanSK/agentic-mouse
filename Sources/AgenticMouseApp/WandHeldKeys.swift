@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import ScimitarKit
 
 /// Owns only the native held keys requested by a wand card. The enclosing
@@ -7,6 +8,7 @@ final class WandHeldKeys {
     typealias Event = SyntheticKeyboardChordPoster.Event
     private let post: ([Event]) -> Bool
     private var held: PhysicalCell?
+    private var lastSwitchTime = -Double.infinity
     private var releaseEvents: [Event] = []
 
     /// The receiver's Switch App loop may run only after our native key owner
@@ -56,9 +58,50 @@ final class WandHeldKeys {
         return post(events)
     }
 
+    /// Ethan wants two closed HUD taps to go back two apps, and so on.
+    /// Make a single native switch. Never leave Command down between taps.
+    @discardableResult
+    func switchApps(_ request: WandAppSwitch, now: TimeInterval, frontmost: pid_t?) -> Bool {
+        guard (0...0.15).contains(now - request.sent), request.sent > lastSwitchTime else { return false }
+        lastSwitchTime = request.sent
+        guard held == nil, request.origin == frontmost else { return false }
+        var events: [Event] = [.modifier(keyCode: 55, flags: .maskCommand, at: 0)]
+        // The poster prepares the complete batch before posting any key.
+        // Give the events distinct timestamps without a key dwell between steps.
+        for _ in 0..<request.steps {
+            events.append(.key(keyCode: 48, flags: .maskCommand, isDown: true, at: Double(events.count) / 10_000))
+            events.append(.key(keyCode: 48, flags: .maskCommand, isDown: false, at: Double(events.count) / 10_000))
+        }
+        events.append(.modifier(keyCode: 55, flags: [], at: Double(events.count) / 10_000))
+        return post(events)
+    }
+
     func release() {
         guard held != nil else {return}
         _ = post(releaseEvents)
         held=nil;releaseEvents=[]
+    }
+}
+
+/// Only a closed HUD tap run can request this one-shot action. A separate
+/// packet cannot be mistaken for opening or choosing a card by older builds.
+struct WandAppSwitch {
+    let steps: Int
+    let origin: pid_t
+    let sent: TimeInterval
+
+    init?(_ data: Data) {
+        guard data.count <= 256,
+              let packet = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              packet.count == 5,
+              packet["command"] as? String == "agentic_mouse_wand_switch",
+              let version = packet["version"] as? NSNumber, CFGetTypeID(version) != CFBooleanGetTypeID(), version == 1,
+              let count = packet["steps"] as? Int, (2...64).contains(count),
+              let pid = packet["origin"] as? pid_t, pid > 1,
+              let time = packet["sent"] as? NSNumber, CFGetTypeID(time) != CFBooleanGetTypeID(),
+              time.doubleValue.isFinite, time.doubleValue > 0 else { return nil }
+        steps = count
+        origin = pid
+        sent = time.doubleValue
     }
 }

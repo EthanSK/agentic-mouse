@@ -155,11 +155,14 @@ public final class AppKitModeHUDPresenter: NSObject, ModeHUDPresenting {
         model.smoothHUDSelection = enabled
     }
 
-    public func setWandAnimations(_ enabled: Bool) {
-        guard source == .wand, model.hudAnimations != enabled else { return }
+    public func setWandAnimations(_ enabled: Bool, transitions: Bool? = nil) {
+        guard source == .wand, model.hudAnimations != enabled || model.hudTransitions != transitions else { return }
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
-        withTransaction(transaction) { model.hudAnimations = enabled }
+        withTransaction(transaction) {
+            model.hudAnimations = enabled
+            model.hudTransitions = transitions
+        }
     }
 
     public func setCalmHUDScenes(_ enabled: Bool) {

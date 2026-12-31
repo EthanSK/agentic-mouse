@@ -969,8 +969,8 @@ enum WandOuterCardText {
             }
         }
         let pictured = layout.outer.indices.map { fitted($0, plain: false) }
-        // Review changes and Stage files share one wedge. Their words need
-        // all of it, and a pair either both has pictures or neither does.
+        // Side-by-side actions share the same space for titles and icons.
+        // Stacked cards on different layers have their own space.
         let crowded = layout.outer.indices.map { index -> Bool in
             guard index < cards.count, let card = cards[index], !card.icons.isEmpty,
                   (pictured[index]?.best?.size ?? 0) < WandCardTypography.iconTitleFloor else { return false }

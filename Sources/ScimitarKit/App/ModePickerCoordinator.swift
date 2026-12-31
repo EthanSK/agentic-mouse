@@ -898,6 +898,9 @@ public final class ModePickerCoordinator {
             guard cell != .wandYouTubeVolume, cell != .wandYouTubePlayPause || playbackPressed else { return }
             if onWandHomeInput?(cell) == true { recordSelection(cell: cell) }
             else {
+                // A previous rewind cannot confirm a new one. Leave the
+                // selector free when this attempt could not reach YouTube.
+                if cell == .youtubeScrubWheelControl, lastSelection?.cell == cell { lastSelection = nil }
                 let title = wandHomeSnapshot().legend.first { $0.cell == cell }?.actionTitle ?? "Action"
                 hud.flashProblem("\(title) could not be performed")
             }

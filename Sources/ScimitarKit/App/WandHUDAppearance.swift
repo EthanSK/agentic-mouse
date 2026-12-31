@@ -24,16 +24,18 @@ public struct WandHUDAppearanceCommand: Equatable, Sendable {
     public let hudBackgrounds: Bool
     public let calmHUDScenes: Bool
     public let hudAnimations: Bool
+    public let hudTransitions: Bool?
     public let nearestOnReach: Bool
     public init(newColors: Bool, aimPercent: Int = 100, keepFollowUpsOpen: Bool = false, trailIntensity: Int = 0, movable: Bool = true,
                 smoothHUDSelection: Bool = false, natureTrail: Bool = false, nearestOnReach: Bool = true,
-                calmHUDScenes: Bool = false, hudAnimations: Bool = true, hudBackgrounds: Bool? = nil) {
+                calmHUDScenes: Bool = false, hudAnimations: Bool = true, hudBackgrounds: Bool? = nil, hudTransitions: Bool? = nil) {
         self.nearestOnReach = nearestOnReach
         self.natureTrail = natureTrail
         // Before Receiver 351, Realivy also chose Ethan’s Home pictures.
         self.hudBackgrounds = hudBackgrounds ?? natureTrail
         self.calmHUDScenes = calmHUDScenes
         self.hudAnimations = hudAnimations
+        self.hudTransitions = hudTransitions
         self.smoothHUDSelection = smoothHUDSelection
         self.movable = movable
         self.trailIntensity = trailIntensity
@@ -48,7 +50,7 @@ public struct WandHUDAppearanceCommand: Equatable, Sendable {
         guard let value = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               value["command"] as? String == "agentic_mouse_wand_control",
               value["phase"] as? String == "appearance" else { return nil }
-        guard data.count <= 512, Set(value.keys).isSubset(of: ["command", "version", "phase", "newColors", "aimPercent", "keepFollowUpsOpen", "trailIntensity", "movable", "smoothHUDSelection", "natureTrail", "nearestHUDSelection", "calmHUDScenes", "hudAnimations", "hudBackgrounds"]),
+        guard data.count <= 512, Set(value.keys).isSubset(of: ["command", "version", "phase", "newColors", "aimPercent", "keepFollowUpsOpen", "trailIntensity", "movable", "smoothHUDSelection", "natureTrail", "nearestHUDSelection", "calmHUDScenes", "hudAnimations", "hudBackgrounds", "hudTransitions"]),
               let version = value["version"] as? NSNumber, CFGetTypeID(version) != CFBooleanGetTypeID(),
               version.doubleValue == 1,
               // JSON 0 and 1 also read as Bool, so ask for a real true or false.
@@ -85,6 +87,12 @@ public struct WandHUDAppearanceCommand: Equatable, Sendable {
         guard let animations = (value["hudAnimations"] ?? true) as? NSNumber,
               CFGetTypeID(animations) == CFBooleanGetTypeID()
         else { throw WandSelectionCommandError.invalidField("hudAnimations") }
+        // With older Receivers, opening and highlighting still follow Power Mode.
+        let transitions = value["hudTransitions"] as? NSNumber
+        if value["hudTransitions"] != nil {
+            guard let transitions, CFGetTypeID(transitions) == CFBooleanGetTypeID()
+            else { throw WandSelectionCommandError.invalidField("hudTransitions") }
+        }
         // Receivers before the separate aiming switch expect build 520 behaviour.
         guard let nearest = (value["nearestHUDSelection"] ?? true) as? NSNumber,
               CFGetTypeID(nearest) == CFBooleanGetTypeID()
@@ -96,7 +104,8 @@ public struct WandHUDAppearanceCommand: Equatable, Sendable {
         return Self(newColors: flag.boolValue, aimPercent: percent, keepFollowUpsOpen: keep.boolValue,
                     trailIntensity: level, movable: movable.boolValue, smoothHUDSelection: smooth.boolValue,
                     natureTrail: nature.boolValue, nearestOnReach: nearest.boolValue, calmHUDScenes: calm.boolValue,
-                    hudAnimations: animations.boolValue, hudBackgrounds: backgrounds?.boolValue)
+                    hudAnimations: animations.boolValue, hudBackgrounds: backgrounds?.boolValue,
+                    hudTransitions: transitions?.boolValue)
     }
 }
 

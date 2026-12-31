@@ -555,7 +555,12 @@ final class WandHoldToShowTests: XCTestCase {
         for count in 1...3 {
             XCTAssertEqual(control.focusedCell,.youtubeScrubWheelControl)
             XCTAssertEqual(homeActions,Array(repeating:.youtubeScrubWheelControl,count:count))
+            XCTAssertEqual(control.armedCell,.youtubeScrubWheelControl)
             hoverAim(at:.youtubeScrubWheelControl)
+            clock.advance(by:0.52)
+            tap(hold())
+            XCTAssertNil(control.armedCell)
+            XCTAssertEqual(homeActions.count,count,"letting go does not rewind a second time")
             clock.advance(by:0.52)
             tap(hold())
         }
@@ -575,7 +580,8 @@ final class WandHoldToShowTests: XCTestCase {
         XCTAssertEqual(steps,[.seek(true),.seek(false),.seek(false)])
         XCTAssertEqual(homeActions,Array(repeating:.youtubeScrubWheelControl,count:4))
         tap(hold())
-        XCTAssertEqual(homeActions,Array(repeating:.youtubeScrubWheelControl,count:5))
+        XCTAssertNil(control.armedCell)
+        XCTAssertEqual(homeActions,Array(repeating:.youtubeScrubWheelControl,count:4))
         XCTAssertEqual(steps,[.seek(true),.seek(false),.seek(false)])
         XCTAssertEqual(control.focusedCell,.youtubeScrubWheelControl)
         XCTAssertTrue(control.isOpen)
@@ -697,6 +703,9 @@ final class WandHoldToShowTests: XCTestCase {
         control.handle(.init(.motion, id: seek, sequence: 2, x: 0))
         releaseHold(seek)
         XCTAssertEqual(steps, [.seek(false), .seek(true)])
+        XCTAssertEqual(control.armedCell, .youtubeScrubWheelControl)
+        tap(hold())
+        XCTAssertNil(control.armedCell)
         XCTAssertEqual(homeActions, [.youtubeScrubWheelControl])
         hoverAim(at: .wandLevels)
         tap(hold())
@@ -988,15 +997,17 @@ final class WandHoldToShowTests: XCTestCase {
         XCTAssertFalse(control.isOpen, "only the double click closes it")
     }
 
-    /// A single click uses the YouTube toggle. Only a separate
-    /// held scrub may send further seek steps.
-    func testANonAdjustableWheelCardClicksOnceAndStaysOpen() {
+    /// Rewind stays selected for another scrub until a click releases it.
+    func testYouTubeRewindsOnceAndStaysSelectedOnHoldRelease() {
         releaseHold(holdFromClosed())
         hoverAim(at: .youtubeScrubWheelControl)
         releaseHold(hold())
         XCTAssertEqual(homeActions, [.youtubeScrubWheelControl])
         XCTAssertTrue(wheelReleases.isEmpty)
+        XCTAssertEqual(control.armedCell,.youtubeScrubWheelControl)
+        tap(hold())
         XCTAssertNil(control.armedCell)
+        XCTAssertEqual(homeActions, [.youtubeScrubWheelControl])
         XCTAssertTrue(control.isOpen)
         XCTAssertTrue(target.acceptsDefaultInput, "the app's Default action guard must admit this wand-home release")
     }
