@@ -1,3 +1,4 @@
+import CodexNativeControls
 import Foundation
 import SQLite3
 import XCTest
@@ -20,16 +21,16 @@ final class CodexArchiveNotificationTests: XCTestCase {
     func testArchiveNoticeUsesSameSilentSenderAndExactTaskLink() {
         let group = UUID()
         let name = "A quoted \"task\" $(not a command)"
-        let notice = CodexPinNotice(threadID: id, action: .archived, chatName: name)
+        let notice = CodexChatNotice(threadID: id, action: .archived, chatName: name)
         XCTAssertEqual(notice.content.title, "Archived")
         XCTAssertEqual(notice.content.body, name)
         XCTAssertNil(notice.content.sound)
         XCTAssertEqual(notice.content.userInfo["codexTaskURL"] as? String, "codex://threads/\(id)")
-        XCTAssertEqual(CodexPinSharedSender.arguments(for: notice, notificationID: group), [
+        XCTAssertEqual(CodexChatSender.arguments(for: notice, notificationID: group), [
             "-title", "Archived", "-message", name, "-group", "codex-archive-\(group.uuidString)",
             "-open", "codex://threads/\(id)"
         ])
-        XCTAssertNil(CodexPinNotice(threadID: "invalid", action: .archived, chatName: name).taskURL)
+        XCTAssertNil(CodexChatNotice(threadID: "invalid", action: .archived, chatName: name).taskURL)
     }
 
     func testWALCommitNotPinFileDrivesNoticeAndRestartIsSilent() async throws {
@@ -39,7 +40,7 @@ final class CodexArchiveNotificationTests: XCTestCase {
         XCTAssertEqual(sqlite3_open(directory.appendingPathComponent("state_5.sqlite").path, &db), SQLITE_OK)
         defer { sqlite3_close(db) }
         try exec(db, "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE threads(id TEXT, name TEXT, title TEXT, archived INTEGER); INSERT INTO threads VALUES('\(id)', 'Exact task name', 'Private prompt', 0);")
-        let source = CodexPinNotificationSource(codexDirectory: directory)
+        let source = CodexArchiveMonitor(codexDirectory: directory)
         let baseline = await source.poll()
         XCTAssertEqual(baseline, []) // No pin file exists: archive observer still runs.
         let path = directory.appendingPathComponent("state_5.sqlite").path
@@ -50,10 +51,10 @@ final class CodexArchiveNotificationTests: XCTestCase {
         try exec(db, "COMMIT;")
         XCTAssertEqual(before, try FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date)
         let notices = await source.poll()
-        XCTAssertEqual(notices, [CodexPinNotice(threadID: id, action: .archived, chatName: "Exact task name")])
+        XCTAssertEqual(notices, [CodexChatNotice(threadID: id, action: .archived, chatName: "Exact task name")])
         let duplicate = await source.poll()
         XCTAssertEqual(duplicate, [])
-        let restarted = CodexPinNotificationSource(codexDirectory: directory)
+        let restarted = CodexArchiveMonitor(codexDirectory: directory)
         let afterRestart = await restarted.poll()
         XCTAssertEqual(afterRestart, [])
         try exec(db, "UPDATE threads SET archived=0;")

@@ -200,7 +200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
         }
     )
-    private lazy var codexPinNotifications = CodexPinNotificationController(
+    private lazy var codexArchiveNotifications = CodexArchiveNotificationController(
         inputAllowed: { [weak self] in self?.mouseCommandsAllowed == true }
     )
     private lazy var applicationShortcutDispatcher = ApplicationShortcutDispatcher(
@@ -514,7 +514,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startMultiTap()
         startFocusMonitoring()
         startRuntimeHealthMonitor()
-        codexPinNotifications.start()
+        codexArchiveNotifications.start()
         log.info("Accessibility trusted: \(permission.isTrusted)")
         refreshStatus()
         // Preserve foreground Finder launches; background starts and supervisor
@@ -796,7 +796,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         voiceSnapServer.stop()
         wandNewChatService.stop()
         wandChatCreationStatus.reset()
-        codexPinNotifications.stop()
+        codexArchiveNotifications.stop()
         organizeWindowsController.cancel()
         shouldMaintainICUESession = false
         runtimeHealthMonitor?.stop()
@@ -919,7 +919,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wandSelectionController?.reset(reason: .systemSleep)
         wandPersistentController?.reset(reason: .systemSleep)
         floatingMouseClutch.cancel(resetButton: true)
-        codexPinNotifications.reset()
+        codexArchiveNotifications.reset()
         codexModeActionExecutor.cancelPendingActions()
         wheelChordMonitor?.clearAll()
         magnetWheelActionSequencer.cancelAll()
@@ -1070,7 +1070,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startMultiTap()
         startFocusMonitoring()
         startRuntimeHealthMonitor()
-        codexPinNotifications.start()
+        codexArchiveNotifications.start()
         refreshStatus()
     }
 

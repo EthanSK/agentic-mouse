@@ -20,22 +20,4 @@ final class CodexActionVerificationTests: XCTestCase {
         }
         XCTAssertEqual(feedback, [.sentUnverified("⌘W Close tab sent — not checked")])
     }
-
-    func testStateReaderUsesOnlyCodexPinnedThreadIds() throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let stateURL = directory.appendingPathComponent("state.json")
-        let data = try JSONSerialization.data(withJSONObject: [
-            "pinned-thread-ids": ["thread-a", "thread-b"],
-            "unrelated": ["thread-c"],
-        ])
-        try data.write(to: stateURL)
-
-        XCTAssertEqual(
-            try CodexPinnedThreadStateReader(stateURL: stateURL).read(),
-            ["thread-a", "thread-b"]
-        )
-    }
 }
