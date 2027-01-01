@@ -315,11 +315,11 @@ final class WandRadialHUDTests: XCTestCase {
         let app = try XCTUnwrap(vsCode.ringIndex(of: .frontmostAppModeSelector))
         let review = try XCTUnwrap(vsCode.outerIndex(of: .wandReviewChanges))
         let stage = try XCTUnwrap(vsCode.outerIndex(of: .wandReviewFiles))
-        XCTAssertEqual(vsCode.outerAngle(at: stage), vsCode.angle(at: app), accuracy: 1e-12)
-        XCTAssertEqual(vsCode.outer[stage].layer, 1)
-        XCTAssertEqual(vsCode.outer[review].layer, 2)
-        XCTAssertLessThan(abs(WandRadialLayout.angularDifference(vsCode.outerAngle(at: review), vsCode.angle(at: app))),
-                          vsCode.outerHalfWidth(at: review), "one straight sweep must reach both actions")
+        XCTAssertEqual(vsCode.outerAngle(at: review), vsCode.angle(at: app), accuracy: 1e-12)
+        XCTAssertEqual(vsCode.outer[review].layer, 1)
+        XCTAssertEqual(vsCode.outer[stage].layer, 2)
+        XCTAssertLessThan(abs(WandRadialLayout.angularDifference(vsCode.outerAngle(at: stage), vsCode.angle(at: app))),
+                          vsCode.outerHalfWidth(at: stage), "one straight sweep must reach both actions")
         let redo = try XCTUnwrap(vsCode.outerIndex(of: .wandRedo))
         XCTAssertEqual(vsCode.outerAngle(at: redo), vsCode.angle(at: try XCTUnwrap(vsCode.ringIndex(of: .keysModeEntry))), accuracy: 1e-12)
         XCTAssertEqual(vsCode.outer[redo].height, .thin, "Redo is a very thin card")
@@ -332,7 +332,7 @@ final class WandRadialHUDTests: XCTestCase {
         XCTAssertLessThanOrEqual(delta + vsCode.outerHalfWidth(at: undo), vsCode.outerHalfWidth(at: redo) + 1e-12)
         let geometry = WandWheelGeometry(layout: vsCode)
         XCTAssertGreaterThan(geometry.outerWedge(at: undo).inner, geometry.outerWedge(at: redo).inner)
-        XCTAssertGreaterThan(geometry.outerWedge(at: review).inner, geometry.outerWedge(at: stage).outer)
+        XCTAssertGreaterThan(geometry.outerWedge(at: stage).inner, geometry.outerWedge(at: review).outer)
     }
 
     func testWandHomeShowsCloseAndCopyPasteWithoutSpaceOrHoldCommand() throws {
@@ -640,11 +640,11 @@ final class WandRadialHUDTests: XCTestCase {
 
         let vsCode = try homeSnapshot(frontmost: .vsCode)
         var vsCodeReview = vsCode
-        vsCodeReview.wandReviewSelection = .wandReviewChanges
-        vsCodeReview.pointerFocus = ModeHUDPointerFocus(cell: .wandReviewFiles, pullX: -0.35, pullY: 0)
+        vsCodeReview.wandReviewSelection = .wandReviewFiles
+        vsCodeReview.pointerFocus = ModeHUDPointerFocus(cell: .wandReviewChanges, pullX: -0.35, pullY: 0)
         states.append(("home-vscode-outer-review", vsCodeReview))
         var fullSweep = vsCode
-        fullSweep.pointerFocus = ModeHUDPointerFocus(cell: .wandReviewChanges)
+        fullSweep.pointerFocus = ModeHUDPointerFocus(cell: .wandReviewFiles)
         states.append(("home-vscode-full-sweep", fullSweep))
 
         var vsCodeRest = vsCode

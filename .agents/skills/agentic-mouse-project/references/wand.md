@@ -6,7 +6,7 @@
 
 ## Wand VS Code shortcuts
 
-- Only the wand home HUD gains Review changes and Stage files while VS Code is frontmost; reach through VS Code mode to Stage files, then all the way out to Review changes. User-requested — 2026-12-31. (Superseded: immediately right of Switch App on the ring.) Keep the normal mice and app-specific navigation unchanged.
+- Only the wand home HUD gains Review changes and Stage files while VS Code is frontmost; reach through VS Code mode to Review changes, then all the way out to Stage files. User-requested — 2027-01-01. (Superseded: immediately right of Switch App on the ring.) Keep the normal mice and app-specific navigation unchanged.
 - Hold the HUD button on either shortcut; initial vertical travel then circular continuation produces existing review wheel steps. Release finishes the same Better Git session. Preserve cancellation on stale input, hidden HUD or app changes.
 - The wand HUD must not close just because time has passed. Keep a healthy held gesture open indefinitely; only stale telemetry, explicit dismissal, or existing safety/session teardown may cancel it.
 - In the wand VS Code HUD, a single tap selects Review changes or Stage files as a persistent mode; the selected card keeps its stronger outline even when hover moves away. A HUD button double-tap hides the HUD without clearing that selection. Show a small bottom-center reminder only when VS Code is frontmost and the main HUD is hidden. A tap on the selected card clears it; session lock/shutdown clears it. Keep the two review cards visually separated from the shared mouse controls.

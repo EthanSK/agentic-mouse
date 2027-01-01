@@ -408,7 +408,7 @@ final class WandPersistentControlTests:XCTestCase {
         let bool=valid.replacingOccurrences(of:"\"seq\":0",with:"\"seq\":true")
         XCTAssertThrowsError(try WandPersistentCommand.decodeIfPresent(Data(bool.utf8)))
     }
-    func testVSCodeSweepThroughStageReachesReviewThenBack() throws {
+    func testVSCodeSweepThroughReviewReachesStageThenBack() throws {
         target.resolveFrontmostApp = { FrontmostAppModeContext(target: .vsCode, displayName: "VS Code",
                                                                bundleIdentifier: "com.microsoft.VSCode") }
         control.setHUDAimPercent(125)
@@ -423,8 +423,8 @@ final class WandPersistentControlTests:XCTestCase {
             // correction comes back in at once, without retracing the overshoot.
             let edge = 90.0 - tuning.thirdMaximumDegrees
             let path: [(Double, PhysicalCell)] = [
-                (tuning.restingDegrees, .frontmostAppModeSelector), (tuning.outerRestingDegrees, .wandReviewFiles),
-                (90, .wandReviewChanges), (edge + tuning.outerRestingDegrees, .wandReviewFiles),
+                (tuning.restingDegrees, .frontmostAppModeSelector), (tuning.outerRestingDegrees, .wandReviewChanges),
+                (90, .wandReviewFiles), (edge + tuning.outerRestingDegrees, .wandReviewChanges),
                 (edge + tuning.restingDegrees, .frontmostAppModeSelector), (edge, .switchApp)
             ]
             for (i, step) in path.enumerated() {
@@ -435,6 +435,35 @@ final class WandPersistentControlTests:XCTestCase {
                 XCTAssertTrue(clicks.isEmpty && presses.isEmpty)
             }
             control.handle(.init(.park, id: id, sequence: 9))
+        }
+    }
+
+    func testHomeVSCodeReleaseRoutesBothDepthsInHeldAndParkedUse() throws {
+        target.resolveFrontmostApp = { FrontmostAppModeContext(target: .vsCode, displayName: "VS Code",
+                                                               bundleIdentifier: "com.microsoft.VSCode") }
+        control.setHUDAimPercent(125)
+        let layout = target.wandRadialLayout
+        let axis = layout.direction(at: try XCTUnwrap(layout.ringIndex(of: .frontmostAppModeSelector)))
+        for held in [true, false] {
+            for (degrees, expected) in [(WandRadialTuning().outerRestingDegrees, "changes"), (90.0, "files")] {
+                let id = UUID().uuidString
+                if !control.isOpen { control.handle(.init(.open, id: "open-" + id)) }
+                control.handle(.init(held ? .navigate : .hover, id: id, sequence: 1))
+                if held { control.handle(.init(.qualify, id: id, sequence: 2)) }
+                control.handle(.init(.motion, id: id, sequence: 3,
+                                     x: axis.x * degrees / 1.25, y: axis.y * degrees / 1.25))
+                XCTAssertEqual(control.focusedCell?.wandReviewMode, expected)
+                control.handle(.init(.park, id: id, sequence: 4))
+                if !held {
+                    // A click on the parked outline starts its own physical press.
+                    control.handle(.init(.navigate, id: "tap-" + id))
+                    control.handle(.init(.park, id: "tap-" + id, sequence: 1))
+                }
+                control.handle(.init(held ? .choose : .activate, id: "use-" + id))
+                XCTAssertEqual(control.selectedReviewMode, expected, "held \(held), target \(expected)")
+                XCTAssertFalse(control.isOpen)
+                XCTAssertTrue(clicks.isEmpty && presses.isEmpty)
+            }
         }
     }
 
